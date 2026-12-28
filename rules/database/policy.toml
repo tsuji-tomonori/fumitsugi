@@ -1,0 +1,79 @@
+[[rule]]
+id = "DEV-019"
+name = "公開の途中失敗で索引と通知を含む変更を取り消す"
+targets = ["packages/backend/src/wiki.py", "packages/database/src/store.py", "tests/formal/publication.qnt"]
+risk = "旧版と通知の間で公開状態が分裂する"
+reason = "各境界で中断して一度だけ再試行できることを確認する"
+exception = "外部送信自体のロールバックは保証しない"
+positive = "再試行で一度だけ確定"
+negative = "途中commitと失敗後の行の残存"
+conditions = ["PUB-037", "QA-526", "QA-537"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-020"
+name = "SQL文を固定し必要列と値のバインドを明示する"
+targets = ["packages/database/src/*.py"]
+risk = "入力がSQL構造や返却列に紛れ込む"
+reason = "実際に発行する文、引数、列と種別を構文と実行結果から照合する"
+exception = "未対応の方言を証明済みの集合へ含めない"
+positive = "キー、版、所属を指定した照会"
+negative = "版条件の削除とバインドの入替え"
+conditions = ["QA-034", "QA-244", "QA-518", "QA-522", "QA-553"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "sql"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-021"
+name = "文書の公開と権限判定を一覧取得の途中でも維持する"
+targets = ["packages/database/src/store.py", "packages/backend/src/catalog.py"]
+risk = "ページの途中で公開が停止しても前の権限で返す"
+reason = "実HTTPの候補窓と行数、権限変更後の結果を追う"
+exception = "旧クライアントの互換読取りを別の経路とする"
+positive = "許可したページの連続取得"
+negative = "失効、重複と全件照会"
+conditions = ["PUB-041", "QA-138", "QA-142", "OPS-009"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-022"
+name = "大量の監査履歴を要求IDと実索引で取得する"
+targets = ["packages/database/src/store.py", "packages/tools/testing/wiki_scale.py"]
+risk = "要求IDごとの照会が履歴全件を走査する"
+reason = "実測の行と実行計画を同じ版で検査する"
+exception = "合成SQLiteの時間は実DSQLの応答保証には使わない"
+positive = "対象の監査索引で絞り込む"
+negative = "不要な範囲の走査と旧測定"
+conditions = ["OPS-058", "OPS-008", "OPS-042", "QA-238"]
+job = "scale"
+step = "文書・版・閲覧権・監査件数から検索と深いページを実測"
+command = "wiki_scale"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-023"
+name = "初期化と移行で既存行を保ち再開可能にする"
+targets = ["packages/database/src/*.py", "packages/backend/src/worker.py", "packages/tools/testing/migration*.py"]
+risk = "中断後に補填済みの値や取消済み権限が失われる"
+reason = "再適用、二重起動と新旧アプリの読取結果を比較する"
+exception = "有償の復旧時間は承認した実演習で別途測定する"
+positive = "各停止点からの安全な再開"
+negative = "早すぎる版更新と既存値の上書き"
+conditions = ["OPS-006", "QA-540", "QA-541", "QA-542", "QA-543", "QA-544", "QA-531"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"

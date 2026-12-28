@@ -26,7 +26,16 @@ OUTSIDE_EVIDENCE = {
 }
 # これらのproducerはbuildに出力し、reportsの検証後にbasenameをevidenceへ置く。
 REPORT_COPIED = {"architecture", "replay"}
-REQUIRED_JOBS = {"acceptance", "distribution", "scale", "architecture", "replay", "references", "tutorial"}
+REQUIRED_JOBS = {
+    "acceptance",
+    "distribution",
+    "scale",
+    "architecture",
+    "replay",
+    "references",
+    "tutorial",
+    "quality",
+}
 INDEPENDENT_JOBS = {"native-coverage", "native-pyodide-unit"}
 NATIVE_PART_JOBS = {"native-coverage-a", "native-coverage-b", "native-coverage-c"}
 ROOT = "build/evidence/"

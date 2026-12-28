@@ -1,0 +1,127 @@
+[[rule]]
+id = "DEV-017"
+name = "Pythonの書式と対象バージョンを統一する"
+targets = ["packages/**/*.py", "tests/**/*.py", "pyproject.toml"]
+risk = "再現不能な構文や機械的な差分が混入する"
+reason = "固定版のRuffで書式と構文を再検査する"
+exception = "同梱した第三者資材とビルド出力は書き換えない"
+positive = "整形済みのロック版"
+negative = "構文違反または整形差分"
+conditions = ["QA-008", "QA-558"]
+job = "quality"
+step = "書式と型を検査"
+command = "ruff check ."
+basis = "pep8"
+threshold = "行幅115は既存の画面定義や日本語条件を読みやすくするための設定。PEP 8の指定値ではなく直接の実証はない。"
+
+[[rule]]
+id = "DEV-018"
+name = "型検査は正常なSDK利用と型の誤りを区別する"
+targets = ["packages/model/src/decision.py", "packages/tools/testing/type_detection.py"]
+risk = "検査器の設定ミスで誤った呼出しが通過する"
+reason = "厳密な型と固定したスタブの対照例を使う"
+exception = "動的な画面APIは専用の検査範囲で確認する"
+positive = "正しい引数の呼出し"
+negative = "異なる引数型と戻り値"
+conditions = ["QA-028", "QA-008"]
+job = "quality"
+step = "書式と型を検査"
+command = "packages.tools.testing.type_detection"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-056"
+name = "配布するモジュールと関数の規模と分岐を上限内に保つ"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "複数の責務が混ざり変更に伴う検査が漏れる"
+reason = "構文木で責務分割を検討する範囲を抽出して個別に確認する"
+exception = "既存の超過は構文実測表に示す関数とモジュールに限定する"
+positive = "末尾行・分岐数・関数長が上限と一致"
+negative = "1超過と登録上限の無断変更"
+conditions = ["QA-561", "QA-563", "QA-001", "QA-002", "QA-003", "QA-034", "QA-049", "QA-100"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "継手の850最終行と65分岐を同じ構文単位で比較できるよう採る。関数320行は画面遷移関数315行を含め、構成とグリッドの既存大関数だけを個別確認するための運用値。いずれも外部標準や研究が最適値を裏付けた数ではない。"
+
+[[rule]]
+id = "DEV-057"
+name = "関数とクラスを区別できる英語名を使い、テストの目的を日本語で記述する"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py", "tests/**/*.py"]
+risk = "処理の入口や検査の目的を特定しにくい"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+exception = "引数に直接渡す無名関数と生成した配布資材は別名を強制しない"
+positive = "名前付き関数と説明・理由をともなう試験"
+negative = "名前付きlambda・説明欠落・理由のない除外"
+conditions = ["QA-562", "QA-563", "QA-559"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "pep8"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-058"
+name = "例外を握りつぶさず具体的な処理を実装する"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "処理の失敗を結果なしと誤認する"
+reason = "例外節を検査し、広い捕捉に続く空結果と未実装例外を拒否する"
+exception = "既に診断を集約する旧版固定の数式処理だけを構文実測表に示す"
+positive = "限定した回復と記録した障害"
+negative = "空の捕捉と障害を記録しない空結果"
+conditions = ["QA-562", "QA-563"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "pep8"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-059"
+name = "HTTP処理から直接の同期ファイル操作を排除し、外部通信には有限の期限を置く"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "外部サービスの停止で受付処理が終了しない"
+reason = "ルート関数の直接呼出しとPythonの外部HTTP接続・単発要求の引数を構文から調べる"
+exception = "保存先アダプター、SDKの再試行設定、ブラウザー固有の通信は各担当の実装検査で確認する"
+positive = "有限の正の秒数と保存先アダプターへの委譲"
+negative = "タイムアウト欠落と受付中のファイル走査"
+conditions = ["QA-562", "QA-563"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "0秒や無限大は待ち時間の上限として使えない。具体的な秒数を一律には指定しない。"
+
+[[rule]]
+id = "DEV-060"
+name = "配布と開発ツールの型を検査し、Anyや強制変換による回避を防ぐ"
+targets = ["packages/**/*.py", "packages/tools/ci/static*.py", "uv.lock", "pyproject.toml"]
+risk = "各実行環境でのみ使うPythonの入力や戻り値の誤りを見逃す"
+reason = "全領域に基本検査を適用し、規程と公開応答では型の欠落も検査する"
+exception = "既存診断だけを固定版の同じ行内容・規則・診断文と照合する。動的なブラウザーAPIは実環境でも別途試す"
+positive = "SDKを含む正しい入力と9領域の記録"
+negative = "引数・返却値・省略値・SDK引数の誤りと型の抑止"
+conditions = ["QA-564", "QA-565", "QA-566"]
+job = "quality"
+step = "配布・開発コードの型と追加規則を検査"
+command = "packages.tools.ci.static_receipt"
+basis = "ssdf"
+threshold = "既存診断を一律に免除すると同数の別の誤りに気づけないため、追加は0件とする。"
+
+[[rule]]
+id = "DEV-061"
+name = "配布・検査の変更でバグにつながる構文や廃止対象APIを増やさない"
+targets = ["packages/**/*.py", "tests/**/*.py", "pyproject.toml"]
+risk = "共有する初期値や動的評価で意図しない結果を招く"
+reason = "Ruffのバグ・危険な構文・新API・検査用規則を実行する"
+exception = "既存の検査式と実測の対応を保つためPT018は保留する。対象外のセキュリティ規則は独立の検査と個別レビューに委ねる"
+positive = "欠陥のない関数と登録された検査ファイル"
+negative = "初期値の共有・文字列評価・旧API・誤った検査式"
+conditions = ["QA-564", "QA-565", "QA-566"]
+job = "quality"
+step = "配布・開発コードの型と追加規則を検査"
+command = "packages.tools.ci.static_receipt"
+basis = "pep8"
+threshold = "同じ固定入力からの新規診断を0件とする。誤検出と各規則の見逃しを対照で区別する。"

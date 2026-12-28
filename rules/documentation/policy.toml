@@ -1,0 +1,63 @@
+[[rule]]
+id = "DEV-027"
+name = "要件IDと業務名を実際の宣言から生成する"
+targets = ["packages/tools/ci/registry.py", "packages/backend/src/*.py", "packages/tools/ci/objectives.py"]
+risk = "別に転記した項目名が実装からずれる"
+reason = "宣言と受入条件の原本から和名・目的を組み立てる"
+exception = "業務名のないライブラリ内部を利用者の要件に含めない"
+positive = "登録と一致する公開語彙"
+negative = "重複ID、未知の条件、孤立した語彙"
+conditions = ["QA-042", "QA-013", "QA-009"]
+job = "quality"
+step = "受入条件をコードから集計"
+command = "packages.tools.ci.requirements"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-028"
+name = "機能差分とPR本文を履歴から逆引きできるようにする"
+targets = ["packages/tools/ci/history*.py", ".github/pull_request_template.md"]
+risk = "現行条件だけでは変更時の判断理由が分からない"
+reason = "比較元と本文、実装、受入変更を対応させる"
+exception = "提供機能を変えない変更には影響なしの理由を求める"
+positive = "変更した条件と検査を明記"
+negative = "別条件の指定と旧本文の再利用"
+conditions = ["QA-045", "QA-102", "QA-103", "QA-226", "QA-159", "QA-310", "QA-394", "QA-245"]
+job = "reports"
+step = "PR影響候補の全量・比較版・実行・試行・本文を再照合して証跡に追加"
+command = "impact-readback"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-029"
+name = "証跡の索引と内容を空の出力先から再生成する"
+targets = ["packages/tools/ci/design_check.py", "packages/tools/verify.py"]
+risk = "手直しした資料が実装と食い違う"
+reason = "公開版とクリーンな再生成の差分をバイト単位で確認する"
+exception = "入力となる実測ログは再生成せず先に原本を照合する"
+positive = "同じ入力から同じ資料を生成"
+negative = "未宣言の原本と残存ファイル"
+conditions = ["QA-006", "QA-016", "QA-150", "QA-259", "QA-024", "QA-257", "QA-388"]
+job = "reports"
+step = "設計資料・項目別証跡を生成し、本文と実行結果を照合"
+command = "packages.tools.ci.provenance stamp verification"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-030"
+name = "手順と役割を実画面と受入条件に対応させる"
+targets = ["packages/frontend/src/web_app/guide.py", "tests/e2e/*.json", "packages/tools/ci/*guide*.py"]
+risk = "利用者が別の条件や権限の操作を参考にする"
+reason = "ガイド手順、原画、通信と結果を同じ条件で照合する"
+exception = "内部品質検査は利用者の操作がない理由を必須にする"
+positive = "役割、手順、原画と操作の一致"
+negative = "別の手順参照と原画の欠測"
+conditions = ["QA-147", "QA-170", "QA-256", "UI-034", "UI-058", "QA-247", "QA-304", "QA-409"]
+job = "distribution-capture"
+step = "ブラウザーで公開・引用・閲覧集計を確認"
+command = "packages.tools.ci.browser_runs"
+basis = "project"
+threshold = "数値による判定は設けない"

@@ -36,6 +36,7 @@ def report_sources(
     require_native_parts=False,
     require_pr_impact=False,
     require_tutorial=False,
+    require_static=False,
 ):
     """既存の配布証跡と独立計測を紐付け、以前の公開済み生成元台帳との互換性を保つ。"""
     if not {"architecture", "replay"} <= jobs.keys():
@@ -55,7 +56,15 @@ def report_sources(
             key: job
             for key, job in jobs.items()
             if key
-            not in {"architecture", "replay", "references", "native-coverage", "native-pyodide-unit", "tutorial"}
+            not in {
+                "architecture",
+                "replay",
+                "references",
+                "native-coverage",
+                "native-pyodide-unit",
+                "tutorial",
+                "quality",
+            }
             | parts
         },
         attempt,
@@ -81,6 +90,13 @@ def report_sources(
         if int(tutorial["attempt"]) != attempt:
             raise ValueError("操作動画の過去試行を採用できません。")
         optional["tutorial"] = tutorial
+    if require_static and "quality" not in jobs:
+        raise ValueError("静的解析の生成元が不足しています。")
+    if "quality" in jobs:
+        analysis = producer_output("quality", jobs["quality"], attempt)
+        if int(analysis["attempt"]) != attempt:
+            raise ValueError("静的解析の過去試行を採用できません。")
+        optional["static_analysis"] = analysis
     if require_pr_impact or {"impact_artifact", "impact_digest"} & output.keys():
         if not {"impact_artifact", "impact_digest"} <= output.keys():
             raise ValueError("PR影響証跡の生成元が不足しています。")
@@ -210,6 +226,7 @@ if __name__ == "__main__":
             require_native_parts=os.getenv("NATIVE_PART_PRODUCERS_REQUIRED") == "1",
             require_pr_impact=os.getenv("PR_IMPACT_PRODUCER_REQUIRED") == "1",
             require_tutorial=os.getenv("TUTORIAL_PRODUCER_REQUIRED") == "1",
+            require_static=os.getenv("STATIC_PRODUCER_REQUIRED") == "1",
         )
         report = {"source": identity(), "attempt": attempt, **data}
         Path("build/evidence/producers.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

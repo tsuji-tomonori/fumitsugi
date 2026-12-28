@@ -1,0 +1,15 @@
+[[rule]]
+id = "DEV-011"
+name = "抑止と開発規則に検査と理由を持たせる"
+targets = ["packages/tools/ci/assurance.py", "rules/**/*.toml", "packages/tools/ci/development.py"]
+risk = "検査の形骸化や抑止の残存を見落とす"
+reason = "規則IDから実行された受入検査をたどる"
+exception = "採否検討中の候補は合格数に入れない"
+positive = "条件と検査結果を両方取得"
+negative = "理由のない抑止と欠測"
+conditions = ["QA-043", "QA-558", "QA-559", "QA-560"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"

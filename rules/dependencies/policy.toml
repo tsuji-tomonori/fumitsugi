@@ -1,0 +1,15 @@
+[[rule]]
+id = "DEV-009"
+name = "監査不能を依存監査の合格から除く"
+targets = ["uv.lock", "pyproject.toml", "packages/tools/ci/dependencies.py"]
+risk = "一覧の取得失敗により脆弱性を見逃す"
+reason = "監査実行の成否と取得した内容を別に検査する"
+exception = "比較元からの復元は依存を固定した状態で行う"
+positive = "取得した対象への監査完了"
+negative = "監査サービスの停止"
+conditions = ["QA-039", "QA-031"]
+job = "quality"
+step = "固定依存を監査して比較元の依存を復元"
+command = "packages.tools.ci.dependencies"
+basis = "ssdf"
+threshold = "数値による判定は設けない"

@@ -1,0 +1,15 @@
+[[rule]]
+id = "DEV-001"
+name = "公開操作と受入変更の理由を対応させる"
+targets = ["packages/backend/src/api.py", "packages/tools/ci/registry.py"]
+risk = "操作の改廃を過去の試験だけで承認する"
+reason = "公開APIを起点に変更理由と新しい条件を要求する"
+exception = "内部補助関数は公開操作数に含めない"
+positive = "条件と変更理由を宣言した差分"
+negative = "宣言なしの検査式変更"
+conditions = ["QA-017", "QA-103"]
+job = "references"
+step = "固定ID・公開操作・受入変更理由と検査選定を照合"
+command = "packages.tools.ci.gates"
+basis = "project"
+threshold = "数値による判定は設けない"

@@ -59,6 +59,7 @@ INPUTS = (
     "lean-proofs.json",
     "sql-meaning.json",
     "tutorial-proof.json",
+    "static-analysis.json",
     FRONTEND_BUILD_REPORT.name,
     "synthetic-lifecycle-template.json",
     "synthetic-lifecycle.json",

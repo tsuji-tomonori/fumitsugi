@@ -114,6 +114,7 @@ def test_evidence_fan_in():
         "replay",
         "references",
         "tutorial",
+        "quality",
         "native-coverage",
         "native-pyodide-unit",
     )
@@ -491,6 +492,8 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     bind("packages.tools.ci.lean_proofs.write", "lean_proofs", (out, {"case": 1}))
     bind("packages.tools.ci.sql_proofs.write", "sql_proofs", (out, {"case": 1}))
     bind("packages.tools.ci.video.write", "tutorial", (out, {"case": 1}))
+    bind("packages.tools.ci.development.write", "development", (out, {"case": 1}))
+    bind("packages.tools.ci.static_receipt.write", "static-analysis", (out, {"case": 1}))
     bind("packages.tools.ci.decision_report.write", "decisions", (out, {"case": 1}))
     bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
     bind((generator, "contract_docs"), "http-contracts", (out, spec))
@@ -652,6 +655,8 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         < seen.index("lean_proofs")
         < seen.index("sql_proofs")
         < seen.index("tutorial")
+        < seen.index("development")
+        < seen.index("static-analysis")
         < seen.index("decisions")
         < seen.index("browser-contract")
     )

@@ -141,6 +141,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.assurance import write
         from packages.tools.ci.conflict_schedule import write as conflict_schedule
         from packages.tools.ci.decision_report import write as decision_report
+        from packages.tools.ci.development import write as development
         from packages.tools.ci.finite_check import write as finite_check
         from packages.tools.ci.history import history
         from packages.tools.ci.lean_proofs import write as lean_proofs
@@ -149,6 +150,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.operation_report import write as operation_report
         from packages.tools.ci.spec_coverage import write as spec_coverage
         from packages.tools.ci.sql_proofs import write as sql_proofs
+        from packages.tools.ci.static_receipt import write as static_analysis
         from packages.tools.ci.video import write as tutorials
 
         write(out)
@@ -161,6 +163,11 @@ def generate(require_infra=False, out=Path("build/evidence")):
         lean_proofs(out, graph)
         sql_proofs(out, graph)
         tutorials(out, graph)
+        development(out, graph)
+        static_analysis(out, graph)
+        links.append(("配布・開発コードの静的解析", "static-analysis.md"))
+        links.append(("開発規則と継手の採否", "development-rules.md"))
+        links.append(("開発規則の完了条件と逆引き", "development-done.md"))
         links.append(("操作動画の実操作・復号検査", "tutorial.md"))
         links.append(("発行SQLの抽象意味と実DB", "sql-meaning.md"))
         links.append(("業務定理の独立再検査", "lean-proofs.md"))

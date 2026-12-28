@@ -1,0 +1,1359 @@
+[[reference]]
+id = "TS-001"
+path = "docs/dev-rules/architecture/DB層からポータルのHTTP実装へ依存しない.md"
+blob = "915ebbc376274b4533c3792baac0b0315842aab9"
+status = "採用済"
+reason = "実際のモジュールと依存辺を独立して比較する"
+link = "DEV-013"
+
+[[reference]]
+id = "TS-002"
+path = "docs/dev-rules/architecture/FastAPIの業務ルートをAPI層に置き下位層から参照しない.md"
+blob = "7473b809d99dd80f19d1d082e764f8af696ea8bc"
+status = "採用済"
+reason = "実際のモジュールと依存辺を独立して比較する"
+link = "DEV-013"
+
+[[reference]]
+id = "TS-003"
+path = "docs/dev-rules/architecture/HTTPハンドラー内で同期ファイル読み書きをしない.md"
+blob = "3f511567c20bc7fba64c4a3060977dce34b2512d"
+status = "採用済"
+reason = "ルート関数の直接呼出しとPythonの外部HTTP接続・単発要求の引数を構文から調べる"
+link = "DEV-059"
+
+[[reference]]
+id = "TS-004"
+path = "docs/dev-rules/architecture/HTTPルートは設定モジュールを通して設定を取得する.md"
+blob = "c7fb75c9f3914e2d4be393a3ff8644e7b48b4028"
+status = "適用候補"
+reason = "関数ごとの入出力・命名と例外の検査範囲を区別して導入する"
+link = "#429"
+
+[[reference]]
+id = "TS-005"
+path = "docs/dev-rules/architecture/URLによる画面の振り分けを共通レイアウトに置かない.md"
+blob = "d366d12e869c7a5f705d65149d3e7960912f7f65"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-006"
+path = "docs/dev-rules/architecture/チャットジョブIDは受付・応答・照会・保存キーで同じ専用型を使う.md"
+blob = "400f969b580330f9e5cb93c3d2de6b49d916cab3"
+status = "非対象"
+reason = "継手のチャットジョブ受付と専用識別子を使わない。文継は文書の根拠を照会する。"
+link = ""
+
+[[reference]]
+id = "TS-007"
+path = "docs/dev-rules/architecture/ポータルのルートは共通のAWS接続関数を使う.md"
+blob = "5d4737b0a736182bee425f5b143b0ddb5a3beb15"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-008"
+path = "docs/dev-rules/architecture/ポータルの業務状態はドメイン層で変更する.md"
+blob = "5f56ac93c1d0ec51dd4b98cb953813b74445ee96"
+status = "適用候補"
+reason = "関数ごとの入出力・命名と例外の検査範囲を区別して導入する"
+link = "#429"
+
+[[reference]]
+id = "TS-009"
+path = "docs/dev-rules/architecture/共通ログのwheelを外部依存のない独立した配布物にする.md"
+blob = "b606687eeb5add4f1723a8da069a49a924b76bcf"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-010"
+path = "docs/dev-rules/architecture/検索エージェントを独立配布しジョブ保存はバックエンドに置く.md"
+blob = "25ef87390d717068f38615be3fcdff546ee5c8cf"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-011"
+path = "docs/dev-rules/architecture/画面からDBドライバー・ORM・永続化層への直接依存を禁止する.md"
+blob = "bec0cae7a57016293bbb6e7481488284c85e82e7"
+status = "採用済"
+reason = "実際のモジュールと依存辺を独立して比較する"
+link = "DEV-013"
+
+[[reference]]
+id = "TS-012"
+path = "docs/dev-rules/architecture/画面ごとのAPI取得は機能側で行い共通ナビゲーションに置かない.md"
+blob = "097b05ca7da4c59a90fef65f64cec2273b3dc29e"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-013"
+path = "docs/dev-rules/architecture/画面とポータルAPIの機能間で循環参照を禁止する.md"
+blob = "f663a25e31cd3a41cd001b5316df312c46006efa"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-014"
+path = "docs/dev-rules/architecture/画面の定義と部品の描画・通信の責務を分ける.md"
+blob = "d5dfec2435013fbacfbaf4ce50c99e7995c2f3e0"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-015"
+path = "docs/dev-rules/architecture/通信と永続化は担当するアダプター層に置く.md"
+blob = "93512a450e4b0c410fab57f137fed0690b1c1f9f"
+status = "適用候補"
+reason = "関数ごとの入出力・命名と例外の検査範囲を区別して導入する"
+link = "#429"
+
+[[reference]]
+id = "TS-016"
+path = "docs/dev-rules/architecture/配布コードから他モジュールの非公開名を直接インポートしない.md"
+blob = "d948e4651580971506df649477dbbfcfd5babea6"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-017"
+path = "docs/dev-rules/architecture/配布単位を越える依存は許可された組み合わせに限る.md"
+blob = "2843aada6d98b3201a4b068b9ef2a01eb4fa7016"
+status = "採用済"
+reason = "実際のモジュールと依存辺を独立して比較する"
+link = "DEV-013"
+
+[[reference]]
+id = "TS-018"
+path = "docs/dev-rules/coding/Pythonの冒頭に日本語でモジュールの役割を一度だけ書く.md"
+blob = "28f68f2847ba4e5b1aa1c3c2cf3e4f8007a12326"
+status = "適用候補"
+reason = "関数ごとの入出力・命名と例外の検査範囲を区別して導入する"
+link = "#429"
+
+[[reference]]
+id = "TS-019"
+path = "docs/dev-rules/coding/Pythonの外部HTTP接続と単発要求に有限のタイムアウトを指定する.md"
+blob = "c84bc35fc699e4b0b3768f6bb1226e635ce60743"
+status = "採用済"
+reason = "ルート関数の直接呼出しとPythonの外部HTTP接続・単発要求の引数を構文から調べる"
+link = "DEV-059"
+
+[[reference]]
+id = "TS-020"
+path = "docs/dev-rules/coding/コードとスタイルシートを構文に沿って解析する.md"
+blob = "59e9db5e784358f675d5dd3539b2e03891649378"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-021"
+path = "docs/dev-rules/coding/スタイルとマークアップの先頭に形式に合う日本語コメントを書く.md"
+blob = "d6a056d72a7dca2689e7198eebae1dc02d273eb4"
+status = "非対象"
+reason = "ソース冒頭や専用コメントの形式を強制しない。業務名は宣言元と生成結果から検査する。"
+link = ""
+
+[[reference]]
+id = "TS-022"
+path = "docs/dev-rules/coding/ソースの書式をプロジェクトのフォーマッターにそろえる.md"
+blob = "3d64f0457913e1bd2c95c93be984816ce4934531"
+status = "採用済"
+reason = "固定版のRuffで書式と構文を再検査する"
+link = "DEV-017"
+
+[[reference]]
+id = "TS-023"
+path = "docs/dev-rules/coding/チャットワーカーの起動失敗を保存し受付側へ例外を返す.md"
+blob = "45e245d19921b73b3222035677ca1bf4a9245212"
+status = "非対象"
+reason = "継手のチャットジョブ受付と専用識別子を使わない。文継は文書の根拠を照会する。"
+link = ""
+
+[[reference]]
+id = "TS-024"
+path = "docs/dev-rules/coding/フロントエンドのファイルや公開処理の責務を日本語で示す.md"
+blob = "44dab1ae4b6f12c9772c97f8627486af64026e7b"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-025"
+path = "docs/dev-rules/coding/個別のlint抑止にはルール番号と理由を明記する.md"
+blob = "cc58a0663894d26b330ac33e2755675709630452"
+status = "採用済"
+reason = "規則IDから実行された受入検査をたどる"
+link = "DEV-011"
+
+[[reference]]
+id = "TS-026"
+path = "docs/dev-rules/coding/別名参照を定義元に結び付け孤立したモジュール間の循環を要レビューとする.md"
+blob = "48c987c831e3d83c89d3891c5cdf9f082254b829"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-027"
+path = "docs/dev-rules/coding/動的な参照やテストだけで使われる関数を未使用のエラーにしない.md"
+blob = "456c8b39e8dfbfbb7637598f2277828880f9b257"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-028"
+path = "docs/dev-rules/coding/厳格型検査のDBモデルではAnyと強制キャストを使わない.md"
+blob = "363dd8f357090f5b752a0a2bd4ebc6bcca54a28a"
+status = "採用済"
+reason = "全領域に基本検査を適用し、規程と公開応答では型の欠落も検査する"
+link = "DEV-060"
+
+[[reference]]
+id = "TS-029"
+path = "docs/dev-rules/coding/実装をプロジェクトのリンター設定に適合させる.md"
+blob = "4042eba174664bba692d25bd93b681743d48e563"
+status = "採用済"
+reason = "固定版のRuffで書式と構文を再検査する"
+link = "DEV-017"
+
+[[reference]]
+id = "TS-030"
+path = "docs/dev-rules/coding/差分で新しく孤立した関数だけを報告し既存警告の行移動は報告しない.md"
+blob = "ed4d44404461251eaaa2a9b1b0d0005d88903a9e"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-031"
+path = "docs/dev-rules/coding/広く捕捉した例外を原因の記録なしに空の結果へ変えない.md"
+blob = "7e443b0bf06456d02f6fc412dc5717db6119f838"
+status = "採用済"
+reason = "例外節を検査し、広い捕捉に続く空結果と未実装例外を拒否する"
+link = "DEV-058"
+
+[[reference]]
+id = "TS-032"
+path = "docs/dev-rules/coding/有効な入口から呼ばれないローカル関数の相互再帰を残さない.md"
+blob = "5d77f3ec688fbf428a26eb10c08501b1084d4604"
+status = "採用済"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+link = "DEV-014"
+
+[[reference]]
+id = "TS-033"
+path = "docs/dev-rules/coding/本番配布モジュールからテスト用モックライブラリを参照しない.md"
+blob = "10c2beba636ff29090737c1feccbcbb6aa110c2e"
+status = "採用済"
+reason = "構文と呼出先を検査して本番との経路差を捕捉する"
+link = "DEV-002"
+
+[[reference]]
+id = "TS-034"
+path = "docs/dev-rules/coding/決済作成には同じ操作の再送で使う冪等キーを渡す.md"
+blob = "a326b857b8c664beb6586917342756f8ac6d39b9"
+status = "非対象"
+reason = "商品・課金・外部カタログを提供しない。関連事業が加われば再評価する。"
+link = ""
+
+[[reference]]
+id = "TS-035"
+path = "docs/dev-rules/coding/配布Pythonに空の例外処理を残さない.md"
+blob = "493dc003432ecf6afb7cd0b70bdef812ff608728"
+status = "採用済"
+reason = "例外節を検査し、広い捕捉に続く空結果と未実装例外を拒否する"
+link = "DEV-058"
+
+[[reference]]
+id = "TS-036"
+path = "docs/dev-rules/coding/配布Pythonの名前付き処理は関数宣言で定義する.md"
+blob = "f933c60cbdd9a35ffbb003549f41967f8066f48f"
+status = "採用済"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+link = "DEV-057"
+
+[[reference]]
+id = "TS-037"
+path = "docs/dev-rules/coding/配布するPythonモジュールのコードを850行以内に収める.md"
+blob = "a8a039ad1d77fb9bbbeeef4bccdb0643ebae6f7f"
+status = "採用済"
+reason = "構文木で責務分割を検討する範囲を抽出して個別に確認する"
+link = "DEV-056"
+
+[[reference]]
+id = "TS-038"
+path = "docs/dev-rules/coding/配布するPython関数の分岐は65以下に収める.md"
+blob = "34493575f5c8c52a179910a2c5078055d8b184ce"
+status = "採用済"
+reason = "構文木で責務分割を検討する範囲を抽出して個別に確認する"
+link = "DEV-056"
+
+[[reference]]
+id = "TS-039"
+path = "docs/dev-rules/coding/配布する具象処理に未実装例外を残さない.md"
+blob = "6b7bd09010d918587fe7da81632b537fd55fde25"
+status = "採用済"
+reason = "例外節を検査し、広い捕捉に続く空結果と未実装例外を拒否する"
+link = "DEV-058"
+
+[[reference]]
+id = "TS-040"
+path = "docs/dev-rules/coding/配布コードでは廃止対象の標準APIを現行のAPIに置き換える.md"
+blob = "5ce38b6fbe9370e1794cdd170a12199b45d9a289"
+status = "採用済"
+reason = "Ruffのバグ・危険な構文・新API・検査用規則を実行する"
+link = "DEV-061"
+
+[[reference]]
+id = "TS-041"
+path = "docs/dev-rules/coding/関数とクラスの名前を共通英語語彙と命名規則にそろえる.md"
+blob = "b57fe1f496a7d5cce69f6d8bebb03f340ecd470f"
+status = "採用済"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+link = "DEV-057"
+
+[[reference]]
+id = "TS-042"
+path = "docs/dev-rules/database-api/カタログと外部利用者名簿はページ単位で取得する.md"
+blob = "6c43f99c968bf66b26889a51adda377db32cec09"
+status = "非対象"
+reason = "商品・課金・外部カタログを提供しない。関連事業が加われば再評価する。"
+link = ""
+
+[[reference]]
+id = "TS-043"
+path = "docs/dev-rules/database-api/サンプルAPIの商品ごとにルートと入出力モデルと公開OpenAPIを一対一でそろえる.md"
+blob = "416f85ee95f32b217b8fc78492daa323d5f05d9b"
+status = "非対象"
+reason = "商品・課金・外部カタログを提供しない。関連事業が加われば再評価する。"
+link = ""
+
+[[reference]]
+id = "TS-044"
+path = "docs/dev-rules/database-api/ポータルのJSONリクエスト本文には型付きOpenAPIスキーマを定義する.md"
+blob = "68c55896ba6ddf85dd1521afae376d4cbf894cb0"
+status = "採用済"
+reason = "登録されたルートとHTTPで観測した項目を対応させる"
+link = "DEV-024"
+
+[[reference]]
+id = "TS-045"
+path = "docs/dev-rules/database-api/ポータルの一覧取得では行ごとにDBを照会しない.md"
+blob = "652060f1d266a7e1c1b99f2d672da3fa7e4c27f2"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-046"
+path = "docs/dev-rules/database-api/主要な公開操作のOpenAPI識別子と実装ファイルを対応させる.md"
+blob = "0e1e1c157d5b30b6d1c024bfa82c278720c2cd1e"
+status = "採用済"
+reason = "登録されたルートとHTTPで観測した項目を対応させる"
+link = "DEV-024"
+
+[[reference]]
+id = "TS-047"
+path = "docs/dev-rules/database-api/公開途中の失敗では変更を取り消し同じ申請を再試行できるようにする.md"
+blob = "c138a57040d81d2142a5cd9e4fa430b7cd87f486"
+status = "採用済"
+reason = "各境界で中断して一度だけ再試行できることを確認する"
+link = "DEV-019"
+
+[[reference]]
+id = "TS-048"
+path = "docs/dev-rules/database-api/各テーブルのモデルを同名ファイルに置き共通のメタデータへ登録する.md"
+blob = "e051164cefa131814f9edf93ebe29949000eae13"
+status = "非対象"
+reason = "文継はキー・種別・版・JSONの物理表を共有し、テーブル別のORMや仕様分割に対応しない。"
+link = ""
+
+[[reference]]
+id = "TS-049"
+path = "docs/dev-rules/database-api/大量履歴の絞り込みでは検索条件に効く索引を使い応答時間の上限を守る.md"
+blob = "306240c2ff1a546aa374ae75e92ee3f32c318881"
+status = "採用済"
+reason = "実測の行と実行計画を同じ版で検査する"
+link = "DEV-022"
+
+[[reference]]
+id = "TS-050"
+path = "docs/dev-rules/database-api/監査履歴のリクエストID検索に索引を使い全件走査を許さない.md"
+blob = "113ca7f9a5530277f127f82376c12f647f302d40"
+status = "採用済"
+reason = "実測の行と実行計画を同じ版で検査する"
+link = "DEV-022"
+
+[[reference]]
+id = "TS-051"
+path = "docs/dev-rules/database-api/編集・承認の試行ではデータを書き換えず本操作と同じ判定を使う.md"
+blob = "afb1eb034bebb1aad11dffd8bf7f7a1a5f5f296b"
+status = "採用済"
+reason = "副作用を調べ、保存後に採用される判定とも照合する"
+link = "DEV-025"
+
+[[reference]]
+id = "TS-052"
+path = "docs/dev-rules/database-api/表の形式検査・移行・CRUDが成功してから変更を通す.md"
+blob = "47cda6793aadcb423db7382751cef013ce846132"
+status = "採用済"
+reason = "再適用、二重起動と新旧アプリの読取結果を比較する"
+link = "DEV-023"
+
+[[reference]]
+id = "TS-053"
+path = "docs/dev-rules/database-api/配布SQLのSELECT句には必要な列を明記する.md"
+blob = "06b483b788cddf8eeb6e9ffcc2dd9941b7e7b4c6"
+status = "採用済"
+reason = "実際に発行する文、引数、列と種別を構文と実行結果から照合する"
+link = "DEV-020"
+
+[[reference]]
+id = "TS-054"
+path = "docs/dev-rules/database-api/関係テーブルの業務キーを保ち重複列を持たせない.md"
+blob = "802d7490bfdd7b805b06566b3805d7a43614093f"
+status = "非対象"
+reason = "文継はキー・種別・版・JSONの物理表を共有し、テーブル別のORMや仕様分割に対応しない。"
+link = ""
+
+[[reference]]
+id = "TS-055"
+path = "docs/dev-rules/documentation/APIとDBの業務名を旧用語集や別辞書に置かない.md"
+blob = "e19d592408109c9e5d19319f7177960ec2ed8033"
+status = "採用済"
+reason = "宣言と受入条件の原本から和名・目的を組み立てる"
+link = "DEV-027"
+
+[[reference]]
+id = "TS-056"
+path = "docs/dev-rules/documentation/API項目とDBカラムの業務和名を宣言元に記載する.md"
+blob = "2cac023d83a50eb48f230714a03e728a79ca65b2"
+status = "採用済"
+reason = "宣言と受入条件の原本から和名・目的を組み立てる"
+link = "DEV-027"
+
+[[reference]]
+id = "TS-057"
+path = "docs/dev-rules/documentation/DB移行や配備設定だけのPRにも要件への影響がない理由を書く.md"
+blob = "174db6b47a8442dd909a2ecba32e7d41eee6d784"
+status = "採用済"
+reason = "公開APIを起点に変更理由と新しい条件を要求する"
+link = "DEV-001"
+
+[[reference]]
+id = "TS-058"
+path = "docs/dev-rules/documentation/Markdown文書の表題に日本語で目的を書く.md"
+blob = "f31445bc591e6630f78fea17779e8b8f90227a3f"
+status = "適用候補"
+reason = "手で保持する文書と動的な起動・検証の入口を照合する"
+link = "#433"
+
+[[reference]]
+id = "TS-059"
+path = "docs/dev-rules/documentation/ガイドで引用する画面名は対応する実装または同じ手順の画面に合わせる.md"
+blob = "1ca644dda1aba1e363253a6850d8b4233c1f19c0"
+status = "採用済"
+reason = "ガイド手順、原画、通信と結果を同じ条件で照合する"
+link = "DEV-030"
+
+[[reference]]
+id = "TS-060"
+path = "docs/dev-rules/documentation/スキーマ項目の日本語名をその宣言に付いた専用コメントから取る.md"
+blob = "d9d2c8604632e5c1e065a2044120a22c89e9c815"
+status = "非対象"
+reason = "ソース冒頭や専用コメントの形式を強制しない。業務名は宣言元と生成結果から検査する。"
+link = ""
+
+[[reference]]
+id = "TS-061"
+path = "docs/dev-rules/documentation/全要件のIDと本文を索引と同じ形式と語彙にそろえる.md"
+blob = "a7daeddfa225a86fd285836acb1b1606fb2b0f32"
+status = "採用済"
+reason = "宣言と受入条件の原本から和名・目的を組み立てる"
+link = "DEV-027"
+
+[[reference]]
+id = "TS-062"
+path = "docs/dev-rules/documentation/公開文書に生成元を持たせ索引からたどれるようにする.md"
+blob = "668d49d17a333b57946ea42ffc4cf4ac6cf1a027"
+status = "採用済"
+reason = "公開版とクリーンな再生成の差分をバイト単位で確認する"
+link = "DEV-029"
+
+[[reference]]
+id = "TS-063"
+path = "docs/dev-rules/documentation/執筆手順の参照先と実行コマンドを有効に保ち要件のひな形を読み込めるようにする.md"
+blob = "06ad5e374159c9ee327135cd2c6aaf1695cd40ef"
+status = "適用候補"
+reason = "手で保持する文書と動的な起動・検証の入口を照合する"
+link = "#433"
+
+[[reference]]
+id = "TS-064"
+path = "docs/dev-rules/documentation/実装だけを変更するPRに要件への影響がない理由を書く.md"
+blob = "f0d811bfc1456c0c6313395331ba08a6499a1ffb"
+status = "採用済"
+reason = "公開APIを起点に変更理由と新しい条件を要求する"
+link = "DEV-001"
+
+[[reference]]
+id = "TS-065"
+path = "docs/dev-rules/documentation/審査理由と保存結果を場面ごとに書き画面表示と検索の時刻基準を区別する.md"
+blob = "73d6f00bcea8123df846e96328021fe8897bc52c"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-066"
+path = "docs/dev-rules/documentation/掲載する設計書のファイル名と内容をクリーンな再生成結果と一致させる.md"
+blob = "df789073ac392d182f755909d36851731ab911c9"
+status = "採用済"
+reason = "公開版とクリーンな再生成の差分をバイト単位で確認する"
+link = "DEV-029"
+
+[[reference]]
+id = "TS-067"
+path = "docs/dev-rules/documentation/操作ガイドの全手順を実画面の業務テストに対応付ける.md"
+blob = "3112c3d662fe58e7f83c00429aaccd959bd8f639"
+status = "採用済"
+reason = "ガイド手順、原画、通信と結果を同じ条件で照合する"
+link = "DEV-030"
+
+[[reference]]
+id = "TS-068"
+path = "docs/dev-rules/documentation/機能を追加するPRには新しい要件を登録する.md"
+blob = "73371e0a551755404fc086293d40ddb7b891c49b"
+status = "採用済"
+reason = "公開APIを起点に変更理由と新しい条件を要求する"
+link = "DEV-001"
+
+[[reference]]
+id = "TS-069"
+path = "docs/dev-rules/documentation/要件を変更したPRに日付と今回の変更理由を追記する.md"
+blob = "4266609284704e6196f4084c04a0f421e2b9c5d7"
+status = "採用済"
+reason = "比較元と本文、実装、受入変更を対応させる"
+link = "DEV-028"
+
+[[reference]]
+id = "TS-070"
+path = "docs/dev-rules/documentation/設計解析はPythonの構文木を使い外部辞書や正規表現に依存しない.md"
+blob = "9e4f7472e842f97fd99775550fb8129e8c89a373"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-071"
+path = "docs/dev-rules/documentation/起動手順と配備設定の掲載版を現在の入力から生成する.md"
+blob = "8bbd1a3d98fe6449d4ce19ed316717934ff4167d"
+status = "適用候補"
+reason = "手で保持する文書と動的な起動・検証の入口を照合する"
+link = "#433"
+
+[[reference]]
+id = "TS-072"
+path = "docs/dev-rules/formal-verification/Verifyで形式仕様と実装を照合し対象コミットの証跡を保存する.md"
+blob = "6d4cef01e2a20bfaa773396ee9bd048a6fbf0304"
+status = "採用済"
+reason = "モデルの対象条件と観測の変更を照合する"
+link = "DEV-031"
+
+[[reference]]
+id = "TS-073"
+path = "docs/dev-rules/formal-verification/再生した操作列では各状態遷移で変わる項目を観測する.md"
+blob = "0ebb3a90b1ad55491f05fcfed6aa2f31d84ca9fd"
+status = "採用済"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+link = "DEV-033"
+
+[[reference]]
+id = "TS-074"
+path = "docs/dev-rules/formal-verification/再生証跡に操作直後に観測した結果を残す.md"
+blob = "9bd3c383e122a0bfc5d4c11c711e8d54c98cc4ce"
+status = "採用済"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+link = "DEV-033"
+
+[[reference]]
+id = "TS-075"
+path = "docs/dev-rules/formal-verification/削除した方針の変更を対応する形式ケースに反映する.md"
+blob = "0e39c3f18a13fee5f3af955637f07b30ba69195f"
+status = "採用済"
+reason = "モデルの対象条件と観測の変更を照合する"
+link = "DEV-031"
+
+[[reference]]
+id = "TS-076"
+path = "docs/dev-rules/formal-verification/各保証を層間の検証義務と確認範囲に結び付ける.md"
+blob = "7a6a642c2b26ae9e839a70ce388ad480d9889653"
+status = "採用済"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+link = "DEV-032"
+
+[[reference]]
+id = "TS-077"
+path = "docs/dev-rules/formal-verification/各物理表に同名のQuint仕様を一つずつ置く.md"
+blob = "59f7f45c325744c813a1ee95589ebffa6481c917"
+status = "非対象"
+reason = "文継はキー・種別・版・JSONの物理表を共有し、テーブル別のORMや仕様分割に対応しない。"
+link = ""
+
+[[reference]]
+id = "TS-078"
+path = "docs/dev-rules/formal-verification/実装再生で実行したアサーションを証跡に残す.md"
+blob = "c478773c3a32ce97f93ba57e90cc100a8ac47bde"
+status = "採用済"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+link = "DEV-032"
+
+[[reference]]
+id = "TS-079"
+path = "docs/dev-rules/formal-verification/実装再生を定義された操作列の最後まで完走させる.md"
+blob = "9290239f6a11cb7055080d7f30783fc3e290ca7f"
+status = "採用済"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+link = "DEV-033"
+
+[[reference]]
+id = "TS-080"
+path = "docs/dev-rules/formal-verification/対象の有限モデルごとに証明ログを残す.md"
+blob = "6e1e2343d7dcdecd74c824bd503412f5f8a8ab81"
+status = "採用済"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+link = "DEV-033"
+
+[[reference]]
+id = "TS-081"
+path = "docs/dev-rules/formal-verification/層間検証の欠陥を対象テスト付きの必須変異として登録する.md"
+blob = "bff33c39ad534df93229174087e29f0458688c6a"
+status = "採用済"
+reason = "正常実行と対象JUnitの失敗箇所を突き合わせる"
+link = "DEV-004"
+
+[[reference]]
+id = "TS-082"
+path = "docs/dev-rules/formal-verification/差分選択外でも実装再生で到達した検査式を要件別ページに載せる.md"
+blob = "489fdf7d583bd333d286a7eb88ffda1f97b110e2"
+status = "採用済"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+link = "DEV-032"
+
+[[reference]]
+id = "TS-083"
+path = "docs/dev-rules/formal-verification/形式ケースに登録した実装再生先を証跡から欠かさない.md"
+blob = "2217df67a1636c1d8bcd6acf480b31b9d69ba620"
+status = "採用済"
+reason = "モデルの対象条件と観測の変更を照合する"
+link = "DEV-031"
+
+[[reference]]
+id = "TS-084"
+path = "docs/dev-rules/formal-verification/形式ケースをPython正本から同じ順序と内容で生成する.md"
+blob = "edecbdc2782f2b55c3d22c2177d27d2b89a05f9f"
+status = "採用済"
+reason = "モデルの対象条件と観測の変更を照合する"
+link = "DEV-031"
+
+[[reference]]
+id = "TS-085"
+path = "docs/dev-rules/formal-verification/形式モデルの変更理由は参照元の要件履歴に記録する.md"
+blob = "6859296794b02dcac9b82f2665511a2040260357"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-086"
+path = "docs/dev-rules/formal-verification/形式再生の証跡を検証対象と同じ実装コミットで作る.md"
+blob = "f92e1bdf924411fed3b69aff2e69276b06d29280"
+status = "採用済"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+link = "DEV-033"
+
+[[reference]]
+id = "TS-087"
+path = "docs/dev-rules/formal-verification/業務ルールの変更は対応するQuintの領域とケースに反映する.md"
+blob = "cafc9dd9566247cd0738045cbd95b4a1e1971bf1"
+status = "採用済"
+reason = "モデルの対象条件と観測の変更を照合する"
+link = "DEV-031"
+
+[[reference]]
+id = "TS-088"
+path = "docs/dev-rules/formal-verification/物理表・SQL更新・登録操作ごとに層間検証の根拠を対応付ける.md"
+blob = "df39406afff0bc3b7486f4fbdd910e297d8140f0"
+status = "採用済"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+link = "DEV-032"
+
+[[reference]]
+id = "TS-089"
+path = "docs/dev-rules/formal-verification/表示だけの方針には理由と実装テストを付ける.md"
+blob = "ea93969dd867569d5add2fc06b9a4f2a8320f627"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-090"
+path = "docs/dev-rules/formal-verification/要件の観測先を実在する受入テストや形式ケースに対応付ける.md"
+blob = "c62aaf8e4a13a07b0486deb5127057fd85c496d1"
+status = "採用済"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+link = "DEV-032"
+
+[[reference]]
+id = "TS-091"
+path = "docs/dev-rules/formal-verification/障害の操作列は実装テストに対応させ反例の確認までを必須CIで実行する.md"
+blob = "86e4fb487b864b445206ce34ac07252483a81304"
+status = "採用済"
+reason = "読取、書込、確定、応答を別の同期点で観測する"
+link = "DEV-037"
+
+[[reference]]
+id = "TS-092"
+path = "docs/dev-rules/frontend/ダッシュボードは読込失敗と取得結果が空の場合を区別して表示する.md"
+blob = "2ea84189c78949003c7f20691f604e6e7261b536"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-093"
+path = "docs/dev-rules/frontend/チャット回答が待機期限に達したら待機を終えて再試行を案内する.md"
+blob = "0c694634543e5e3571de911dd524b6bcd57713f0"
+status = "非対象"
+reason = "継手のチャットジョブ受付と専用識別子を使わない。文継は文書の根拠を照会する。"
+link = ""
+
+[[reference]]
+id = "TS-094"
+path = "docs/dev-rules/frontend/ポータルの重なり順には共通トークンを使う.md"
+blob = "50c89fcd9d18a08c2f8e7b17edb5a6015bf86a4f"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-095"
+path = "docs/dev-rules/frontend/全タスクカードは表示位置を覚える共通の詳細操作を使う.md"
+blob = "2c88124b0ac97acff2cc15e53e6fbc462f9d7d1e"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-096"
+path = "docs/dev-rules/frontend/公開スクリプトが生成するPromiseを未処理のまま破棄しない.md"
+blob = "4e5421b37b3178f246073bd1c145ada5cb3de9db"
+status = "非対象"
+reason = "文継の画面はPythonで実装し、公開用の独自JSモジュールやTailwindを配布しない。"
+link = ""
+
+[[reference]]
+id = "TS-097"
+path = "docs/dev-rules/frontend/公開スクリプトのPromise一括実行を16件以下にする.md"
+blob = "1a98bb781b035d3e31e7dd97061c4da19193e4af"
+status = "非対象"
+reason = "文継の画面はPythonで実装し、公開用の独自JSモジュールやTailwindを配布しない。"
+link = ""
+
+[[reference]]
+id = "TS-098"
+path = "docs/dev-rules/frontend/公開スクリプトは名前付きエクスポートを使う.md"
+blob = "6aa7718cd5981349d208a99d81cabafe71f04eb5"
+status = "非対象"
+reason = "文継の画面はPythonで実装し、公開用の独自JSモジュールやTailwindを配布しない。"
+link = ""
+
+[[reference]]
+id = "TS-099"
+path = "docs/dev-rules/frontend/公開ブラウザースクリプトでts-ignoreを使わない.md"
+blob = "6dd6bfa67361750f67267fd6cbf005bfe9e65462"
+status = "非対象"
+reason = "文継の画面はPythonで実装し、公開用の独自JSモジュールやTailwindを配布しない。"
+link = ""
+
+[[reference]]
+id = "TS-100"
+path = "docs/dev-rules/frontend/共通の一覧表とスクロール表の上下に8px以上の余白を設ける.md"
+blob = "6142eda0b7ce2e3eea15f775b3b9f9f285f9c1fd"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-101"
+path = "docs/dev-rules/frontend/共通操作ボタンには表示名またはアクセシブル名を付ける.md"
+blob = "6d429f7233dae59747100b68c81002c9acd012f9"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-102"
+path = "docs/dev-rules/frontend/再実行される関数の文書・ウィンドウリスナーに解除条件を付ける.md"
+blob = "e30e3839e934b865aa2532516894501d7b909626"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-103"
+path = "docs/dev-rules/frontend/同じSVGパスは画面へ重複埋め込みせず共有する.md"
+blob = "36f7731912aa6597acc82c0623a037ed61fa53bf"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-104"
+path = "docs/dev-rules/frontend/商品を保存する画面はAPIの必須項目を入力または既定値で満たす.md"
+blob = "4ddd711f3d30f9587ae8618327211fe7b1b96048"
+status = "非対象"
+reason = "商品・課金・外部カタログを提供しない。関連事業が加われば再評価する。"
+link = ""
+
+[[reference]]
+id = "TS-105"
+path = "docs/dev-rules/frontend/画面のボタンは操作の意図を指定した共通部品を使う.md"
+blob = "2eff5311de0b3e4df0b74be8530affea80325079"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-106"
+path = "docs/dev-rules/frontend/画面の入力・必須表示・形式ケースを相互に一致させる.md"
+blob = "6e8cc52ec22b548b9ef25fb9c4bc9666c8b344a2"
+status = "採用済"
+reason = "必須条件と説明の参照先を画面で確認する"
+link = "DEV-039"
+
+[[reference]]
+id = "TS-107"
+path = "docs/dev-rules/frontend/画面は機能ごとに定義し画面同士を直接参照しない.md"
+blob = "f4e4a010485b3ecf283c531f4e0d62b81dbe8df1"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-108"
+path = "docs/dev-rules/frontend/画面コードのTailwindクラスに任意値を埋め込まない.md"
+blob = "479660acf3306e21f2b19069cdf347b739a56843"
+status = "非対象"
+reason = "文継の画面はPythonで実装し、公開用の独自JSモジュールやTailwindを配布しない。"
+link = ""
+
+[[reference]]
+id = "TS-109"
+path = "docs/dev-rules/frontend/画面固有CSSの配色・余白・文字サイズには共通トークンを使う.md"
+blob = "742ffeb8708ab3456301897b201b0602a6a9e630"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-110"
+path = "docs/dev-rules/frontend/起動画面が参照する静的資材と配布元ファイルを一致させる.md"
+blob = "b3a876878ea4943f22aca2964ff6dc5403be827c"
+status = "採用済"
+reason = "入力の指紋と空の展開先の在庫を比較する"
+link = "DEV-006"
+
+[[reference]]
+id = "TS-111"
+path = "docs/dev-rules/infrastructure/AWSエミュレーターは合成済みテンプレートを使いモデル定義の変更はCDKでも検証する.md"
+blob = "e9e1d60e4312dc897cd9bdb49710be303c1adf6e"
+status = "適用候補"
+reason = "実際の合成対象・障害通知のステートマシンと切戻し試験の対応を確認する"
+link = "#123"
+
+[[reference]]
+id = "TS-112"
+path = "docs/dev-rules/infrastructure/Access関数のハンドラーを認証パッケージのwheelに含める.md"
+blob = "5f9ed6ee1251a3067137d2276542fcc0c925e5a2"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-113"
+path = "docs/dev-rules/infrastructure/CDKの回帰テストで全リソースの用途説明を必須にする.md"
+blob = "19ba203b1e14c28256f9f7cf5779b7dda429aff1"
+status = "採用済"
+reason = "構成の参照を追いサービス上限と取得できた割当を分ける"
+link = "DEV-042"
+
+[[reference]]
+id = "TS-114"
+path = "docs/dev-rules/infrastructure/CDKの永続ステートマシンの物理名に版を付ける.md"
+blob = "7a19876528b89bc16a9ec44a2218f8614e84e8a2"
+status = "適用候補"
+reason = "実際の合成対象・障害通知のステートマシンと切戻し試験の対応を確認する"
+link = "#123"
+
+[[reference]]
+id = "TS-115"
+path = "docs/dev-rules/infrastructure/CDKコンポーネントから組み立て元のスタックを参照しない.md"
+blob = "683d12c1ced95daa7cbdfccaa35369a4d5a9e3bd"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-116"
+path = "docs/dev-rules/infrastructure/提供元APIとモデルワーカーのAWS接続に再試行回数を明示する.md"
+blob = "009a1d271122502e555806b3daae7643871b8cb4"
+status = "適用候補"
+reason = "実際の合成対象・障害通知のステートマシンと切戻し試験の対応を確認する"
+link = "#123"
+
+[[reference]]
+id = "TS-117"
+path = "docs/dev-rules/models/推論SDKはモデルパッケージに集約し他の配布コードから直接参照しない.md"
+blob = "998cfe77c7a380362cbf353ac96d2ed9620a6941"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-118"
+path = "docs/dev-rules/models/推論モデルの役割と版を固定し重みをハッシュで識別する.md"
+blob = "bc6afce0918f4582742359d28bdaacc83305a254"
+status = "採用済"
+reason = "重みと生成処理の指紋を照合して起動する"
+link = "DEV-044"
+
+[[reference]]
+id = "TS-119"
+path = "docs/dev-rules/models/推論ワーカーの配布物だけで業務パッケージなしにハンドラーを起動準備できるようにする.md"
+blob = "5dc89a94c7fce0e3f0f51c3564d9301192e1ca6b"
+status = "採用済"
+reason = "重みと生成処理の指紋を照合して起動する"
+link = "DEV-044"
+
+[[reference]]
+id = "TS-120"
+path = "docs/dev-rules/models/検索エージェントの関数呼び出しで再帰を禁止する.md"
+blob = "dbc5df2f3008ba38c2b2a0d8abe5474ecee56c77"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-121"
+path = "docs/dev-rules/models/検索エージェントは破壊的な操作候補を実行しない.md"
+blob = "58977a6a24b1850e76fea98e608c13d905e91d74"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-122"
+path = "docs/dev-rules/models/検索計画と回答生成はJSON Schema付きで生成を要求する.md"
+blob = "c17982d2fcb1c8217caa460591cb86a6b8a62a1c"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-123"
+path = "docs/dev-rules/models/検索計画と回答生成は質問ごとの出力トークン予算を共有する.md"
+blob = "0eb86d0f842f9e587ba757559049d6e4c31edbaa"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-124"
+path = "docs/dev-rules/models/生成ワーカーのシステム指示を役割名と内容のハッシュで識別する.md"
+blob = "7b71941fa36ed7fc87e1c1e6fba36af9a3ba2ed7"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-125"
+path = "docs/dev-rules/models/配布コードのモデル取得元はモデル台帳から参照する.md"
+blob = "efc7509bc497680de00bd6d7524c6e474311ed23"
+status = "採用済"
+reason = "重みと生成処理の指紋を照合して起動する"
+link = "DEV-044"
+
+[[reference]]
+id = "TS-126"
+path = "docs/dev-rules/observability/ブラウザー・API・モデルの重要度・操作指示・識別情報を共通化する.md"
+blob = "cd4ec18e11e9973242f92b3afbd574aa8c88a605"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-127"
+path = "docs/dev-rules/observability/モデル呼び出しの所要時間を成否にかかわらずミリ秒で記録する.md"
+blob = "9832e66485575c6af9040673dc373ffc048680ee"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-128"
+path = "docs/dev-rules/observability/モデル呼び出しの計算使用量を成功時も失敗時もGB秒で記録する.md"
+blob = "0ec090d3e0a50ccf5a2a44fa1d19ba908ae88b53"
+status = "非対象"
+reason = "継手の独立配布や生成ワーカー・生成モデルの呼出しは行わない。文継は独立した埋込み処理を検査する。"
+link = ""
+
+[[reference]]
+id = "TS-129"
+path = "docs/dev-rules/observability/モデル呼び出しの障害を元の要求に関連付け質問本文は記録しない.md"
+blob = "db2ce0d137e0362a1f9b6d60a9b79a6cbcdb11e8"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-130"
+path = "docs/dev-rules/observability/掲載するログ定義書を型の項目と説明と列挙値に一致させる.md"
+blob = "6db1fb891cb16da408251cd459d513580e47a3fd"
+status = "採用済"
+reason = "実際の出力項目と合成した関数を引き合わせる"
+link = "DEV-047"
+
+[[reference]]
+id = "TS-131"
+path = "docs/dev-rules/observability/運用ログ一覧と生成元の変更ではCDK合成から再生成して掲載版と一致させる.md"
+blob = "b1b536b05b528bb886f475291b44f6e0f362b1da"
+status = "採用済"
+reason = "実際の出力項目と合成した関数を引き合わせる"
+link = "DEV-047"
+
+[[reference]]
+id = "TS-132"
+path = "docs/dev-rules/observability/配備するアプリケーションLambdaの入口に共通のログコンテキストを設定する.md"
+blob = "44637c3a755f9b276bbd16d78e4591939bea9ae4"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-133"
+path = "docs/dev-rules/observability/配布するPythonのログ出力は共通のログ経路に限る.md"
+blob = "fdcd02e3d37c22002e8217ea70c5c7bde168a308"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-134"
+path = "docs/dev-rules/repository/Git管理ファイルは用途別の許可された配置と形式に置く.md"
+blob = "947c35ac320f7214509f6619988115069dd94570"
+status = "採用済"
+reason = "追跡ファイルと配布責務・テスト収集を照合する"
+link = "DEV-016"
+
+[[reference]]
+id = "TS-135"
+path = "docs/dev-rules/repository/PR本文・定期検証・配備で対象コミットの成功証跡を使う.md"
+blob = "02c0fcdc6c69b39c993b0a44be53ae224803983a"
+status = "採用済"
+reason = "対象PR・版・試行・成果物を照合してから切り替える"
+link = "DEV-003"
+
+[[reference]]
+id = "TS-136"
+path = "docs/dev-rules/repository/ローカル再利用ワークフロー・アクション・サンプルを実際の処理から使う.md"
+blob = "c41852319965359fa9b5653b79b69a09335ca0e9"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-137"
+path = "docs/dev-rules/repository/ワークスペースの既定のパッケージ取得先をPyPIに固定する.md"
+blob = "f52f51753b1a276d0a7552de7f0e5f42e7febafb"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-138"
+path = "docs/dev-rules/repository/各パッケージをワークスペースに登録し固有のテストを備える.md"
+blob = "6191e3b935e8105323ea6231e344107062e8d8fb"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-139"
+path = "docs/dev-rules/repository/追跡する非Python資材を実入口から参照できる状態にする.md"
+blob = "c80ec390ea3d81189d4e7550999b268ed55c2f7d"
+status = "採用済"
+reason = "配布・試験・ワークフローから参照経路を探索する"
+link = "DEV-015"
+
+[[reference]]
+id = "TS-140"
+path = "docs/dev-rules/repository/開発ルールを欠番なく有効な検査と掲載ページに対応付ける.md"
+blob = "b3579c14471c08b1f2d6a7262d78fa69a3c5d559"
+status = "採用済"
+reason = "規則IDから実行された受入検査をたどる"
+link = "DEV-011"
+
+[[reference]]
+id = "TS-141"
+path = "docs/dev-rules/security/Pythonとブラウザーで文字列のコード実行を禁止する.md"
+blob = "44bb5101a924014eaa64bea28fab902f7bb67d21"
+status = "採用済"
+reason = "構文と呼出先を検査して本番との経路差を捕捉する"
+link = "DEV-002"
+
+[[reference]]
+id = "TS-142"
+path = "docs/dev-rules/security/SQLの文は固定し入力値はバインドする.md"
+blob = "e69dcc4ac19e110937688eaa09aad1b8da34796b"
+status = "採用済"
+reason = "実際に発行する文、引数、列と種別を構文と実行結果から照合する"
+link = "DEV-020"
+
+[[reference]]
+id = "TS-143"
+path = "docs/dev-rules/security/アプリケーションログに認証情報と機微なパラメーターを出さない.md"
+blob = "020ef5e75944919f6a16ebfb778b080abb7fb585"
+status = "採用済"
+reason = "許可する表示を限定して掲載前に画像も文字認識する"
+link = "DEV-010"
+
+[[reference]]
+id = "TS-144"
+path = "docs/dev-rules/security/保護対象の操作に認可方針を割り当て専用経路でも権限検査を必須にする.md"
+blob = "0575e60b6f6723e81ef352e05ecab1aecfaf14e2"
+status = "採用済"
+reason = "権限方針と実HTTP経路、保存結果を比較する"
+link = "DEV-026"
+
+[[reference]]
+id = "TS-145"
+path = "docs/dev-rules/security/画面にHTML文字列を直接挿入せず安全なDOM操作を使う.md"
+blob = "50e616463d8776f11f4db4471ec8ca24f523b13a"
+status = "採用済"
+reason = "構文と呼出先を検査して本番との経路差を捕捉する"
+link = "DEV-002"
+
+[[reference]]
+id = "TS-146"
+path = "docs/dev-rules/security/配備用のCedar認可ポリシーを公開OpenAPIから生成する.md"
+blob = "6aa8b3401d45d9a7daff0cc536e50050a5d36eee"
+status = "適用候補"
+reason = "関連する検査はあるが同じ適用範囲と独立した判定条件を確認できていない"
+link = "#410"
+
+[[reference]]
+id = "TS-147"
+path = "docs/dev-rules/security/配布ソースにGitの秘密検査が禁止する認証情報を含めない.md"
+blob = "381f00abaad4d012abfaebf62fef8580d8b7c5b3"
+status = "採用済"
+reason = "ローカルのフックとCIの再検査を併用する"
+link = "DEV-005"
+
+[[reference]]
+id = "TS-148"
+path = "docs/dev-rules/testing/DB定義・履歴検索・測定コードの変更時に大量データ試験を必須実行して結果を保存する.md"
+blob = "7e690c912647198fa63c274f8d03ad53c2572001"
+status = "採用済"
+reason = "実測の行と実行計画を同じ版で検査する"
+link = "DEV-022"
+
+[[reference]]
+id = "TS-149"
+path = "docs/dev-rules/testing/HTTP契約検査がすべて合格したときだけVerifyを合格にする.md"
+blob = "cfb58871835bf937866932eb766d7dd15a475e48"
+status = "採用済"
+reason = "登録したHTTP操作を実際の要求と判定箇所に対応させる"
+link = "DEV-052"
+
+[[reference]]
+id = "TS-150"
+path = "docs/dev-rules/testing/PR本文の変更も要件差分を検査し同じ先端の受入証跡を作る.md"
+blob = "a29dd0986944ac5d2b7696d5f2559c8ccf0ca0a8"
+status = "採用済"
+reason = "比較元と本文、実装、受入変更を対応させる"
+link = "DEV-028"
+
+[[reference]]
+id = "TS-151"
+path = "docs/dev-rules/testing/Verifyは差分計画で選んだ検査だけを起動する.md"
+blob = "30a4c614c82ddcdf53ada64a3b7701d99c8af984"
+status = "適用候補"
+reason = "差分実行は同一版全件検証と独立した定期実行の維持を前提とする"
+link = "#432"
+
+[[reference]]
+id = "TS-152"
+path = "docs/dev-rules/testing/pytestのスキップ理由には追跡Issue番号を記載する.md"
+blob = "a1d82845d38436f8052cbca66ceb42fe433bea92"
+status = "採用済"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+link = "DEV-057"
+
+[[reference]]
+id = "TS-153"
+path = "docs/dev-rules/testing/キャッシュにかかわらず合成とAWS検証を実行しバックエンドの単体試験を別ジョブで一度だけ実行する.md"
+blob = "550f7cb70f10d3cbb6f98f6a7d48db6193224c73"
+status = "適用候補"
+reason = "差分実行は同一版全件検証と独立した定期実行の維持を前提とする"
+link = "#432"
+
+[[reference]]
+id = "TS-154"
+path = "docs/dev-rules/testing/テストケースの先頭に簡潔な日本語の一文を書く.md"
+blob = "01c8312d374e855537cb55c427808a69f880f69a"
+status = "採用済"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+link = "DEV-057"
+
+[[reference]]
+id = "TS-155"
+path = "docs/dev-rules/testing/モデルの各配布モジュールに同じパッケージで実行する単体テストを置く.md"
+blob = "da58b670ca44539629de4ada6099872957e25186"
+status = "適用候補"
+reason = "文継の配布責務・実行入口と移行前後の読取互換を確認する"
+link = "#152"
+
+[[reference]]
+id = "TS-156"
+path = "docs/dev-rules/testing/依存宣言を変更したパッケージと利用側の単体テストを実行する.md"
+blob = "e9b4e1bd76ec6b49051b80427a652a49ad2ab5da"
+status = "採用済"
+reason = "同一先端で必須の集約と配備前判定を通す"
+link = "DEV-051"
+
+[[reference]]
+id = "TS-157"
+path = "docs/dev-rules/testing/全パッケージで分岐を計測しカバレッジの下限を85％以上に保つ.md"
+blob = "d14832d32e7a092f1b5aadbc1f6f61538b60c3d0"
+status = "採用済"
+reason = "独立した対象と実測値を分けて比較する"
+link = "DEV-007"
+
+[[reference]]
+id = "TS-158"
+path = "docs/dev-rules/testing/全パッケージの単体テストの行網羅率下限を90%以上にする.md"
+blob = "31a3e5167a203236f29db8cf901fd85ddba0c081"
+status = "採用済"
+reason = "独立した対象と実測値を分けて比較する"
+link = "DEV-007"
+
+[[reference]]
+id = "TS-159"
+path = "docs/dev-rules/testing/全画面の巡回で折りたたみの展開前後に操作と表の余白を実測する.md"
+blob = "13a7014cd4ab267d533f200e328bc049ec81f518"
+status = "適用候補"
+reason = "操作部品と固有の編集・入力領域の適用範囲を確定する"
+link = "#431"
+
+[[reference]]
+id = "TS-160"
+path = "docs/dev-rules/testing/単体テストのassertは観測結果を比較する.md"
+blob = "03557eb3b878dd7a214023b4e3a1a4eeda4a7fb4"
+status = "採用済"
+reason = "収集した項目、意味のある検査、例外の観測結果を突き合わせる"
+link = "DEV-049"
+
+[[reference]]
+id = "TS-161"
+path = "docs/dev-rules/testing/単体テストの計測後に行と分岐のカバレッジをパッケージごとに必須判定する.md"
+blob = "321ca02c0972b3337a08ea687acea9a517ee386f"
+status = "採用済"
+reason = "独立した対象と実測値を分けて比較する"
+link = "DEV-007"
+
+[[reference]]
+id = "TS-162"
+path = "docs/dev-rules/testing/同じPR先端のブラウザー試験を全分割集約してから受入を判定する.md"
+blob = "df3139d1d2153587bd45351e40583919a1366c45"
+status = "採用済"
+reason = "独立した分母、役割、実行元と画像・通信を照合する"
+link = "DEV-050"
+
+[[reference]]
+id = "TS-163"
+path = "docs/dev-rules/testing/実行したアサーションのないケースは未完了とし要件別証跡には実行した検査式だけを載せる.md"
+blob = "60d1f4158dc6c4bc6c7e0b6fa9a029d395646f5a"
+status = "採用済"
+reason = "収集した項目、意味のある検査、例外の観測結果を突き合わせる"
+link = "DEV-049"
+
+[[reference]]
+id = "TS-164"
+path = "docs/dev-rules/testing/文書・CSS・単体テストの変更で無関係な検査を起動しない.md"
+blob = "9d96e5cec8f067a17b503f0f034605a40b51c8ad"
+status = "適用候補"
+reason = "差分実行は同一版全件検証と独立した定期実行の維持を前提とする"
+link = "#432"
+
+[[reference]]
+id = "TS-165"
+path = "docs/dev-rules/testing/登録・編集・所属・プロフィールの画面と包括ルートに実画面の照合ケースを置く.md"
+blob = "fdd115158d1ac7daaf61aedfe39bfd1f9db6e396"
+status = "適用候補"
+reason = "文継の画面一覧に対する実測到達と新旧差分を確認する"
+link = "#99"
+
+[[reference]]
+id = "TS-166"
+path = "docs/dev-rules/testing/登録済みの開発検査を成功させ未実行と失敗を証跡で区別する.md"
+blob = "d0886dc8851e5e4237a4af72a8422e2230ae1e10"
+status = "採用済"
+reason = "規則IDから実行された受入検査をたどる"
+link = "DEV-011"
+
+[[reference]]
+id = "TS-167"
+path = "docs/dev-rules/testing/登録画面と変更前後を比較する試験の対象を一致させる.md"
+blob = "d1683e9bf423c07b6214004ac5e126eaaeb844e6"
+status = "適用候補"
+reason = "文継の画面一覧に対する実測到達と新旧差分を確認する"
+link = "#99"
+
+[[reference]]
+id = "TS-168"
+path = "docs/dev-rules/testing/追加するアーキテクチャテストを開発ルールの完了条件に登録する.md"
+blob = "05210ad87729bd0a533b149ee4b292007bc537cf"
+status = "採用済"
+reason = "規則IDから実行された受入検査をたどる"
+link = "DEV-011"
+
+[[reference]]
+id = "TS-169"
+path = "docs/dev-rules/testing/配布単位をまたぐ依存先を変更したときは利用側の単体テストも実行する.md"
+blob = "ad351f560e238786fdca6c23572a81a55aab6431"
+status = "採用済"
+reason = "同一先端で必須の集約と配備前判定を通す"
+link = "DEV-051"
+
+[[reference]]
+id = "TS-170"
+path = "docs/dev-rules/testing/障害操作列の証跡では成功したケースを重複なくそろえる.md"
+blob = "a4b563fc7dab2096b133aea98e007fb0461534b3"
+status = "採用済"
+reason = "読取、書込、確定、応答を別の同期点で観測する"
+link = "DEV-037"

@@ -1,0 +1,63 @@
+[[rule]]
+id = "DEV-012"
+name = "純粋な編集処理から画面や取り込みへの逆依存を禁止する"
+targets = ["packages/frontend/src/web_app/*.py"]
+risk = "リンクの解釈が呼出経路ごとに変わる"
+reason = "共通の解析と画面の責務を一方向にする"
+exception = "ブラウザーの描画は純粋処理の外側に残す"
+positive = "共通のリンク解析を参照"
+negative = "描画や取り込みを純粋処理へ導入"
+conditions = ["QA-003"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-013"
+name = "配布単位の依存を許可した方向に限る"
+targets = ["packages/*/src/**/*.py", "packages/infra/*.py", "packages/tools/**/*.py"]
+risk = "画面やDB層が認可境界を越える"
+reason = "実際のモジュールと依存辺を独立して比較する"
+exception = "テストは検査する複数の配布単位を参照できる"
+positive = "下位の公開処理を参照"
+negative = "画面からDBまたはDBからHTTP層を参照"
+conditions = ["QA-001", "QA-002", "QA-003", "QA-113"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-014"
+name = "新たな循環参照と他モジュールの非公開参照を禁止する"
+targets = ["packages/*/src/**/*.py", "packages/tools/ci/reachability.py"]
+risk = "起動時に循環し配布すると動かなくなる"
+reason = "別名と登録処理を解決し基準版との差分を比較する"
+exception = "従来の指摘は差分と分けて全件を表示する"
+positive = "入口からたどれる公開名"
+negative = "相互再帰だけで孤立した処理と非公開名の取込み"
+conditions = ["QA-099", "QA-101", "QA-049"]
+job = "references"
+step = "固定ID・公開操作・受入変更理由と検査選定を照合"
+command = "packages.tools.ci.gates"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-015"
+name = "実行入口から非Python資材と動的登録をたどれるようにする"
+targets = ["packages/**/*", "tests/**/*", "deploy/**/*", "demo/*", ".github/workflows/*.yml"]
+risk = "削除した機能の設定や外部資材が残る"
+reason = "配布・試験・ワークフローから参照経路を探索する"
+exception = "ライセンス等の直接入口は固定した用途を確認する"
+positive = "動的登録とエイリアスを解決"
+negative = "未参照資材と削除した参照先"
+conditions = ["QA-100", "QA-101", "QA-099", "QA-237"]
+job = "references"
+step = "固定ID・公開操作・受入変更理由と検査選定を照合"
+command = "packages.tools.ci.gates"
+basis = "project"
+threshold = "数値による判定は設けない"

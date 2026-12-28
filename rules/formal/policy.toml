@@ -1,0 +1,111 @@
+[[rule]]
+id = "DEV-031"
+name = "形式モデルの変更に対応する実装観測を要求する"
+targets = ["tests/formal/*.qnt", "tests/formal/*.lean", "packages/tools/ci/formal_scope.py"]
+risk = "仕様だけを変えると実際の判定との対応が切れる"
+reason = "モデルの対象条件と観測の変更を照合する"
+exception = "業務状態を持たない見た目の変更は実画面で確認する"
+positive = "モデルと観測を同じ変更で更新"
+negative = "観測のないモデル変更"
+conditions = ["QA-007", "QA-044", "QA-136", "QA-139"]
+job = "references"
+step = "固定ID・公開操作・受入変更理由と検査選定を照合"
+command = "packages.tools.ci.gates"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-032"
+name = "検証義務を実際の入口と各検査式から逆引き可能にする"
+targets = ["packages/tools/ci/obligation*.py", "tests/obligations.json"]
+risk = "登録だけでは経路の抜けや主張の弱体化に気付かない"
+reason = "収集した試験、呼出し、保存種別と実行行を対応させる"
+exception = "操作を持たない内部検査は対応しない軸の理由を示す"
+positive = "登録と観測の双方向の一致"
+negative = "登録対象の削除と同じ行での別呼出し"
+conditions = ["QA-511", "QA-512", "QA-513", "QA-519", "QA-517"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-033"
+name = "有限モデルの探索範囲と生成した列の順序を維持する"
+targets = ["tests/formal/*.qnt", "packages/tools/ci/finite*.py"]
+risk = "途中までの探索や順序が入れ替わった列を採用する"
+reason = "モデルを独立列挙し、到達する反例と実装の全段階を検査する"
+exception = "深さ制限を超えた状態と無限列には適用しない"
+positive = "固定seedの全手順と実装状態が一致"
+negative = "探索途中、別モデルと操作順の入替え"
+conditions = ["QA-545", "QA-546", "QA-547", "QA-548"]
+job = "replay"
+step = "有限モデルをTLCで探索し固定seedのITFを実装で再生"
+command = "packages.tools.ci.finite_check"
+basis = "project"
+threshold = "深さは各遷移に必要な操作数と有限化の制約に応じた試験境界。未制限の保証や直接の研究上の推奨値はない。"
+
+[[rule]]
+id = "DEV-034"
+name = "独立して固定した命題と証明の依存を再検査する"
+targets = ["tests/formal/proofs/*.lean", "packages/tools/ci/lean_proofs.py"]
+risk = "証明する側が命題を弱めてしまう"
+reason = "比較元の型と許可した公理を独立カーネルで確認する"
+exception = "外部送信の原子性と認証サービスの正当性を仮定の外に置く"
+positive = "固定命題の証明と許可・拒否の証人"
+negative = "型の差替え、新規公理と未実行"
+conditions = ["QA-549", "QA-550", "QA-551"]
+job = "replay"
+step = "比較元の業務命題をLeanと独立カーネルで再検査"
+command = "packages.tools.ci.lean_proofs"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-035"
+name = "保存モデルの主張と発行SQLの意味を両方のDBで照合する"
+targets = ["packages/tools/testing/sql*.py", "packages/tools/ci/sql_proofs.py", "tests/formal/proofs/SqlSpec.lean"]
+risk = "変換器とアプリが同じ誤りを共有する"
+reason = "独立例、モデルと実DBの更新行を比較する"
+exception = "未変換の文と実DSQLは保証範囲から分ける"
+positive = "SQLiteとPostgreSQLの同じ例"
+negative = "変換器だけが版の比較を落とす"
+conditions = ["QA-552", "QA-553", "QA-554"]
+job = "replay"
+step = "比較元の業務命題をLeanと独立カーネルで再検査"
+command = "packages.tools.ci.sql_proofs"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-036"
+name = "仕様の判定条件と到達できる遷移対を別々に測る"
+targets = ["packages/tools/ci/*decision*.py", "packages/tools/ci/spec_coverage.py", "packages/tools/testing/decision*.py"]
+risk = "コードの網羅率だけでは業務境界が抜ける"
+reason = "独立した決定表と例、生成した最小再生列を突き合わせる"
+exception = "明示した有限入力の外へ保証を広げない"
+positive = "同入力で同じ回帰を生成"
+negative = "境界一致や最後の検査式を削除"
+conditions = ["QA-514", "QA-515", "QA-516", "QA-532", "QA-533", "QA-534", "QA-535"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-037"
+name = "操作の確定順と再送限界を独立接続で検査する"
+targets = ["tests/test_conflict*.py", "packages/tools/ci/conflict_schedule.py"]
+risk = "古い許可結果で失効後の返却や二重確定が起きる"
+reason = "読取、書込、確定、応答を別の同期点で観測する"
+exception = "送信後の応答消失を未送信と同一視しない"
+positive = "順序を固定した両方向の実行"
+negative = "同期点の欠測と送信済みの再実行"
+conditions = ["QA-536", "QA-537", "QA-538", "QA-539"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"

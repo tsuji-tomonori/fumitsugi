@@ -1,0 +1,31 @@
+[[rule]]
+id = "DEV-047"
+name = "ログの出力箇所を型・経路・関数から追跡可能にする"
+targets = ["packages/backend/src/event_log.py", "packages/tools/log_inventory.py", "packages/infra/*.py"]
+risk = "障害の発生箇所と調査先が分からない"
+reason = "実際の出力項目と合成した関数を引き合わせる"
+exception = "収集者が閲覧できない本文や署名は掲載しない"
+positive = "同一の要求と関数に対応した項目"
+negative = "未登録の出力箇所と機微な値"
+conditions = ["OPS-019", "OPS-056", "OPS-062", "OPS-002"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-048"
+name = "障害通知で同じ実行だけを集約し再送位置を保持する"
+targets = ["packages/backend/src/operations.py", "packages/tools/ci/*incident*.py"]
+risk = "別実行のログ混入や繰返し通知が起きる"
+reason = "障害の出所、配送の境界、再開点を照合する"
+exception = "外部配送の受領と送信記録を単一の原子操作にしない"
+positive = "同じ実行の続きから再開"
+negative = "時刻の逆転と異なる実行の混入"
+conditions = ["OPS-055", "OPS-061", "QA-204", "QA-270"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"

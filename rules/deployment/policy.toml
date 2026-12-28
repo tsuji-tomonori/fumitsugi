@@ -1,0 +1,31 @@
+[[rule]]
+id = "DEV-003"
+name = "成功した配備元の試行だけを採用する"
+targets = [".github/workflows/*.yml", "packages/tools/ci/*release*.py"]
+risk = "過去の成功が最新の失敗を隠す"
+reason = "対象PR・版・試行・成果物を照合してから切り替える"
+exception = "未配備のPRには本番確認済みの表示を付けない"
+positive = "同版の最新成功"
+negative = "古い試行と別のPR"
+conditions = ["QA-036", "QA-019", "OPS-041"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-006"
+name = "検査したオフライン資材だけで配布する"
+targets = ["packages/tools/build*.py", "packages/frontend/public/*"]
+risk = "本番コードと検査した資材が一致しない"
+reason = "入力の指紋と空の展開先の在庫を比較する"
+exception = "実行時に作成するDBは配布物に含めない"
+positive = "固定資材だけの再構築"
+negative = "不足した依存と追加ファイル"
+conditions = ["QA-037", "QA-057", "QA-078"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "数値による判定は設けない"
