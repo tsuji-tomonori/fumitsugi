@@ -79,6 +79,25 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await loginPage.getByRole("heading",{name:"文継にログイン"}).waitFor();
     assert.equal(await loginPage.evaluate(() => localStorage.getItem("access")),null);
     await loginContext.close();
+    const expired = await browser.newPage();
+    await expired.addInitScript(() => {
+      localStorage.setItem("access","browser-fixture");
+      const text = Response.prototype.text;
+      Response.prototype.text = async function() {
+        const body = await text.call(this);
+        if(this.ok && this.url === location.origin + "/api/me") {
+          window.receivedIdentity = JSON.parse(body).subject;
+          localStorage.removeItem("access");
+        }
+        return body;
+      };
+    });
+    await expired.goto("http://127.0.0.1:8042/");
+    await expired.getByText("ログイン状態が変わりました。画面を開き直してください。",{exact:true}).waitFor();
+    assert.equal(await expired.evaluate(() => window.receivedIdentity),"browser-user");
+    assert.equal(await expired.locator(".workspace").count(),0);
+    assert.equal(await expired.evaluate(() => localStorage.getItem("access")),null);
+    await expired.close();
     });
     const context = await browser.newContext({locale:"ja-JP"});
     const portal = "http://127.0.0.1:"+(process.env.FUMITSUGI_TEST_PORT||"8042")+"/";
