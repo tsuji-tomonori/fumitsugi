@@ -382,7 +382,23 @@ module.exports.auditExport=async function auditExport(page,document,guideCapture
     expected.push(...next.rows);
   }
   assert.equal(new Set(expected.map(row=>row.id)).size,first.total);
-  if(guideCapture)await guideCapture(page,"100-audit-export",action);
+  if(guideCapture){
+    const viewport=page.viewportSize();
+    try {
+      await page.setViewportSize({width:1680,height:viewport.height});
+      const table=panel.getByRole("table",{name:"監査記録",exact:true});
+      const visible=await table.evaluate(node=>{
+        const frame=node.parentElement.getBoundingClientRect();
+        return Array.from(node.querySelectorAll("thead th")).filter(cell=>{
+          const box=cell.getBoundingClientRect();
+          return box.width>0&&box.height>0&&box.left>=Math.max(frame.left,0)&&box.right<=Math.min(frame.right,innerWidth);
+        }).map(cell=>cell.textContent);
+      });
+      assert.deepEqual(visible,["日時（日本時間）","要求ID","文書ID","版ID","操作・結果","担当","判断記録"],"[usage-audit-all-columns]");
+      await guideCapture(page,"100-audit-export",action);
+    }finally{await page.setViewportSize(viewport)}
+    assert.deepEqual(page.viewportSize(),viewport,"[usage-audit-viewport-restored]");
+  }
   const [returned,file]=await Promise.all([
     page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-export"&&r.request().method()==="POST"),
     page.waitForEvent("download"),action.click(),

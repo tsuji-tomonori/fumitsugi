@@ -503,7 +503,7 @@
     "QA-556": ["tests/architecture/test_tutorial.py::test_tutorial_manifest", 1, 7, 4, "016479152ccda99531846bc2991e64ea609c5688f66fc654399e6f662e30c608"],
     "QA-557": ["tests/architecture/test_tutorial.py::test_tutorial_decode", 1, 9, 5, "49608ecb1b7b90ceb2985a52ae6c96c129110a3c1294b85e67d9290cb55f3448"],
     "UI-001": ["tests/architecture/test_portal.py::test_required_fields_match_models", 1, 14, 0, "19a8eefb258d835472f3b430e40e58dbde58a1a9e6f1d8bcdb80258c130bb46e"],
-    "UI-002": ["tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence", 1, 8, 0, "d482972b173f00ead1b326c1ec18b05f9bf33afcc53e6ed891fa0ed93edad521"],
+    "UI-002": ["tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence", 1, 8, 0, "412e27ecc636612b5f5a8e23a2b6833e44b243eea604fbc99b6950f8345d24fb"],
     "UI-003": ["tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses", 1, 28, 0, "cc11c4b20ad6bb3f5b3fa3b8786d20d3cc472c11cc6b5578c4aa457c6ce16125"],
     "UI-034": ["tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images", 1, 16, 17, "1ffc2f4d38bc64be0af4010b82c80e2ba0ddfe0510113c6cb26b176f011e62de"],
     "UI-035": ["tests/architecture/test_portal.py::test_editor_table_contract", 1, 6, 0, "4b2f52ea8a62d2ac90491ce19abddfb89891b28e94536cd5a670222819b600b4"],
