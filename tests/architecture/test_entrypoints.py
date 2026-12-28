@@ -39,6 +39,22 @@ def test_developer_procedures(tmp_path, expected_error, monkeypatch):
     }
     assert {"path": "packages/tools/ci/developer_guide.py", "options": ["--check"]} in check["jobs"]["quality"]
     rows = first["developer-guide.md"]
+    for path in (
+        "packages/tools/testing/failure_delivery.py",
+        "packages/tools/testing/synthetic_lifecycle.py",
+        "packages/tools/ci/archive_storage.py",
+        "packages/tools/ci/publish_evidence.sh",
+        "packages/tools/ci/readback.sh",
+    ):
+        assert path in rows
+    assert (
+        sum(
+            entry["path"] == "packages/tools/ci/archive_storage.py"
+            for job in data["workflows"][DEPLOY]["jobs"].values()
+            for entry in job
+        )
+        == 2
+    )
     assert "task serve" in rows and local_portal.ADDRESS in rows and "(repository-layout.md)" in rows
     assert "(infrastructure.md)" not in rows and "(infrastructure.md)" in guide.render(data, True)
     names = {key: name for goal in catalog().values() for key, name in goal["conditions"].items() if name}
@@ -102,9 +118,23 @@ def test_procedure_targets(tmp_path, expected_error):
     assert entries.commands(tmp_path, {"app.py"}, "python -m app --current") == [
         {"path": "app.py", "options": ["--current"]}
     ]
-    for cmd in ("python -m app --removed", "python -m removed", "node removed.cjs", "pytest --missing"):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_local.py").write_text("def test_present(): pass")
+    for cmd in [
+        "uv run --locked removed.py",
+        'helper="$PWD/verified-source/removed.py"\npython "$helper" verify .',
+        'python "$helper" verify .',
+        "bash ../verified-source/removed.sh",
+        "pytest -q tests/missing",
+        "pytest -q tests/test_local.py::test_removed",
+        "python -m pytest -p removed.plugin",
+        "python -m app --removed",
+        "python -m removed",
+        "node removed.cjs",
+        "pytest --missing",
+    ]:
         with expected_error(ValueError):
-            entries.commands(tmp_path, {"app.py"}, cmd)
+            entries.commands(tmp_path, {"app.py", "tests/test_local.py"}, cmd)
     with expected_error(ValueError, match="名前付き"):
         entries.definition("- old")
     source = (ROOT / TASKS).read_text()
