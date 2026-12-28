@@ -2111,6 +2111,8 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
         for invalid in (
             original | {"status": None},
             original | {"id": "different"},
+            original | {"id": 102},
+            original | {"document": 2},
             original | {"document": f"{999:032x}"},
         ):
             with sqlite3.connect(path) as conn:
@@ -2161,7 +2163,12 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
             assert before.status_code == after.status_code == status and before.content == after.content
             if status == 200:
                 assert after.json()["total"] == 3
-        for odd in (original | {"metadata": tag}, original | {"metadata": None}):
+        for odd in (
+            original | {"metadata": tag},
+            original | {"metadata": None},
+            original | {"metadata": [False, tag]},
+            {key: val for key, val in original.items() if key != "status"},
+        ):
             with sqlite3.connect(path) as conn:
                 conn.execute(
                     "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?",
@@ -6799,6 +6806,54 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         old["sql"] = old["version_sql"] + 6
         old["query_rows"] = old["query_bytes"] = {}
         measures[f"catalog-{pos}-before"] = old
+    # 分類投影の追加receiptは805件の既存fixtureに混ぜず、別の正負例で検証する。
+    # 旧元データからの真の答えは i=0,3,6 と18以降の6刻み。小さな合成計測は性能実測ではない。
+    tagged = [[f"{i + 1:032x}", f"{i + 1000:032x}"] for i in (0, 3, 6, *range(18, 805, 6))]
+    page_positions = (("first", 1), ("middle", 7), ("last", 14))
+
+    def metadata_cost(active):
+        return {
+            "samples": 11,
+            "elapsed_ms": [1.0] * 11,
+            "p95_ms": 1.0,
+            "sql": 31 if active else 26,
+            "window_sql": 6,
+            "projection_sql": 5 if active else 0,
+            "rows": {"doc": 407, "rev": 135 if active else 405, "group": 4},
+            "decoded_bytes": {"doc": 18000, "rev": 19000 if active else 60000, "group": 400},
+            "version_rows": {"doc": 407, "rev": 405, "group": 4, "governance": 0},
+            "version_logical_bytes": {"doc": 13431, "rev": 13365, "group": 132, "governance": 0},
+            "query_rows": {"metadata-key": 405} if active else {},
+            "query_bytes": {"metadata-key": 50000} if active else {},
+            "http_bytes": 1000,
+            "http_sha256": "a" * 64,
+            "plans": {
+                "window": [["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)"]],
+                **{
+                    name: [["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"]]
+                    for name in (
+                        ("revision", "revision-version", "projection")
+                        if active
+                        else ("revision", "revision-version")
+                    )
+                },
+            },
+        }
+
+    metadata_proof = {
+        "dataset_documents": 805,
+        "object_reads": 0,
+        "dsql_execution": False,
+        "pages": {
+            label: {
+                "page": number,
+                "total": len(tagged),
+                "rows": tagged[(number - 1) * 10 : number * 10],
+                "costs": {"before": metadata_cost(False), "after": metadata_cost(True)},
+            }
+            for label, number in page_positions
+        },
+    }
     proof = {
         "measurements": measures,
         "plans": [
@@ -6814,12 +6869,59 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         "version_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"],
         "equivalent": [36, 36],
         "dsql_sql_contract": True,
+        "metadata_pages": metadata_proof,
     }
     key, node = paging_evidence.KEY, paging_evidence.NODE
     values = {key: [json.dumps(proof)]}
     rendered = "\n".join(paging_evidence.render(values, node))
     assert f"|catalog-middle|{measures['catalog-middle']['sql']}|10|2|20|4|" in rendered
     assert "実クラスタの実行計画・実測は未確認" in rendered
+    assert "分類付き公開一覧" in rendered
+    assert "69000" in rendered  # 投影込み論理bytesの増加も隠さず表示する。
+    assert "+15.0%" in rendered  # 総量が悪化する正当な測定も拒否せず掲載する。
+    for field, value in (
+        ("metadata_pages", None),
+        ("metadata_pages", metadata_proof | {"object_reads": 1}),
+        ("metadata_pages", metadata_proof | {"dsql_execution": True}),
+        ("metadata_pages", metadata_proof | {"dataset_documents": True}),
+    ):
+        broken = deepcopy(proof)
+        broken[field] = value
+        with expected_error(ValueError):
+            paging_evidence.render({key: [json.dumps(broken)]}, node)
+    for field, value in (
+        ("sql", True),
+        ("sql", 32),
+        ("projection_sql", 7),
+        ("projection_sql", 0),
+        ("rows", {"doc": 407, "rev": 405, "group": 4}),
+        ("query_rows", {"metadata-key": 404}),
+        ("query_bytes", {"metadata-key": True}),
+        ("query_bytes", {"metadata-key": 1}),
+        ("version_rows", {"doc": 407, "rev": 404, "group": 4, "governance": 0}),
+        ("http_sha256", "b" * 64),
+        ("http_bytes", 999),
+        ("plans", {"window": [["SCAN entries"]]}),
+        ("p95_ms", 2.0),
+        ("elapsed_ms", [1.0] * 10),
+        ("unknown", 0),
+    ):
+        broken = deepcopy(proof)
+        broken["metadata_pages"]["pages"]["middle"]["costs"]["after"][field] = value
+        with expected_error(ValueError):
+            paging_evidence.render({key: [json.dumps(broken)]}, node)
+    broken = deepcopy(proof)
+    broken["metadata_pages"]["pages"].pop("last")
+    with expected_error(ValueError, match="分類付き"):
+        paging_evidence.render({key: [json.dumps(broken)]}, node)
+    broken = deepcopy(proof)
+    broken["metadata_pages"]["pages"]["first"]["rows"][1] = broken["metadata_pages"]["pages"]["first"]["rows"][0]
+    with expected_error(ValueError, match="順序"):
+        paging_evidence.render({key: [json.dumps(broken)]}, node)
+    broken = deepcopy(proof)
+    broken["metadata_pages"]["pages"]["first"]["costs"]["after"]["plans"]["projection"] = [["SCAN entries"]]
+    with expected_error(ValueError, match="主キー索引"):
+        paging_evidence.render({key: [json.dumps(broken)]}, node)
     assert paging_evidence.render({}, "other") == []
     for invalid, where in ((values, "other"), ({}, node), (values | {key: values[key] * 2}, node)):
         with expected_error(ValueError):
