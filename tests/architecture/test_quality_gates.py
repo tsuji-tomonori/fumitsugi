@@ -792,6 +792,37 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
         "evidence.md": b"Evidence",
         "items/QA-001.md": b"actual item",
         "native-spreadsheet-coverage.json": b'{"rows":[' + b"1," * 400 + b"2]}",
+        "pr-impact.json": json.dumps(
+            {
+                "source": source["sha"],
+                "base": "a" * 40,
+                "producer": source,
+                "attempt": 1,
+                "declaration": {
+                    "status": "PR本文適用外",
+                    "body_sha256": None,
+                    "classification": None,
+                    "links": {},
+                },
+                "full": {
+                    "changes": {f"candidate{i}": "変更" for i in range(100)},
+                    "links": {},
+                    "untraced": [f"candidate{i}" for i in range(100)],
+                    "unparsed": [],
+                },
+                "direct": {},
+                "required": {},
+                "direct_not_required": [],
+            },
+            ensure_ascii=False,
+        ).encode(),
+        "producers.json": json.dumps(
+            {
+                "source": source,
+                "attempt": 1,
+                "pr_impact": {"artifact": "12", "digest": "a" * 64, "attempt": "1"},
+            }
+        ).encode(),
         "tests.xml": b"<tests>" + b"<test/>" * 100 + b"</tests>",
         "raw.bin": random.Random(42).randbytes(700),
         "image.png": b"\x89PNG\r\n\x1a\n" + bytes(range(30)),
@@ -814,9 +845,42 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
     archive = tmp_path / "large-archive"
     dest = archive / "commits" / source["sha"]
     monkeypatch.setattr(recover_evidence, "store", partial(storage.store, limit=limit))
+    impact = artifact / "pr-impact.json"
+    origins = artifact / "producers.json"
+    valid_impact, valid_origins = json.loads(impact.read_text()), json.loads(origins.read_text())
+    for absent in (impact, origins):
+        absent.unlink()
+        provenance.manifest("verification", artifact, source)
+        with expected_error(ValueError, match="対が不足"):
+            recover(artifact, archive, source, [pull])
+        absent.write_bytes(originals[absent.name])
+    for changed in (
+        valid_impact | {"source": "e" * 40},
+        valid_impact | {"producer": source | {"run": "6"}},
+        valid_impact | {"attempt": 2},
+        valid_impact | {"declaration": {"status": "照合済み"}},
+    ):
+        impact.write_text(json.dumps(changed))
+        provenance.manifest("verification", artifact, source)
+        with expected_error(ValueError, match="検証元・試行"):
+            recover(artifact, archive, source, [pull])
+    impact.write_text(json.dumps(valid_impact | {"full": valid_impact["full"] | {"untraced": []}}))
+    provenance.manifest("verification", artifact, source)
+    with expected_error(ValueError, match="分母・未追跡"):
+        recover(artifact, archive, source, [pull])
+    impact.write_bytes(originals[impact.name])
+    origins.write_text(json.dumps(valid_origins | {"pr_impact": valid_origins["pr_impact"] | {"attempt": "2"}}))
+    provenance.manifest("verification", artifact, source)
+    with expected_error(ValueError, match="検証元・試行"):
+        recover(artifact, archive, source, [pull])
+    origins.write_bytes(originals[origins.name])
+    provenance.manifest("verification", artifact, source)
+    assert (artifact / "verification.json").read_bytes() == before
     assert set(recover(artifact, archive, source, [pull])) == {*originals, "verification.json"}
     pointers = storage.verify(dest, limit=limit)
-    assert pointers.keys() == {"native-spreadsheet-coverage.json", "tests.xml", "raw.bin"}
+    assert pointers.keys() == {"native-spreadsheet-coverage.json", "pr-impact.json", "tests.xml", "raw.bin"} | (
+        {"producers.json"} if len(originals["producers.json"]) > limit else set()
+    )
     assert all(part["size"] <= limit for ptr in pointers.values() for part in ptr["parts"])
     assert {part["encoding"] for ptr in pointers.values() for part in ptr["parts"]} == {"gzip", "raw"}
     assert (dest / "verification.json").read_bytes() == before
@@ -2194,6 +2258,7 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
         "provenance-coverage-raw.json": data,
         "provenance-coverage.json": (json.dumps(accepted, ensure_ascii=False, indent=2) + "\n").encode(),
         "reachability.json": b'{"source":{"sha":"reachable"}}',
+        "pr-impact.json": b'{"source":"impact","full":{"untraced":["unlinked"]}}',
         "native-spreadsheet-browser.json": b'{"source":{"sha":"native-browser"}}',
     }
     for name, contents in inputs.items():
@@ -2239,6 +2304,29 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert selected["provenance_coverage"] == producers["architecture"]["outputs"]
     assert selected["tools_cli_coverage"] == producers["replay"]["outputs"]
     assert selected["reachability"] == producers["references"]["outputs"]
+    assert "pr_impact" not in selected  # 旧形式の参照互換
+    with expected_error(ValueError, match="PR影響証跡の生成元が不足"):
+        report_sources(producers, 2, require_pr_impact=True)
+    modern = deepcopy(producers)
+    modern["references"]["outputs"].update(attempt="2", impact_artifact="88", impact_digest="b" * 64)
+    selected_modern = report_sources(modern, 2, require_pr_impact=True)
+    assert selected_modern["pr_impact"] == {"artifact": "88", "digest": "b" * 64, "attempt": "2"}
+    assert selected_modern["reachability"] == {"artifact": "6", "digest": "a" * 64, "attempt": "2"}
+    for field in ("impact_artifact", "impact_digest"):
+        missing_impact = deepcopy(modern)
+        del missing_impact["references"]["outputs"][field]
+        with expected_error(ValueError, match="PR影響証跡の生成元が不足"):
+            report_sources(missing_impact, 2, require_pr_impact=True)
+    for edits, message in (
+        ({"attempt": "1"}, "過去試行"),
+        ({"impact_artifact": "6"}, "重複"),
+        ({"impact_digest": "a" * 64}, "ハッシュが重複"),
+        ({"impact_digest": "bad"}, "ハッシュ不正"),
+    ):
+        invalid_impact = deepcopy(modern)
+        invalid_impact["references"]["outputs"].update(edits)
+        with expected_error(ValueError, match=message):
+            report_sources(invalid_impact, 2, require_pr_impact=True)
     assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
     for missing in ("architecture", "replay"):
         with expected_error(ValueError, match="独立計測の生成元が不足"):
@@ -2275,6 +2363,18 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     )
     assert reference_check["env"]["PRODUCER_ATTEMPT"] == "${{ needs.references.outputs.attempt }}"
     assert reference_check["run"].index("--check-attempt") < reference_check["run"].index("cp --")
+    assert jobs["references"]["outputs"]["impact_artifact"] == "${{ steps.impact_upload.outputs.artifact-id }}"
+    impact_download = [
+        step["with"]
+        for step in reports["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.references.outputs.impact_artifact }}"
+    ]
+    assert len(impact_download) == 1 and impact_download[0]["digest-mismatch"] == "error"
+    assert impact_download[0]["path"] != reference_download[0]["path"]
+    impact_check = next(step for step in reports["steps"] if "impact-readback" in step.get("run", ""))
+    assert impact_check["env"] == reference_check["env"]
+    assert impact_check["run"].index("--check-attempt") < impact_check["run"].index("cp --")
+    assert any(step.get("env", {}).get("PR_IMPACT_PRODUCER_REQUIRED") == "1" for step in reports["steps"])
     assert jobs["architecture"]["outputs"]["artifact"] == "${{ steps.coverage_upload.outputs.artifact-id }}"
     downloaded = [
         step["with"]
@@ -3752,11 +3852,12 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
         "native-spreadsheet-coverage.json",
         "native-pyodide-unit.json",
         "reachability.json",
+        "pr-impact.json",
     }
     assert required <= expected.keys()
     assert expected["native-guides"] == "directory"
     assert expected["native-print"] == "directory"
-    assert expected["reachability.json"] == "file"
+    assert expected["reachability.json"] == expected["pr-impact.json"] == "file"
     part_names = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
     assert (
         not {
@@ -3841,6 +3942,35 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
     ):
         broken = deepcopy(jobs)
         change(broken)
+        with expected_error(ValueError, match=message):
+            check_declared(design_check.INPUTS, broken)
+
+    for edit, message in (
+        ("id", "成果物IDが不足"),
+        ("digest", "生成元ハッシュが不足"),
+        ("download", "取得契約"),
+        ("readback", "公開前照合が不足"),
+        ("path", "独立生成元契約"),
+    ):
+        broken = deepcopy(jobs)
+        outputs = broken["references"]["outputs"]
+        uptake = next(step for step in broken["references"]["steps"] if step.get("id") == "impact_upload")
+        download = next(
+            step
+            for step in broken["reports"]["steps"]
+            if step.get("with", {}).get("artifact-ids") == "${{ needs.references.outputs.impact_artifact }}"
+        )
+        readback = next(step for step in broken["reports"]["steps"] if "impact-readback" in step.get("run", ""))
+        if edit == "id":
+            del outputs["impact_artifact"]
+        elif edit == "digest":
+            del outputs["impact_digest"]
+        elif edit == "download":
+            download["with"]["digest-mismatch"] = "warn"
+        elif edit == "readback":
+            readback["run"] = "cp -- source build/evidence/pr-impact.json"
+        else:
+            uptake["with"]["path"] = "build/evidence/wrong.json"
         with expected_error(ValueError, match=message):
             check_declared(design_check.INPUTS, broken)
 

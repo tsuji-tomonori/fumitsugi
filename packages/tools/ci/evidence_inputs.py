@@ -32,10 +32,10 @@ NATIVE_PART_JOBS = {"native-coverage-a", "native-coverage-b", "native-coverage-c
 ROOT = "build/evidence/"
 
 
-def artifact_paths(jobs, name):
+def artifact_paths(jobs, name, output_name="artifact"):
     """reportsが読むIDの生成元を辿る。補助的な診断archiveは含めない。"""
     job = jobs[name]
-    output = job.get("outputs", {}).get("artifact", "")
+    output = job.get("outputs", {}).get(output_name, "")
     step_id = re.fullmatch(r"\$\{\{\s*steps\.([a-zA-Z0-9_-]+)\.outputs\.artifact-id\s*\}\}", output)
     if not step_id:
         raise ValueError(f"証跡生成元の成果物IDが不足: {name}")
@@ -164,6 +164,48 @@ def projection(jobs):
             add(PRODUCERS.relative_to(ROOT).as_posix(), name)
         else:
             project(name)
+            if name == "references":
+                if artifact_paths(jobs, name, "impact_artifact") != [ROOT + "pr-impact.json"]:
+                    raise ValueError("PR影響証跡の独立生成元契約が不正です。")
+                outputs = jobs[name]["outputs"]
+                if (
+                    outputs.get("impact_artifact") != "${{ steps.impact_upload.outputs.artifact-id }}"
+                    or outputs.get("impact_digest") != "${{ steps.impact_upload.outputs.artifact-digest }}"
+                ):
+                    raise ValueError("PR影響証跡の生成元ハッシュが不足しています。")
+                download = [
+                    step
+                    for step in jobs["reports"]["steps"]
+                    if step.get("with", {}).get("artifact-ids")
+                    == "${{ needs.references.outputs.impact_artifact }}"
+                ]
+                if (
+                    len(download) != 1
+                    or not download[0].get("uses", "").startswith("actions/download-artifact@")
+                    or download[0]["with"].get("digest-mismatch") != "error"
+                    or download[0]["with"].get("path") != "${{ runner.temp }}/verified-pr-impact"
+                    or "if" in download[0]
+                ):
+                    raise ValueError("PR影響証跡の取得契約が不正です。")
+                checks = [
+                    step
+                    for step in jobs["reports"]["steps"]
+                    if "packages.tools.ci.gates impact-readback" in step.get("run", "")
+                ]
+                if (
+                    len(checks) != 1
+                    or "if" in checks[0]
+                    or checks[0].get("env")
+                    != {
+                        "PR_BASE": "${{ github.event.pull_request.base.sha }}",
+                        "PRODUCER_ATTEMPT": "${{ needs.references.outputs.attempt }}",
+                    }
+                    or "--check-attempt" not in checks[0]["run"]
+                    or "cp --" not in checks[0]["run"]
+                    or checks[0]["run"].index("--check-attempt") >= checks[0]["run"].index("cp --")
+                ):
+                    raise ValueError("PR影響証跡の公開前照合が不足しています。")
+                add("pr-impact.json", name)
     return result, owners
 
 

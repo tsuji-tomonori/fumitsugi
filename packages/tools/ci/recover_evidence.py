@@ -9,6 +9,48 @@ from packages.tools.ci.archive_storage import store
 from packages.tools.ci.provenance import lineage, manifest
 
 
+def impact_receipt(artifact, checks, source):
+    """旧公開版は旧形式で復元し、新producerの宣言とreceiptは必ず対で照合する。"""
+    metadata = json.loads((artifact / "producers.json").read_text()) if "producers.json" in checks else {}
+    if not isinstance(metadata, dict):
+        raise ValueError("保存する証跡の生成元台帳が不正です。")
+    declared = "pr_impact" in metadata
+    if declared != ("pr-impact.json" in checks):
+        raise ValueError("PR影響証跡と生成元台帳の対が不足しています。")
+    if not declared:
+        return
+    origin = metadata["pr_impact"]
+    report = json.loads((artifact / "pr-impact.json").read_text())
+    attempt = metadata.get("attempt")
+    if (
+        metadata.get("source") != source
+        or type(attempt) is not int
+        or attempt < 1
+        or not isinstance(origin, dict)
+        or set(origin) != {"artifact", "digest", "attempt"}
+        or not isinstance(origin["artifact"], str)
+        or not origin["artifact"].isdecimal()
+        or int(origin["artifact"]) < 1
+        or not isinstance(origin["digest"], str)
+        or not re.fullmatch(r"(?:sha256:)?[a-f0-9]{64}", origin["digest"])
+        or origin["attempt"] != str(attempt)
+        or not isinstance(report, dict)
+        or report.get("producer") != source
+        or report.get("source") != source["sha"]
+        or type(report.get("attempt")) is not int
+        or report["attempt"] != attempt
+        or not isinstance(report.get("base"), str)
+        or not re.fullmatch(r"[a-f0-9]{40}", report["base"])
+        or report["base"] == source["sha"]
+        or report.get("declaration")
+        != {"status": "PR本文適用外", "body_sha256": None, "classification": None, "links": {}}
+    ):
+        raise ValueError("PR影響証跡の保存する検証元・試行が不一致です。")
+    from packages.tools.ci.history_impact import validate_pr_impact_partition
+
+    validate_pr_impact_partition(report)
+
+
 def recover(artifact, archive, source, pulls):
     sha = source["sha"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
@@ -19,6 +61,7 @@ def recover(artifact, archive, source, pulls):
     checks = json.loads((artifact / "verification.json").read_text())["files"]
     if not required <= checks.keys() or "merge.json" in checks:
         raise ValueError("保存に必要な証跡が不足しています。")
+    impact_receipt(artifact, checks, source)
     report = json.loads((artifact / "condition-results.json").read_text())
     if (
         report["source"] != source
