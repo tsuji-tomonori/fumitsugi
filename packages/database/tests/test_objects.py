@@ -24,8 +24,12 @@ def test_revision_objects(tmp_path, monkeypatch, expected_error):
         local.read("unknown")
     client = Mock()
     monkeypatch.setenv("BODY_BUCKET", "fixture")
-    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: client)
+    create = Mock(return_value=client)
+    monkeypatch.setattr(boto3, "client", create)
     bucket = Objects()
+    assert create.call_args.args == ("s3",)
+    config = create.call_args.kwargs["config"]
+    assert (config.connect_timeout, config.read_timeout, config.retries) == (2, 4, {"total_max_attempts": 1})
     bucket.save("one", payload)
     client.put_object.assert_called_once_with(
         Bucket="fixture", Key="revisions/one", Body=(tmp_path / "one").read_bytes(), IfNoneMatch="*"
