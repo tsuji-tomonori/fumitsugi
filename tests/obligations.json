@@ -373,7 +373,7 @@
     "QA-243": ["tests/architecture/test_encoder_tools_guard.py::test_encoder_tools_receipt_guard", 1, 1, 6, "74490c9f7aa305ad84128e0e5ed137b20d881ed7bfff01d8bdc7b82af83c06ad"],
     "QA-244": ["tests/test_storage.py::test_storage_sql_full_statement_boundaries", 1, 14, 5, "c64844bd59d7a19a92ddf874583a67b6423b64eda7beb11c288a143b7e29e257"],
     "QA-245": ["tests/architecture/test_history_invariants_unit.py::test_history_and_impact_independent_unit", 1, 14, 2, "4098eae03b2615952312bf9072d8db29f2a4504228ffb5bd00137d5cdf3367d7"],
-    "QA-246": ["tests/architecture/test_screen_routes99.py::test_screen_source_input_controls", 1, 16, 3, "16ae95a30320c6fef4223aafdee49f17267c4b17b956cdf807d6a4ed0310200f"],
+    "QA-246": ["tests/architecture/test_screen_routes99.py::test_screen_source_input_controls", 1, 23, 5, "bd5d12d5548b14aa3bf3c091a2177cef29a7c429993c8769cb0d4165a8585734"],
     "QA-247": ["tests/architecture/test_guide_associations_unit.py::test_guide_associations_independent_unit", 1, 5, 6, "01275299a1c7dd1369bda943975cce687e7b1fdce1cee1dd3fac9d4e68cb2dd6"],
     "QA-248": ["tests/architecture/test_quality_gates.py::test_registered_exception_observation_inventory", 1, 5, 1, "f716a80a18ce34bba88bfae6427e323bc86fedc152ef88d0cdcc58240d568dc0"],
     "QA-249": ["tests/architecture/test_compatibility_tools_guard.py::test_compatibility_tools_receipt_guard", 1, 16, 33, "5e20bf5038555e1e1c33664989350a7dabb1936b46e74689f1c32e13a5dd0d19"],
