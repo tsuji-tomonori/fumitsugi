@@ -58,6 +58,7 @@ INPUTS = (
     "finite-models.json",
     "lean-proofs.json",
     "sql-meaning.json",
+    "tutorial-proof.json",
     FRONTEND_BUILD_REPORT.name,
     "synthetic-lifecycle-template.json",
     "synthetic-lifecycle.json",

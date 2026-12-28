@@ -100,6 +100,7 @@ def test_evidence_fan_in():
         jobs["distribution-guides"],
         jobs["distribution-core"],
         jobs["native-browser"],
+        jobs["tutorial"],
         deploy["jobs"]["deploy"],
     ]
     for job in browser_jobs:
@@ -112,6 +113,7 @@ def test_evidence_fan_in():
         "architecture",
         "replay",
         "references",
+        "tutorial",
         "native-coverage",
         "native-pyodide-unit",
     )
@@ -488,6 +490,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     bind("packages.tools.ci.finite_check.write", "finite_check", (out, {"case": 1}))
     bind("packages.tools.ci.lean_proofs.write", "lean_proofs", (out, {"case": 1}))
     bind("packages.tools.ci.sql_proofs.write", "sql_proofs", (out, {"case": 1}))
+    bind("packages.tools.ci.video.write", "tutorial", (out, {"case": 1}))
     bind("packages.tools.ci.decision_report.write", "decisions", (out, {"case": 1}))
     bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
     bind((generator, "contract_docs"), "http-contracts", (out, spec))
@@ -648,6 +651,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         < seen.index("finite_check")
         < seen.index("lean_proofs")
         < seen.index("sql_proofs")
+        < seen.index("tutorial")
         < seen.index("decisions")
         < seen.index("browser-contract")
     )
