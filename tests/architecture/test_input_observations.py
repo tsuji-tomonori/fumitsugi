@@ -144,7 +144,12 @@ def test_input_inventory_reachable():
         (
             "grid-merge-mode",
             "native_merge191",
-            ("merge191-mode-change-invalidates", "merge191-merge-row-column-modes"),
+            (
+                "merge191-mode-change-invalidates",
+                "merge191-merge-row-column-modes",
+                "merge191-row-column-draft",
+                "merge191-row-column-reopen",
+            ),
         ),
         ("grid-pivot-named", "native_pivot197", ("pivot-source-reselect-no-write",)),
         ("grid-pivot-source-range", "native_sheets202", ("pivot-foreign-source-reselect-no-write",)),

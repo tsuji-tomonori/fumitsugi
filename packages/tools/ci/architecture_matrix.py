@@ -51,6 +51,7 @@ def measure(plan, part, folder, results):
     coverage = folder / "coverage"
     if not coverage.is_file() or coverage.is_symlink() or not coverage.stat().st_size:
         raise ValueError("独立計測がありません。")
+    shutil.copyfile(results, folder / "junit.xml")
     row = dict(plan=digest(plan), part=part, nodes=nodes, coverage=hash_file(coverage), junit=hash_file(results))
     if CDK in names:
         source = Path(os.environ["RUNNER_TEMP"]) / "architecture/synth0/cdk.out" / TEMPLATE
@@ -92,7 +93,7 @@ def combine(plan, root, target, nodes, expected):
     template = target / "synthetic-lifecycle-template.json"
     for part, names in plan["parts"].items():
         directory = root / (prefix + part)
-        files = {"coverage", "result.json"} | ({TEMPLATE} if CDK in names else set())
+        files = {"coverage", "junit.xml", "result.json"} | ({TEMPLATE} if CDK in names else set())
         if (
             directory.is_symlink()
             or {p.name for p in directory.iterdir()} != files
@@ -100,6 +101,9 @@ def combine(plan, root, target, nodes, expected):
         ):
             raise ValueError("分割成果物の構成が異なります。")
         rows[part] = read((directory / "result.json").read_bytes())
+        results = directory / "junit.xml"
+        if rows[part]["junit"] != hash_file(results) or rows[part]["nodes"] != executed(results):
+            raise ValueError("分割したJUnit原本と実行結果が一致しません。")
         if rows[part]["coverage"] != hash_file(directory / "coverage"):
             raise ValueError("分割した計測原本が一致しません。")
         if CDK in names:

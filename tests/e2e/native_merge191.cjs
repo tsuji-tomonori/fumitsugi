@@ -188,6 +188,12 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
       await button("行列・セルの操作を元に戻す").click();
       assert.equal(await cell(4,4).innerText(),"12");
     }
+    for(const [mode,column] of [["rows",0],["columns",2]]){
+      await select(3,column,4,column+1);
+      await mergeMode.selectOption(mode);
+      await button("結合する").click();
+      assert.equal(await prompt.isVisible(),false);
+    }
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const inline=page.locator('#rich-body [data-inline-row="1"][data-inline-column="1"]');
     assert.equal(await inline.getAttribute("colspan"),"3");assert.equal(await inline.getAttribute("rowspan"),"2");
@@ -196,7 +202,11 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");
     await button("下書きを保存").click();assert.equal((await pending).status(),200);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,saved=draft.spreadsheet.tables[0].sheets[0];
-    assert.equal(saved.merges.length,2);assert.deepEqual(saved.cells.find(c=>c.row==="r2"&&c.column==="c2").style.borders.right,gray);
+    const ranges=saved.merges.map(m=>[m.first_row,m.first_column,m.last_row,m.last_column].join(":")).sort();
+    assert.deepEqual(ranges,[
+      "r2:c2:r3:c4","r2:c5:r3:c5","r4:c1:r4:c2","r4:c3:r5:c3","r4:c4:r5:c4","r5:c1:r5:c2"
+    ],"[merge191-row-column-draft]");
+    assert.deepEqual(saved.cells.find(c=>c.row==="r2"&&c.column==="c2").style.borders.right,gray);
     assert.equal(saved.cells.find(c=>c.row==="r2"&&c.column==="c3").input.kind,"blank");
     const total=saved.cells.find(c=>c.row==="r5"&&c.column==="c5");
     assert.deepEqual(total.result,{kind:"number",value:12});
@@ -206,6 +216,10 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("merge-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();assert.equal(await inline.getAttribute("colspan"),"3");
+    for(const [r,c,axis] of [[3,0,"colspan"],[4,0,"colspan"],[3,2,"rowspan"],[3,3,"rowspan"]]){
+      const anchor=page.locator(`#rich-body [data-inline-row="${r}"][data-inline-column="${c}"]`);
+      assert.equal(await anchor.getAttribute(axis),"2","[merge191-row-column-reopen]");
+    }
     await button("表を拡大表示").click();await click(1,1);await dialog.getByText("セルの結合・解除",{exact:true}).click();await button("結合を解除").click();
     page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
     await button("表の編集を取消").click();assert.equal(await inline.getAttribute("colspan"),"3");
