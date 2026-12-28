@@ -2,7 +2,8 @@
 
 import shutil
 
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.testing import recovery
 
 

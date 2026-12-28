@@ -1,7 +1,7 @@
 """永続化。
 
-入出力：レコードや添付への操作を受け取り、保存結果または取得内容を返す。
-副作用：データベースやオブジェクトストレージを更新する。
+入出力：レコードへの操作を受け取り、保存結果または取得内容を返す。
+副作用：データベースを更新する。
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from itertools import chain
-from pathlib import Path
 from uuid import uuid4
 
 SCHEMA = """
@@ -579,35 +578,3 @@ def transaction(write=False):
         raise
     finally:
         conn.close()
-
-
-class Objects:
-    def __init__(self):
-        self.bucket = os.environ.get("BODY_BUCKET")
-        if self.bucket:
-            import boto3
-            from botocore.config import Config
-
-            self.s3 = boto3.client(
-                "s3", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
-            )
-
-    def save(self, revision, payload):
-        data = json.dumps(payload, ensure_ascii=False).encode()
-        if self.bucket:
-            self.s3.put_object(Bucket=self.bucket, Key="revisions/" + revision, Body=data, IfNoneMatch="*")
-        else:
-            path = Path(os.environ.get("WIKI_OBJECTS", "build/objects"))
-            path.mkdir(exist_ok=True, parents=True)
-            with (path / revision).open("xb") as dest:
-                dest.write(data)
-
-    def read(self, revision):
-        if self.bucket:
-            body = self.s3.get_object(Bucket=self.bucket, Key="revisions/" + revision)["Body"]
-            try:
-                return json.loads(body.read())
-            finally:
-                body.close()
-        path = Path(os.environ.get("WIKI_OBJECTS", "build/objects")) / revision
-        return json.loads(path.read_bytes())

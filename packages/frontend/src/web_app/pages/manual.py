@@ -67,6 +67,13 @@ def article_link(cid, title, term):
     link(title + " · " + cid, address("操作ガイド", article=cid, term=term), data_article_id=cid)
 
 
+def show_operations(t, key):
+    for control, step, result in CATALOG["procedures"].get(key, ()):
+        with t.div(data_control=control):
+            t.p(step)
+            t.p(result)
+
+
 def article(t, rows, cid, term):
     link("記事の一覧に戻る", address("操作ガイド", term=term), style="manual-back")
     if cid not in rows:
@@ -85,6 +92,10 @@ def article(t, rows, cid, term):
                 t.p(step["role"] + "として「" + page + "」を開けることを確認します。")
                 t.strong("操作")
                 t.p(step["instruction"])
+                if step["operation"]:
+                    with t.div(data_procedure=step["key"]):
+                        t.strong("関連する操作と結果")
+                        show_operations(t, step["key"])
                 originals(t, page, step["key"], example=True)
                 link(page + "で操作する", address(page), style="actionlink", data_manual_target=page)
         t.strong("操作後の確認")
@@ -153,6 +164,16 @@ def guides(t, document, visible, screens):
                         for cid, title in starts:
                             with t.li():
                                 article_link(cid, title, term)
+    with t.details(classes="panel", id="manual-operations"):
+        t.summary("操作名から手順と結果を確認する")
+        for role, steps in visible.items():
+            for page, key, _ in steps:
+                if actions := CATALOG["procedures"].get(key):
+                    with t.details(classes="panel", data_procedure=key):
+                        labels = "・".join(dict.fromkeys(row[0] for row in actions))
+                        t.summary(role + "／" + page + "　" + labels)
+                        show_operations(t, key)
+                        link(page + "を開く", address(page))
     t.h2("画面を見ながら操作する")
     for role, steps in visible.items():
         with t.details(classes="panel", open=role == state.get("guide_role")):

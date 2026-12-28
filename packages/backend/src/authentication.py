@@ -11,7 +11,8 @@ from packages.backend.src import (
 )
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.wiki import Problem, Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 
 
 def jwt_claims(request: Request):

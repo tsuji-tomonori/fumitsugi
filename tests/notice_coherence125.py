@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from packages.backend.src.api import app, principal
 from packages.backend.src.wiki import Wiki
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 from packages.tools.testing.storage_trace import object_snapshot, snapshot
 from tests.test_publication import doc, group
 
@@ -36,7 +37,7 @@ def check_coherence(monkeypatch, tmp_path):
     monkeypatch.delenv("DSQL_HOST", raising=False)
     monkeypatch.delenv("BODY_BUCKET", raising=False)
     with store.transaction(True) as db:
-        owner = Wiki(db, store.Objects(), "owner", admin=True)
+        owner = Wiki(db, RevisionObjects(), "owner", admin=True)
         scope = group(owner, "部署", name="当初閲覧範囲", members=["approver"])
         restricted = group(owner, "部署", name="変更後閲覧範囲")
         project = group(owner, leaders=["owner", "approver"])
@@ -98,7 +99,7 @@ def check_coherence(monkeypatch, tmp_path):
             index = len(stamp_checks) - 1
             if index < len(changes):
                 with store.transaction(True) as independent:
-                    changes[index](Wiki(independent, store.Objects(), "owner", admin=True))
+                    changes[index](Wiki(independent, RevisionObjects(), "owner", admin=True))
                 writer_results.append((snapshot(), object_snapshot()))
             return observed
 

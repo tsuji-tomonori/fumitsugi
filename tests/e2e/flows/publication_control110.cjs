@@ -190,7 +190,7 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
       }).catch(cause=>{
         throw new Error("[personal-draft-byte-limit] 下書きの本文上限を送信前に案内する。送信数: "+draftPuts.length,{cause});
       });
-      assert.equal(await draftBody.inputValue(),tooLong);
+      assert.equal(await draftBody.inputValue(),tooLong,"[personal-draft-over-limit-retained]");
       assert.ok(await draftBody.evaluate(el=>document.activeElement===el));
       assert.equal(await page.locator("#title").inputValue(),title);
       assert.equal(await page.locator("#revision-reason").inputValue(),reason);

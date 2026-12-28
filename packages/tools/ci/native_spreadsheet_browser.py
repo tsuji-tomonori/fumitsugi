@@ -31,6 +31,7 @@ from packages.tools.build_frontend import (
 )
 from packages.tools.ci import native_perf_receipt as perf
 from packages.tools.ci import native_travel_receipt as travel
+from packages.tools.ci.input_observations import capture_native
 from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
 from packages.tools.ci.native_guide_index import check as check_guide
 from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
@@ -568,6 +569,7 @@ def run(source, output=REPORT):
             "WIKI_OBJECTS": str(root / "objects"),
         }
         with server_at(env, root / "server.log"):
+            env["NODE_V8_COVERAGE"] = str(root / "input-ranges")
             observed = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "base"})
             check_base_capability(observed)
             advanced = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "advanced"})
@@ -619,6 +621,7 @@ def run(source, output=REPORT):
             if observed["browser"] != exported["browser"]:
                 raise ValueError("公開表出力の隔離工程で異なるブラウザーが使われました。")
             observed |= exported
+            observed["input_ranges"] = capture_native(Path(env.pop("NODE_V8_COVERAGE")), Path("."))
             emphasis_measures, emphasis_cases = [], []
             for width in EMPHASIS_WIDTHS:
                 emphasized = observed_cases(EMPHASIS_RUNNER, env | {"FUMITSUGI_EMPHASIS_WIDTH": str(width)})
@@ -730,6 +733,7 @@ def run(source, output=REPORT):
         raise ValueError("配布資材が検証中に変更されました。")
     report = observed | {
         "source": source,
+        "input_attempt": int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")),
         "distribution": fingerprint(before),
         "script": sha256(SCRIPT.read_bytes()).hexdigest(),
         "grid_script": sha256(GRID_SCRIPT.read_bytes()).hexdigest(),
