@@ -377,6 +377,10 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "単体個別分岐不足",
         "画面単体分岐不足",
         "検査器単体行不足",
+        "画面全体分岐不足",
+        "検査器全体行不足",
+        "画面全体欠測",
+        "検査器全体欠測",
         "画面単体欠測",
         "検査器単体欠測",
         "新規単体欠測",
@@ -694,6 +698,15 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
         if scenario == "全体ファイル欠落" and scope == full:
             del package_files[runtime]
+        if scope == full:
+            if scenario == "画面全体分岐不足":
+                package_files[frontend]["summary"]["covered_branches"] = 84
+            if scenario == "検査器全体行不足":
+                package_files[tools]["summary"]["covered_lines"] = 89
+            if scenario == "画面全体欠測":
+                del package_files[frontend]
+            if scenario == "検査器全体欠測":
+                del package_files[tools]
         if scenario == "下書き再送証跡全体欠測" and scope == full:
             del package_files["packages/tools/testing/draft_retry99.py"]
         if scenario == "単体ファイル欠落" and scope == unit:
@@ -752,6 +765,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     if scenario == "正常":
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
+        overall = result["網羅率の通過数と総数"]["coverage.json"]
+        assert set(overall) == {"backend", "database", "agent", "model", "infra", "frontend", "tools"}
+        assert overall["frontend"] == {"line": (990, 1100), "branch": (935, 1100)}
+        assert overall["tools"] == {"line": (13410, 14900), "branch": (12665, 14900)}
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
             "line": (990, 1100),
             "branch": (935, 1100),
@@ -787,6 +804,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
             "検査器単体行不足": r"^unit-coverage.json: tools line: 13409/14900",
+            "画面全体分岐不足": r"^coverage.json: frontend branch: 934/1100",
+            "検査器全体行不足": r"^coverage.json: tools line: 13409/14900",
+            "画面全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
+            "検査器全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",

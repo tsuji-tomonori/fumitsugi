@@ -748,6 +748,10 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
     infra = "packages/infra/app.py"
     backend = "packages/backend/src/operations.py"
     files[infra] = {"summary": files[backend]["summary"].copy()}
+    pure = "packages/frontend/src/web_app/runtime/articles.py"
+    runner = "packages/tools/testing/coverage_gate.py"
+    for path in (pure, runner):
+        files[path] = {"summary": files[backend]["summary"].copy()}
     for name in files:
         source = Path(name)
         source.parent.mkdir(parents=True, exist_ok=True)
@@ -764,7 +768,9 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
     assert any("100.00％" in row for row in coverage_report())
     rows = coverage_report()
     assert any("frontend/ covered_lines 未計測" in row for row in rows)
-    assert "## CPython全体の追加観測（全体下限の対象外）" in rows
+    assert "## ブラウザー専用ファイルのCPython観測（全体下限の対象外）" in rows
+    assert any(row.startswith("| frontend | C0（行） | 100 / 100 |") for row in rows)
+    assert any(row.startswith("| tools | C1（分岐） | 100 / 100 |") for row in rows)
     selected = infra if package == "infra" else backend
     counts = files[selected]["summary"]
     counts[metric] = 90 if metric == "covered_lines" else 85
@@ -804,7 +810,7 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             coverage_report()
         Path(frontend).unlink()
         valid_frontend = "packages/frontend/src/web_app/pages/reader.py"
-        Path(valid_frontend).parent.mkdir(parents=True)
+        Path(valid_frontend).parent.mkdir(parents=True, exist_ok=True)
         Path(valid_frontend).write_text("value = 1")
         files[valid_frontend] = files.pop(frontend)
         write_report()
@@ -812,7 +818,10 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
         assert f"| `{tool}` | 0 / 1 | 分岐なし |" in rows
         assert f"| `{valid_frontend}` | 1 / 1 | 分岐なし |" in rows
         assert any("ブラウザー実測を含まない" in row for row in rows)
-        assert f"| `{tool}` | 検査・生成処理の全体観測のみ・独立単体未登録 |" in rows
+        assert f"| `{tool}` | 検査・生成処理の全体下限の対象・独立単体未登録 |" in rows
+        assert any(row.startswith("| tools | C0（行） | 100 / 101 |") for row in rows)
+        assert any("frontend/ covered_lines 1 / 1" in row for row in rows)
+        assert any(row.startswith("| frontend | C0（行） | 100 / 100 |") for row in rows)
         with expected_error(ValueError, match="未登録の正本.*packages/tools/unexecuted.py"):
             coverage_report(require_registered=True)
         assert f"| `{valid_frontend}` | ブラウザー配布版の専用計測・CPython単体未登録 |" in rows
@@ -835,6 +844,11 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             ("packages/tools/testing/coverage_gate.py", "単体下限の対象"),
         ):
             assert unit_scope(file, coverage_inventory(True)) == scope
+        from packages.tools.testing.coverage_gate import DEDICATED_COVERAGE
+
+        for name in DEDICATED_COVERAGE:
+            assert "専用" in unit_scope(name, coverage_inventory(True))
+            assert "未登録" not in unit_scope(name, coverage_inventory(True))
 
 
 def check_lambda_build_measurements(expected_error):

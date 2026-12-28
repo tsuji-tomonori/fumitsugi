@@ -48,8 +48,8 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "a1db70c1d130e6602042a447b9561cf87fe5c5bc7e54ced8a38fc797a73001a3"
-REFERENCE_DIGEST = "a428d3a3965a7732dc4cab9351d363dc162d081de34896a71fe552c6976cdd4f"
+RULE_DIGEST = "2b4976967cde14393e0c1697e47df3683ce16229eb133882f02f661545af5a53"
+REFERENCE_DIGEST = "c4f7e78a643ac595e8dbbe3d98c9d66a007945ff9b63690a70ecad95aae8db96"
 
 
 def checksum(data):

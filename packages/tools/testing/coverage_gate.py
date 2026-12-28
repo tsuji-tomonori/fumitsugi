@@ -24,9 +24,13 @@ UNIT_PACKAGES = {**REQUIRED_PACKAGES, "frontend": "packages/frontend/src/web_app
 
 def measurements(files, *, is_unit=False):
     results = {}
-    for package, prefix in (UNIT_PACKAGES if is_unit else REQUIRED_PACKAGES).items():
+    selected = set() if is_unit else coverage_inventory(True)
+    normalized = {path.replace(chr(92), "/"): data["summary"] for path, data in files.items()}
+    for package, prefix in UNIT_PACKAGES.items():
         entries = [
-            data["summary"] for path, data in files.items() if path.replace(chr(92), "/").startswith(prefix)
+            row
+            for path, row in normalized.items()
+            if path.startswith(prefix) and (is_unit or package != "frontend" or path in selected)
         ]
         if not entries:
             raise ValueError(f"{package}: 測定値がありません。")
@@ -410,10 +414,13 @@ def unit_scope(path, selected):
         return "配布・公開証跡の専用計測（別プロセス含む）"
     if path in {"packages/tools/ci/check_text.py", "packages/tools/testing/version_compatibility.py"}:
         return "Git検査・版互換CLIの専用計測（子プロセス含む）"
+    if path in DEDICATED_COVERAGE:
+        _, artifact, reason = DEDICATED_COVERAGE[path]
+        return f"専用計測・{reason}（{artifact}）"
     if path.startswith(tuple(REQUIRED_PACKAGES.values())):
         return "製品パッケージの全体下限の対象・独立単体未登録"
     if path.startswith("packages/tools/"):
-        return "検査・生成処理の全体観測のみ・独立単体未登録"
+        return "検査・生成処理の全体下限の対象・独立単体未登録"
     raise ValueError(f"単体・専用計測の未分類ソース: {path}")
 
 
@@ -950,18 +957,27 @@ def coverage_report(path="build/coverage.json", *, require_registered=False):
             label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
             rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
     if not is_unit:
-        rows.extend(["", "## CPython全体の追加観測（全体下限の対象外）", ""])
-        for prefix, reason in [
-            ("frontend/", "PyScriptの実画面はブラウザーで検証し、一部の純Pythonは単体下限を別に判定"),
-            ("tools/", "別プロセスで動く検証器を含み、選択した単体・専用領域の下限を別に判定"),
-        ]:
-            counts = [
-                d["summary"] for k, d in files.items() if k.replace(chr(92), "/").startswith("packages/" + prefix)
+        rows.extend(
+            [
+                "",
+                "全体の下限は7パッケージそれぞれで判定します。toolsは子プロセス専用の正本を含む全件です。",
+                "frontendはCPythonで単体を実行する正本の全体実測です。ブラウザー専用分は分けて示します。",
+                "",
+                "## ブラウザー専用ファイルのCPython観測（全体下限の対象外）",
+                "",
             ]
-            for key, total in METRICS.values():
-                denominator = sum(c[total] for c in counts)
-                value = f"{sum(c[key] for c in counts)} / {denominator}" if denominator else "未計測"
-                rows.append(f"- {prefix} {key} {value} （{reason}）")
+        )
+        selected = coverage_inventory(True)
+        browser = [
+            data["summary"]
+            for name, data in files.items()
+            if (source := name.replace(chr(92), "/")).startswith(UNIT_PACKAGES["frontend"])
+            and source not in selected
+        ]
+        for key, total in METRICS.values():
+            denominator = sum(c[total] for c in browser)
+            value = f"{sum(c[key] for c in browser)} / {denominator}" if denominator else "未計測"
+            rows.append(f"- frontend/ {key} {value} （ブラウザー実測は専用証跡に記録）")
     rows.extend(
         [
             "",
