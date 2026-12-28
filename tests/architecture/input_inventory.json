@@ -1249,10 +1249,13 @@
         "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation",
         "tests/e2e/native_merge191.cjs#[merge191-mode-change-invalidates]",
         "tests/e2e/native_merge191.cjs#[merge191-merge-row-column-modes]",
+        "tests/e2e/native_merge191.cjs#[merge191-row-column-draft]",
+        "tests/e2e/native_merge191.cjs#[merge191-row-column-reopen]",
         "tests/e2e/native_merge191.cjs#[merge191-managed-undo-restores]"
       ],
-      "remaining": [
-        "行単位・列単位の結合はPC幅で操作と取消を確認。下書き保存と再読込は矩形結合で確認。行単位・列単位の保存は未確認。"
+      "remaining": [],
+      "observed_scope": [
+        "1280pxと320pxで矩形・行単位・列単位の結合を下書きに保存し、6範囲の座標と再読込後の結合方向を確認。行単位・列単位の取消は1280pxで確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
