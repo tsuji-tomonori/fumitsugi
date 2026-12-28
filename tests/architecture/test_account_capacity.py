@@ -166,3 +166,101 @@ def test_capacity_account_local_record(tmp_path, monkeypatch, expected_error, ca
     latest = json.loads(output.read_text())
     assert latest["status"] == "未取得" and latest["reservation"] is None
     assert ACCOUNT not in output.read_text() + capsys.readouterr().err
+
+
+def test_capacity_service_estimates():
+    """合成結果の公開割当との差を対象ごとの最大数で算出し、条件分岐や不明な参照先は未判定にする。"""
+    from packages.tools.ci.capacity import inventory
+
+    def row(kind, **props):
+        return {"Type": "AWS::" + kind, "Properties": props}
+
+    def result(service, resources):
+        lines = inventory({"Resources": resources})
+        actual = [line for line in lines if line.startswith(f"|{service}|")]
+        (line,) = actual
+        return tuple(line.split("|")[-3:-1])
+
+    group = row("Logs::LogGroup")
+    stream = row("Logs::SubscriptionFilter", LogGroupName={"Ref": "A"})
+    for count, delta in [(0, 5), (4, 1), (5, 0), (6, -1)]:
+        assert result("Logs", {"A": group, **{f"Child{i}": stream for i in range(count)}}) == (
+            f"{count}・{delta}",
+            "未取得・未取得・未判定",
+        )
+    assert result(
+        "Logs",
+        {
+            "A": group,
+            "B": group,
+            "One": stream,
+            "Two": stream,
+            "Three": row("Logs::SubscriptionFilter", LogGroupName={"Ref": "B"}),
+        },
+    ) == ("2・3", "未取得・未取得・未判定")
+    assert result("Logs", {"Child": stream}) == ("未判定", "未取得・未取得・未判定")
+    assert result("Logs", {"A": group, "Child": stream | {"Condition": "Conditional"}}) == (
+        "未判定",
+        "未取得・未取得・未判定",
+    )
+    for foreign in ["A", {"Ref": "Else"}, {"Fn::If": []}, {"Ref": []}]:
+        assert result("Logs", {"A": group, "Child": row("Logs::SubscriptionFilter", LogGroupName=foreign)}) == (
+            "未判定",
+            "未取得・未取得・未判定",
+        )
+    route = row("ApiGatewayV2::Route", ApiId={"Ref": "A"})
+
+    def api(**props):
+        return row("ApiGatewayV2::Api", ProtocolType="HTTP", **props)
+
+    assert result(
+        "ApiGatewayV2", {"A": api(), "B": api(), "R": route, "U": row("ApiGatewayV2::Route", ApiId={"Ref": "B"})}
+    ) == ("1・299", "未取得・未取得・未判定")
+    for unknown in [
+        api(Body={}),
+        api(BodyS3Location={}),
+        api(Target="x"),
+        api(RouteKey="x"),
+        row("ApiGatewayV2::Api", ProtocolType="WEBSOCKET"),
+    ]:
+        assert result("ApiGatewayV2", {"A": unknown, "R": route}) == ("未判定", "未取得・未取得・未判定")
+    for flags in [{"Fn::If": []}, "false", 0]:
+        assert result("SNS", {"A": row("SNS::Topic", FifoTopic=flags)}) == ("未判定", "未取得・未取得・未判定")
+    assert result(
+        "SNS",
+        {"A": row("SNS::Topic"), "B": row("SNS::Topic", FifoTopic=True), "C": row("SNS::Topic", FifoTopic=False)},
+    ) == ("2・99998", "未取得・未取得・未判定")
+    assert result("SNS", {"A": row("SNS::Subscription")}) == ("未判定", "未取得・未取得・未判定")
+
+    def distribution(config):
+        return row("CloudFront::Distribution", DistributionConfig=config)
+
+    default = {"DefaultCacheBehavior": {}}
+    assert result(
+        "CloudFront", {"A": distribution(default), "B": distribution(default | {"CacheBehaviors": [{}, {}]})}
+    ) == ("3・72", "未取得・未取得・未判定")
+    for dynamic in [
+        None,
+        {},
+        default | {"CacheBehaviors": {"Fn::If": []}},
+        default | {"CacheBehaviors": [{"Fn::If": []}]},
+    ]:
+        assert result("CloudFront", {"A": distribution(dynamic)}) == ("未判定", "未取得・未取得・未判定")
+    assert result("CloudFront", {"A": row("CloudFront::OriginAccessControl")}) == (
+        "未判定",
+        "未取得・未取得・未判定",
+    )
+    assert result("DSQL", {"Db": row("DSQL::Cluster")}) == ("未判定", "未取得・未取得・未判定")
+    assert result("SQS", {"Q": row("SQS::Queue")}) == ("未判定", "未取得・未取得・未判定")
+    assert result("S3", {"A": row("S3::Bucket"), "B": row("S3::Bucket")}) == ("2・9998", "未取得・未取得・未判定")
+    assert result(
+        "S3",
+        {
+            "Role": row(
+                "IAM::Policy", PolicyDocument={"Statement": [{"Effect": "Allow", "Action": "s3:GetObject"}]}
+            )
+        },
+    ) == ("未判定", "未取得・未取得・未判定")
+    assert result("Other", {"X": row("Other::Unknown")}) == ("未判定", "未取得・未取得・未判定")
+    assert result("Lambda", {"X": row("Lambda::Function")}) == ("上表参照", "未取得・未取得・未判定")
+    assert result("CloudFormation", {}) == ("上表参照", "未取得・未取得・未判定")
