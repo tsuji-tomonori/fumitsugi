@@ -424,15 +424,25 @@ def check_proof(root, checkout, source, current):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("seal", "import", "verify", "guide-input", "seal-guides"))
+    parser.add_argument(
+        "action", choices=("seal", "import", "verify", "guide-input", "seal-guides", "native-input")
+    )
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     checkout, source, current = Path.cwd(), identity(), attempt()
+    if args.action in {"seal", "import", "guide-input", "native-input"}:
+        from packages.tools.ci.portal_shards import check_capture as check_shards
+
+        check_shards(args.root, checkout, source, current)
     if args.action == "seal":
         seal(args.root, checkout, source, current)
     else:
         origin = json.loads(os.environ["CAPTURE_PRODUCER"])
-        if args.action == "import":
+        if args.action == "native-input":
+            producer(origin, current)
+            check_capture(args.root, checkout, source, current, extracted=True)
+            shutil.copytree(args.root / SITE, checkout / DIST)
+        elif args.action == "import":
             import_capture(args.root, checkout, source, origin, current)
         elif args.action == "guide-input":
             guide_input(args.root, checkout, source, origin, current)

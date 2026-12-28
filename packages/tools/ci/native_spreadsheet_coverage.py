@@ -768,15 +768,20 @@ def expected_anchors(phase):
     return {}
 
 
-def check_anchors(phase, receipt, checkout):
+def check_anchors(phase, receipt, checkout, sources=None):
+    if sources is None:
+        sources = {}
     expected = expected_anchors(phase)
     if receipt["flow_trace"].keys() != expected.keys():
         raise ValueError(f"表計算の操作位置が不足: {phase}")
     for label, (name, fragment) in expected.items():
         path = receipt["source_inventory"][name]["source"]
-        lines = subprocess.check_output(
-            ["git", "-C", str(checkout), "show", f"{receipt['sha']}:{path}"], text=True
-        ).splitlines()
+        key = (receipt["sha"], path)
+        if key not in sources:
+            sources[key] = subprocess.check_output(
+                ["git", "-C", str(checkout), "show", f"{receipt['sha']}:{path}"], text=True
+            ).splitlines()
+        lines = sources[key]
         positions = [index for index, line in enumerate(lines, 1) if fragment in line]
         record = receipt["flow_trace"][label]
         if (
@@ -913,6 +918,7 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         raise ValueError("表計算計測の工程が不足または重複しています。")
     all_receipts = []
     journey_documents = set()
+    sources = {}
     for stage, row in stages.items():
         desired = COMMON | OBSERVATIONS[stage]
         if (
@@ -974,7 +980,7 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
                 or any(files.get(name) != entry["sha256"] for name, entry in receipt["source_inventory"].items())
             ):
                 raise ValueError(f"表計算計測の版・有効状態・配布元が不一致です: {phase}")
-            check_anchors(phase, receipt, checkout)
+            check_anchors(phase, receipt, checkout, sources)
             all_receipts.append(receipt)
     return all_receipts
 
@@ -1297,12 +1303,53 @@ def current_producer(distribution, attempt, distribution_root):
     return exact_producer(distribution, attempt)
 
 
+def part_inputs(root, source, origin, attempt):
+    """撮影直後と通常計測後で同じ配布全量、固定wheel、生成元を要求する。"""
+    from packages.tools.ci.core_capture import CAPTURE, PROOF, encoded
+    from packages.tools.ci.native_distribution import producer as exact_producer
+
+    if (root / CAPTURE).exists():
+        raw = (root / CAPTURE).read_bytes()
+        record = json.loads(raw)
+        capture = exact_producer(origin, attempt)
+        if encoded(record) != raw:
+            raise ValueError("撮影の原本が正規形と異なります。")
+    else:
+        core = current_producer(origin, attempt, root)
+        proof = json.loads((root / PROOF).read_bytes())
+        record = proof["capture"]
+        raw = encoded(record)
+        capture = exact_producer(proof["producer"], attempt)
+        if capture["artifact"] == core["artifact"] or capture["digest"].removeprefix("sha256:") == core[
+            "digest"
+        ].removeprefix("sha256:"):
+            raise ValueError("撮影と通常配布の生成元が重複しています。")
+    frontend = (root / "build/frontend.json").read_bytes()
+    lock_name = (Path("build/verified-site") / browser_coverage.LOCK).as_posix()
+    lock = (root / lock_name).read_bytes()
+    hashes = {
+        "capture": sha256(raw).hexdigest(),
+        "frontend": sha256(frontend).hexdigest(),
+        "lock": sha256(lock).hexdigest(),
+    }
+    site = json.loads(frontend)
+    if (
+        record["source"] != source
+        or type(record["attempt"]) is not int
+        or record["attempt"] != attempt
+        or site["sha"] != source["sha"]
+        or record["files"]["build/frontend.json"] != hashes["frontend"]
+        or record["files"][lock_name] != hashes["lock"]
+    ):
+        raise ValueError("撮影と分割計測の実行元・配布入力が不一致です。")
+    return site["files"], json.loads(lock), hashes, capture
+
+
 def raw_part(part, stages, timing, source, checkout, distribution_root, distribution, attempt):
     required = partition(part)
     if part is None:
         raise ValueError("分割計測の工程名がありません。")
-    files, _, lock, hashes = core_inputs(distribution_root, source)
-    origin = current_producer(distribution, attempt, distribution_root)
+    files, lock, hashes, origin = part_inputs(distribution_root, source, distribution, attempt)
     check_timing(timing, lock, required)
     report = combine(stage_receipts(stages, source, files, checkout, None, required))
     verify_checkout(report, checkout=checkout)
@@ -1341,6 +1388,8 @@ def merge_parts(records, producers, source, checkout, distribution_root, distrib
     partition()
     core = current_producer(distribution, attempt, distribution_root)
     origins = part_producers(producers, core, attempt)
+    capture = part_inputs(distribution_root, source, distribution, attempt)[3]
+    part_producers(producers, capture, attempt)
     if set(records) != PARTS.keys():
         raise ValueError("分割計測の工程原本が不足しています。")
     stages, timings, metadata = {}, {}, {}
@@ -1529,7 +1578,10 @@ def main():
         if args.wheels is None:
             parser.error("計測には固定wheelの保存先が必要です。")
         before = inventory(DIST)
-        expected, _, _, _ = core_inputs(args.distribution, source)
+        if args.collect_part is None:
+            expected = core_inputs(args.distribution, source)[0]
+        else:
+            expected = part_inputs(args.distribution, source, distribution, source_attempt)[0]
         if before != expected:
             raise ValueError("表計算計測前の配布物が検証版と不一致です。")
         stages, timing = collect(args.wheels, args.collect_part)

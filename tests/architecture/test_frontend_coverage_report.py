@@ -219,7 +219,7 @@ def test_browser_coverage_report_cli_keeps_existing_result(tmp_path, monkeypatch
     assert dst.read_bytes() == before
 
 
-def tracked_sources(monkeypatch, doc, *, extra=None, wrong_hash=False):
+def tracked_sources(monkeypatch, doc, *, extra=None, wrong_hash=False, missing=False, trailing=False):
     """照合先のGitコミットに、指定されたPythonだけがある状況を作る。"""
     contents = b"publish = True\n"
     inventory = doc["source_inventory"]
@@ -230,7 +230,7 @@ def tracked_sources(monkeypatch, doc, *, extra=None, wrong_hash=False):
     paths = [entry["source"] for entry in inventory.values()]
     tracked = [*paths, extra] if extra else paths
 
-    def git(command):
+    def git(command, *, input=None):
         if command[1] == "ls-tree":
             assert command == [
                 "git",
@@ -243,9 +243,12 @@ def tracked_sources(monkeypatch, doc, *, extra=None, wrong_hash=False):
                 "packages/frontend/src/web_app",
             ]
             return ("\0".join(tracked) + "\0").encode()
-        assert command[:3] == ["git", "cat-file", "blob"]
-        assert command[-1] in {doc["sha"] + ":" + path for path in paths}
-        return contents
+        assert command == ["git", "cat-file", "--batch=%(objecttype) %(objectsize)"]
+        assert input.decode().splitlines() == [doc["sha"] + ":" + path for path in paths]
+        if missing:
+            return b"missing\n"
+        block = f"blob {len(contents)}\n".encode() + contents + b"\n"
+        return block * (len(paths) + int(trailing))
 
     monkeypatch.setattr(subprocess, "check_output", git)
 
@@ -255,6 +258,8 @@ def tracked_sources(monkeypatch, doc, *, extra=None, wrong_hash=False):
     [
         ({"extra": "packages/frontend/src/web_app/extra.py"}, "確定コミットの配布Python"),
         ({"wrong_hash": True}, "対象のハッシュ"),
+        ({"missing": True}, "取得できません"),
+        ({"trailing": True}, "余分"),
     ],
 )
 def test_browser_coverage_report_checks_committed_inventory(monkeypatch, options, message, expected_error):
@@ -1483,7 +1488,31 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     with patch.dict(measure.PHASES, {"bounds": measure.PHASES["bounds"] | {"base-editor"}}):
         with expected_error(ValueError, match="欠落・重複"):
             measure.partition()
+    from packages.tools.ci.core_capture import CAPTURE, PROOF, encoded
+
     core_producer = producer | {"attempt": "3"}
+    capture_producer = {"artifact": "29", "digest": "d" * 64, "attempt": "3"}
+    capture = deepcopy(core_manifest)
+    del capture["files"][browser_coverage.REPORT.as_posix()]
+    captured = tmp_path / "capture"
+    copytree(core_root, captured)
+    (captured / CAPTURE).write_bytes(encoded(capture))
+    (captured / browser_coverage.REPORT).unlink()
+    (captured / "distribution-core.json").unlink()
+    for folder in (core_root, combined_root):
+        (folder / PROOF).write_bytes(encoded({"capture": capture, "producer": capture_producer}))
+    before = measure.part_inputs(captured, source, capture_producer, 3)
+    assert before == measure.part_inputs(core_root, source, core_producer, 3)
+    assert before[2]["capture"] == hashlib.sha256((captured / CAPTURE).read_bytes()).hexdigest()
+    (captured / CAPTURE).write_bytes(encoded(capture) + b" ")
+    with expected_error(ValueError, match="正規形"):
+        measure.part_inputs(captured, source, capture_producer, 3)
+    (captured / CAPTURE).write_bytes(encoded(capture))
+    with expected_error(ValueError, match="配布入力"):
+        measure.part_inputs(captured, source | {"run": "other"}, capture_producer, 3)
+    with expected_error(ValueError, match="生成元が重複"):
+        measure.part_inputs(core_root, source, capture_producer, 3)
+
     origins = {
         "a": {"artifact": "31", "digest": "sha256:" + "e" * 64, "attempt": "3"},
         "b": {"artifact": "32", "digest": "sha256:" + "f" * 64, "attempt": "3"},
@@ -1554,7 +1583,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                 "native_spreadsheet_coverage",
                 str(tmp_path / "wheels"),
                 "--distribution",
-                str(core_root),
+                str(captured),
                 "--collect-part",
                 "a",
                 "--output",
@@ -1562,6 +1591,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             ]
             with (
                 patch.object(sys, "argv", collected_args),
+                patch.dict(os.environ, DISTRIBUTION_PRODUCER=json.dumps(capture_producer)),
                 patch.object(measure, "inventory", return_value=measure.core_inputs(core_root, source)[0]),
                 patch.object(
                     measure, "collect", return_value=(parts["a"]["stages"], parts["a"]["timing"])
@@ -1710,9 +1740,9 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
     for name in parts:
         part_job = jobs[name]
-        assert part_job["needs"] == ["distribution-core"] and part_job["timeout-minutes"] == 25
+        assert part_job["needs"] == ["distribution-capture"] and part_job["timeout-minutes"] == 25
         assert any(
-            step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-core.outputs.artifact }}"
+            step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-capture.outputs.artifact }}"
             and step.get("with", {}).get("digest-mismatch") == "error"
             for step in part_job["steps"]
         )

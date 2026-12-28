@@ -364,6 +364,7 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "新規単体欠測",
         "本番編集許可欠測",
         "機能証跡欠測",
+        "分割撮影単体欠測",
         "下書き再送証跡単体欠測",
         "下書き再送証跡全体欠測",
         "新規個別分岐不足",
@@ -585,6 +586,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/provenance_coverage.py",
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/portal_shards.py",
         "packages/tools/ci/core_capture.py",
         "packages/tools/design_docs.py",
         "packages/tools/testing/http_trace.py",
@@ -641,6 +643,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
                 del package_files[tools]
             if scenario == "本番編集許可欠測":
                 del package_files["packages/backend/src/native_activation.py"]
+            if scenario == "分割撮影単体欠測":
+                del package_files["packages/tools/ci/portal_shards.py"]
             if scenario == "機能証跡欠測":
                 del package_files["packages/tools/ci/feature_receipt.py"]
             if scenario == "下書き再送証跡単体欠測":
@@ -677,8 +681,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (9990, 11100),
-            "branch": (9435, 11100),
+            "line": (10080, 11200),
+            "branch": (9520, 11200),
         }
         import runpy
         import sys
@@ -706,10 +710,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 9989/11100",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 10079/11200",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",
+            "分割撮影単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*portal_shards.py",
             "機能証跡欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*feature_receipt.py",
             "下書き再送証跡単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
             "下書き再送証跡全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
@@ -1033,6 +1038,29 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "-b", "main", str(checkout)], check=True)
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    older = tmp_path / "older"
+    subprocess.run(["git", "init", "-q", "-b", "evidence", str(older)], check=True)
+    (older / "commits/earlier").mkdir(parents=True)
+    (older / "commits/earlier/item").write_text("保管済み")
+    (older / "README.md").write_text("- 以前の記録\n")
+    subprocess.run(["git", "-C", str(older), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(older),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "earlier",
+        ],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(older), "push", str(bare), "evidence"], check=True)
+    subprocess.run(["git", "-C", str(bare), "config", "uploadpack.allowFilter", "true"], check=True)
     shell_dir = checkout / "packages/tools/ci"
     shell_dir.mkdir(parents=True)
     (shell_dir / "archive_storage.py").write_text(helper)
@@ -1067,6 +1095,12 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
         "GITHUB_STEP_SUMMARY": str(runner / "summary"),
     }
     subprocess.run(["bash", str(shell_dir / "publish_evidence.sh")], cwd=checkout, env=env, check=True)
+    assert not (checkout / "commits/earlier").exists()
+    assert "- 以前の記録" in (checkout / "README.md").read_text()
+    assert (
+        subprocess.check_output(["git", "-C", str(bare), "show", "evidence:commits/earlier/item"], text=True)
+        == "保管済み"
+    )
     copied = checkout / "commits" / source["sha"]
     assert storage.verify(copied, limit=limit) == pointers
     assert not (shell_dir / "archive_storage.py").exists()
