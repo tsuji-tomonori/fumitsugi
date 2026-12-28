@@ -151,7 +151,7 @@
     "PUB-194": ["tests/test_native_spreadsheets.py::test_native_spreadsheet_production_flag_denied", 1, 30, 0, "4a64a27a428925b2e6b3774e34c6cee24c4b36958c15821829df071b0e2b624b"],
     "QA-001": ["tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules", 1, 1, 0, "c154f8093366009e19b1a36eaa7c8ac24a359b8bb4f924b0ca7a941e40dacec6"],
     "QA-002": ["tests/architecture/test_dependencies.py::test_package_dependencies", 7, 1, 0, "7ec777f18e6dfd6fcba0cf4a5720c447a1671c07d07fdeb794cc7ce350549bef"],
-    "QA-003": ["tests/architecture/test_dependencies.py::test_dependency_rule_examples", 40, 2, 0, "7f7cf51a8a6120a87e3fd459b03dcdba3b58df3d2dfc94ee9a69eecf05f555a4"],
+    "QA-003": ["tests/architecture/test_dependencies.py::test_dependency_rule_examples", 44, 2, 0, "84de67c103f2f6b12d383832cc3eb48480bdbfdb80f52eef19bd57d58b6c69b6"],
     "QA-004": ["tests/architecture/test_item_evidence.py::test_item_evidence", 1, 10, 13, "4ebdb1cacc0c9cbe5e3386b5117dc81ba8ced9ca8b80a22470d5b0a528c7d010"],
     "QA-005": ["tests/architecture/test_item_evidence.py::test_sanitized_observations", 1, 1, 0, "59b6633a196c842345cfda261b88a792c61fb2f02d162dc5cd37289d2d798eca"],
     "QA-006": ["tests/architecture/test_design_docs.py::test_generated_design", 1, 26, 20, "661aa943a19ae1b7c5fdb78d2cd75e1e394145dc96a79a67f354fb25a6abdcbd"],
