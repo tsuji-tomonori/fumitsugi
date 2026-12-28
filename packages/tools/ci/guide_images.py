@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.request import urlopen
 
-from packages.frontend.src.web_app.guide import GUIDES, PUBLIC_GUIDES
+from packages.frontend.src.web_app.runtime.guide import GUIDES, PUBLIC_GUIDES
 
 IDS = [key for steps in GUIDES.values() for _, key, _ in steps] + list(PUBLIC_GUIDES)
 FILES = {

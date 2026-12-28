@@ -339,12 +339,12 @@ def controls(doc, book, editor, latest_href, enabled):
         element("native-book").value = json.dumps(data, ensure_ascii=False)
         if element("rich-body").hidden:
             element("body").value = text
-            from ui import bubbles_options
+            from components.ui import bubbles_options
 
             element("body").dispatchEvent(Event.new("input", bubbles_options()))
         else:
             editor.apply(text, rebuild=rebuild)
-            from ui import bubbles_options
+            from components.ui import bubbles_options
 
             element("native-book").dispatchEvent(Event.new("input", bubbles_options()))
         update_chart_blocks(current)

@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Lock
 
 from packages.database.src.store import SCHEMA, Store
-from packages.frontend.src.web_app.navigation import PATHS
+from packages.frontend.src.web_app.routing.navigation import PATHS
 from packages.tools.design_docs import save
 from packages.tools.testing.access_actions99 import ACTIONS as ACCESS_ACTIONS
 from packages.tools.testing.access_actions99 import query_shape as access_query
@@ -313,8 +313,8 @@ def report(out, spec):
     ]
     from collections import defaultdict
 
-    from packages.frontend.src.web_app.guide import GUIDES
-    from packages.frontend.src.web_app.navigation import menu
+    from packages.frontend.src.web_app.routing.navigation import menu
+    from packages.frontend.src.web_app.runtime.guide import GUIDES
 
     screens = defaultdict(list)
     for steps in GUIDES.values():

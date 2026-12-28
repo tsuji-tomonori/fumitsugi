@@ -8,6 +8,7 @@ from pathlib import Path
 
 from packages.infra.approval_graph_floor import reader_sources
 from packages.tools.build_frontend import python_sources
+from packages.tools.ci.suite_layout import in_tests
 from packages.tools.design_docs import lambda_layout, layout_python, save
 
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -34,7 +35,7 @@ LEGACY = {
         884,
         "文書の公開と読取りを同じトランザクション内で扱う。保存責務を移す際に解消する。",
     ),
-    (WEB + "workspace.py", "", "module"): (
+    (WEB + "pages/workspace.py", "", "module"): (
         1575,
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
     ),
@@ -51,14 +52,13 @@ LEGACY = {
         464,
         "表固有の操作群を所有する。イベント登録を分ける際に実操作と復帰先を照合する。",
     ),
-    (WEB + "ui.py", "", "module"): (1075, "画面遷移と通信結果の反映順を維持し、遷移を分離するまでに限る。"),
-    (WEB + "ui.py", "visit", "branch"): (
+    (WEB + "components/ui.py", "", "module"): (
+        1075,
+        "画面遷移と通信結果の反映順を維持し、遷移を分離するまでに限る。",
+    ),
+    (WEB + "components/ui.py", "visit", "branch"): (
         95,
         "画面ごとの読込・失効時の復帰を担う。独立した入口に分けるまで増加を認めない。",
-    ),
-    ("packages/infra/app.py", "__init__", "function"): (
-        422,
-        "論理IDと構成生成順を保つため、既存のスタック構築だけに適用する。",
     ),
 }
 EMPTY = {
@@ -102,6 +102,8 @@ def inventory(root=Path(".")):
     web = {p.relative_to(root) for p in python_sources(root).values()}
     files = {}
     for p in sources:
+        if in_tests(p.as_posix()):
+            continue
         kinds = []
         if any(p.is_relative_to(base) for base in runtime):
             kinds.append("業務Lambda")
@@ -262,7 +264,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "af5ebfeba046d8efc823d58a65a0829c0984f60480ab90fba677ef3ea88bb9d3":
+    if signature != "0f5e7927920ae12234e7ea538b22f5878a96bcf728daa1a89c67bacb82a2ef3d":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

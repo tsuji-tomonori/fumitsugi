@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 from packages.backend.src.api import app
 from packages.backend.src.wiki import Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 
 
 @dataclass

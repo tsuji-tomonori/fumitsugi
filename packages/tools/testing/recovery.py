@@ -13,7 +13,8 @@ from unittest.mock import patch
 
 from packages.backend.src import worker
 from packages.backend.src.wiki import Problem, Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.testing.synthetic_lifecycle import plan
 
 

@@ -106,6 +106,7 @@ def verify_receipt(report, source, revision, limits):
         not re.fullmatch(r"[a-f0-9]{64}", outputs.get("layer_sha256", ""))
         or type(outputs.get("layer_members")) is not int
         or outputs["layer_members"] < 1
+        or outputs.get("boot") != BOOT
         or outputs.get("modules") != sum(name.startswith(tuple(root + "/" for root in RUNTIME)) for name in source)
     ):
         raise ValueError("配布生成の出力識別子が不足しています。")
@@ -129,6 +130,7 @@ def summary(report):
         "",
         "配布物を作るPythonだけを対象にし、単体テストと固定ロックからの実ビルドを別に判定します。",
         "他のパッケージやAWS上の実行とは合算しません。",
+        "通常と再ビルドの各回で空の展開先から実ハンドラーを起動し、経路数、未認証と配信元不一致の拒否を確認します。",
         "",
         "| 領域 | 指標 | 実行数 / 総数 | 実測 | 合格条件 |",
         "| --- | --- | ---: | ---: | ---: |",
@@ -170,6 +172,63 @@ def unit(root, work):
     return json.loads(data.read_text())
 
 
+START_API = """
+import json
+import os
+import sys
+from pathlib import Path
+
+root = Path.cwd()
+sys.path[:0] = [str(root / "task"), str(root / "python")]
+import psycopg
+from packages.backend.src import api
+
+os.environ["ORIGIN_SECRET"] = "local"
+event = {
+    "version": "2.0",
+    "requestContext": {"http": {"method": "GET", "path": "/api/me", "sourceIp": "127.0.0.1"}},
+    "rawPath": "/api/me", "rawQueryString": "", "isBase64Encoded": False,
+    "headers": {"x-fumitsugi-origin": "local"},
+}
+print(json.dumps({
+    "module": Path(api.__file__).relative_to(root).as_posix(),
+    "driver": Path(psycopg.__file__).relative_to(root).as_posix(),
+    "origin": api.handler({}, None)["statusCode"],
+    "anonymous": api.handler(event, None)["statusCode"],
+    "routes": sum(len(ops) for ops in api.app.openapi()["paths"].values()),
+}))
+"""
+BOOT = {
+    "module": "task/packages/backend/src/api.py",
+    "driver": "python/psycopg/__init__.py",
+    "origin": 403,
+    "anonymous": 401,
+    "routes": 58,
+}
+
+
+def start_api(payload, layer):
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        shutil.copytree(payload, root / "task")
+        with ZipFile(layer) as archive:
+            archive.extractall(root)
+        run = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", "-c", START_API],
+            cwd=root,
+            timeout=90,
+            env={"AWS_EC2_METADATA_DISABLED": "true"},
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode or not run.stdout.strip():
+            raise ValueError(f"Lambda配布物の起動失敗。{run.stderr[-500:]}")
+        result = json.loads(run.stdout.splitlines()[-1])
+        if result != BOOT:
+            raise ValueError(f"Lambda配布物の起動経路が異なります。{result}")
+        return result
+
+
 def actual(stage, work, source):
     receipt = work / "local-coverage"
     config = work / "coverage.rc"
@@ -203,7 +262,12 @@ def actual(stage, work, source):
             names = archive.namelist()
             if len(set(names)) != len(names) or "python/certifi/cacert.pem" not in names or archive.testzip():
                 raise ValueError("再生成したLayerの内容が不正です。")
-        return {"layer_sha256": sha(layer.read_bytes()), "layer_members": len(names), "modules": len(deployed)}
+        return {
+            "layer_sha256": sha(layer.read_bytes()),
+            "layer_members": len(names),
+            "modules": len(deployed),
+            "boot": start_api(payload, layer),
+        }
 
     module = ["-m", "packages.tools.build_lambda"]
     regular = subprocess.run([*start, *module], cwd=stage, check=True, text=True, capture_output=True)

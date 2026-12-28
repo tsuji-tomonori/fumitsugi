@@ -2,32 +2,8 @@ import asyncio
 import base64
 from uuid import uuid4
 
-from approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
-from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
-from editor import (
-    blocks,
-    draft_response_matches,
-    external_href,
-    inline,
-    link_label_projection,
-    sections,
-    source_blocks,
-    structured_quote,
-    suggestions,
-    table_quotes,
-    validate_title,
-)
-from editor_contract import (
-    BODY_REQUIRED,
-    COVER_MAX_BYTES,
-    IMPORT_LIMITS,
-    PERSONAL_DRAFT_BODY_MAX_BYTES,
-    TITLE_MAX,
-    TITLE_REQUIRED,
-)
-from intake_ui import draw_imported_files, file_list, import_form, imported_files, update_destination
-from js import Event, Uint8Array, document, window
-from markdown_import import (
+from actions.attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
+from actions.markdown_import import (
     check_files,
     draft_attachment_names,
     missing_links,
@@ -35,21 +11,11 @@ from markdown_import import (
     reader_ranges,
     validate_sections,
 )
-from native_chart_ui import draw_chart, raw_chart
-from native_export_ui import Export
-from native_inline_ui import render as render_native
-from native_state import form_book, submission_data
-from native_table_ui import controls as native_controls
-from native_table_ui import draw_table
-from native_tables import all_locations, source_with_markers
-from navigation import address
-from organization_inputs import eligible_parents, leader_error
-from publication_review import render_comparison
-from puepy import t
-from reader_ai import draw_evidence
-from rich_editor import rich_controls
-from session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
-from ui import (
+from actions.reader_ai import draw_evidence
+from apis.session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
+from components.approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
+from components.publication_review import render_comparison
+from components.ui import (
     auto_values,
     bubbles_options,
     button,
@@ -74,6 +40,40 @@ from ui import (
     value,
     words,
 )
+from editor import (
+    blocks,
+    draft_response_matches,
+    external_href,
+    inline,
+    link_label_projection,
+    sections,
+    source_blocks,
+    structured_quote,
+    suggestions,
+    table_quotes,
+    validate_title,
+)
+from editor_contract import (
+    BODY_REQUIRED,
+    COVER_MAX_BYTES,
+    IMPORT_LIMITS,
+    PERSONAL_DRAFT_BODY_MAX_BYTES,
+    TITLE_MAX,
+    TITLE_REQUIRED,
+)
+from js import Event, Uint8Array, document, window
+from native_chart_ui import draw_chart, raw_chart
+from native_export_ui import Export
+from native_inline_ui import render as render_native
+from native_state import form_book, submission_data
+from native_table_ui import controls as native_controls
+from native_table_ui import draw_table
+from native_tables import all_locations, source_with_markers
+from pages.intake_ui import draw_imported_files, file_list, import_form, imported_files, update_destination
+from puepy import t
+from rich_editor import rich_controls
+from routing.navigation import address
+from runtime.organization_inputs import eligible_parents, leader_error
 
 
 async def created_document(project, pending):
@@ -592,7 +592,7 @@ def submission_controls(doc):
 
 
 async def load_personal():
-    from ui import allow_leave
+    from components.ui import allow_leave
 
     if allow_leave():
         state.update(use_personal=True, dirty=True)

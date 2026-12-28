@@ -6,7 +6,8 @@ import sys
 from xml.etree import ElementTree as ET
 
 from packages.backend.src.wiki import Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.ci import spec_coverage as spec
 from packages.tools.testing.storage_trace import snapshot
 from tests.test_business_decisions import ACCESS, CONTENT, seed
@@ -98,7 +99,7 @@ def test_generated_regressions(tmp_path, request):
             "pytest",
             "-q",
             "-p",
-            "tests.conftest",
+            "conftest",
             "-o",
             "enable_assertion_pass_hook=true",
             f"--junitxml={report}",

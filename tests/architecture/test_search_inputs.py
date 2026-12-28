@@ -52,7 +52,7 @@ def test_search_input_contract(expected_error):
     ]
     options = {kw.arg: ast.literal_eval(kw.value) for kw in button.keywords}
     assert options["validate"] is True and options["preserve_on_error"] is True
-    module = ast.parse((FRONT / "shell.py").read_text())
+    module = ast.parse((FRONT / "components/shell.py").read_text())
     (input_call,) = [
         call
         for call in ast.walk(module)

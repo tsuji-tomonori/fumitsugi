@@ -1,7 +1,7 @@
 [[rule]]
 id = "DEV-038"
 name = "画面の到達先と実際に送った通信を一致させる"
-targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/*.py", "packages/tools/testing/*99*.py"]
+targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/**/*.py", "packages/tools/testing/*99*.py"]
 risk = "未許可の画面と余分な書込みを見逃す"
 reason = "自動取得と手動操作の区間を分けて照合する"
 exception = "非画面の処理は用途を別に示す"
@@ -17,7 +17,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-039"
 name = "画面の必須入力と説明を実際の制御に結び付ける"
-targets = ["packages/frontend/src/web_app/*.py", "tests/e2e/portal.cjs"]
+targets = ["packages/frontend/src/web_app/**/*.py", "tests/e2e/portal.cjs"]
 risk = "入力エラーをキーボードや読み上げで特定できない"
 reason = "必須条件と説明の参照先を画面で確認する"
 exception = "セル固有入力はグリッドの操作契約で検査する"
@@ -33,13 +33,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-040"
 name = "閲覧結果とダウンロードを同じ公開版に拘束する"
-targets = ["packages/frontend/src/web_app/reader*.py", "packages/frontend/src/web_app/attachment_download.py"]
+targets = ["packages/frontend/src/web_app/**/reader*.py", "packages/frontend/src/web_app/actions/attachment_download.py"]
 risk = "表示した文書と取得した内容が別の版になる"
 reason = "再試行時も文書と公開版を照合する"
 exception = "権限取消前に既に返した内容の回収を含めない"
 positive = "同版の再取得"
 negative = "失効した添付と無関係な引用"
-conditions = ["UI-054", "UI-055", "ACCESS-040"]
+conditions = ["UI-054", "UI-055", "ACCESS-040", "QA-571"]
 job = "distribution-capture"
 step = "ブラウザーで公開・引用・閲覧集計を確認"
 command = "packages.tools.ci.browser_runs"
@@ -65,7 +65,7 @@ threshold = "25fps・各30秒は6場面の試作条件。最低35dBは字幕を�
 [[rule]]
 id = "DEV-055"
 name = "マークダウン取込みで添付と元の名前を照合する"
-targets = ["packages/frontend/src/web_app/*.py", "tests/architecture/test_markdown_intake.py"]
+targets = ["packages/frontend/src/web_app/**/*.py", "tests/architecture/test_markdown_intake.py"]
 risk = "添付欠落のまま文書を保存する"
 reason = "本文とファイル名を入力時とプレビュー時に比較する"
 exception = "公開済み文書の再表示は閲覧権限を改めて確認する"

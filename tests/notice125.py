@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from packages.backend.src.api import app, principal
 from packages.backend.src.wiki import Wiki
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 from tests.test_publication import group
 
 
@@ -27,7 +28,7 @@ def verify_notice_pages(monkeypatch, tmp_path):
     request_documents = set()
     subjects = [f"person-{i:04d}" for i in range(805)]
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         root = group(w, "部署", name="名簿", members=["reader", *subjects])
         child = group(w, "部署", name="支部", parent=root["id"], members=["reader", "child"])
         hidden = group(w, "部署", name="範囲外")

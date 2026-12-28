@@ -7,6 +7,7 @@ import zipfile
 from itertools import count
 from urllib.parse import quote
 
+from apis.session import request
 from js import document, window
 from native_borders import css as border_css
 from native_data_ui import append
@@ -14,7 +15,6 @@ from native_format import append_marked_runs, css_style, marked_text_runs
 from native_state import checked_input, input_error, required_label
 from puepy import t
 from pyodide.ffi import create_proxy
-from session import request
 from spreadsheet_export import (
     ExportColumnsError,
     PrintInputError,

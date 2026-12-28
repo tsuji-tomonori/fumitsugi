@@ -1,8 +1,7 @@
 """Markdownと添付を編集へ引き渡す前の要件を検証する。"""
 
 from packages.backend.src.schemas import Revision
-from packages.frontend.src.web_app.editor import sections
-from packages.frontend.src.web_app.markdown_import import (
+from packages.frontend.src.web_app.actions.markdown_import import (
     check_files,
     draft_attachment_names,
     linked_file_problems,
@@ -10,6 +9,7 @@ from packages.frontend.src.web_app.markdown_import import (
     outline,
     reader_ranges,
 )
+from packages.frontend.src.web_app.editor import sections
 from packages.tools.build_frontend import editor_contract
 
 

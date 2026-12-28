@@ -8,6 +8,8 @@ from functools import lru_cache
 from importlib.util import resolve_name
 from pathlib import Path, PurePosixPath
 
+from packages.tools.ci.suite_layout import in_tests
+
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 ENTRY = {
     "app": "PyscriptのHTML起動点",
@@ -37,7 +39,7 @@ def raw_module(path):
 
 
 def module(path):
-    return Path(path).stem if path.startswith(BROWSER) else raw_module(path)
+    return raw_module(path.removeprefix(BROWSER))
 
 
 def qualified(expr):
@@ -416,7 +418,7 @@ FIXED_ROOTS = {
 def asset(path):
     if path.endswith("/__init__.py"):
         return False
-    if path.startswith(("packages/tools/", "tests/")) and path.endswith(".py"):
+    if (path.startswith("packages/tools/") or in_tests(path)) and path.endswith(".py"):
         return True
     if path.startswith((".githooks/", "packages/tools/vendor/")):
         return True
@@ -438,9 +440,9 @@ def resource_roots(files):
                 triggers = [triggers] if isinstance(triggers, str) else triggers
                 if isinstance(triggers, (list, dict)) and set(triggers) - {"workflow_call"}:
                     roots[path] = "GitHub Actionsの直接トリガー"
-        if path.startswith("tests/") and Path(path).match("test_*.py"):
+        if in_tests(path) and Path(path).match("test_*.py"):
             roots[path] = "pytestの試験収集"
-        if path.startswith("tests/") and Path(path).name == "conftest.py":
+        if in_tests(path) and Path(path).name == "conftest.py":
             roots[path] = "pytestのfixture登録"
     return roots
 
@@ -568,7 +570,7 @@ def production(files):
     return {
         path: text
         for path, text in files.items()
-        if path.startswith("packages/") and "/tools/" not in path and path.endswith(".py")
+        if path.startswith("packages/") and not in_tests(path) and "/tools/" not in path and path.endswith(".py")
     }
 
 
@@ -594,7 +596,7 @@ def evidence(before, after, base_sha, source_sha):
     test_refs = {}
     # テスト内のimportはテスト専用利用の根拠として別に記録し、本番到達とは混同しない。
     for path, text in after.items():
-        if path.startswith("tests/") and path.endswith(".py") and text is not None:
+        if in_tests(path) and path.endswith(".py") and text is not None:
             package = raw_module(path).rpartition(".")[0]
             for node in ast.walk(ast.parse(text)):
                 for _key, ref, _binding in imported(node, package):

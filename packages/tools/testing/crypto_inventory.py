@@ -175,7 +175,7 @@ def inventory(template, root):
         "接続側のCAとサーバー対応を照合",
         "OPS-005・本番DB移行",
     )
-    session = ast.parse((root / "packages/frontend/src/web_app/session.py").read_text())
+    session = ast.parse((root / "packages/frontend/src/web_app/apis/session.py").read_text())
     challenges = [
         known(value.value if isinstance(value, ast.Constant) else None, {"S256", "plain"})
         for node in ast.walk(session)
@@ -199,7 +199,7 @@ def inventory(template, root):
                 filename = path.relative_to(root).as_posix()
                 if filename.endswith("/browser_session.py"):
                     data, test = "セッションCookieの結合", "ACCESS-018・本番ログイン"
-                elif filename.endswith("/web_app/session.py"):
+                elif filename.endswith("/web_app/apis/session.py"):
                     data, test = "PKCE検証子のチャレンジ", "G4・本番ログイン"
                 else:
                     data, test = "業務識別子・照合値", "G4・既存保存値の互換"

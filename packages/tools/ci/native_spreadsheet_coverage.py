@@ -311,7 +311,7 @@ TRAVEL_ANCHORS = {
         "グラフを保存": ("native_chart_ui.py", "self.save(text, result)"),
     },
     "personal-draft": {
-        "個人下書きを実保存": ("workspace.py", 'saved = await personal_request(settings["id"], body)')
+        "個人下書きを実保存": ("pages/workspace.py", 'saved = await personal_request(settings["id"], body)')
     },
     "initial-published": {
         "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
@@ -330,34 +330,40 @@ TRAVEL_ANCHORS = {
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "reject-diff": {
-        "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
-        "差し戻し確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
+        "承認差分を描画": (
+            "components/publication_review.py",
+            'with t.details(data_native_change=change["kind"]):',
+        ),
+        "差し戻し確定": ("pages/workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "rejected-old": {
         "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "approve-diff": {
-        "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
-        "承認確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
+        "承認差分を描画": (
+            "components/publication_review.py",
+            'with t.details(data_native_change=change["kind"]):',
+        ),
+        "承認確定": ("pages/workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "updated-published": {
         "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
-    "search-current": {"公開版検索結果を実表示": ("shell.py", "show_options(items + found, message)")},
+    "search-current": {"公開版検索結果を実表示": ("components/shell.py", "show_options(items + found, message)")},
     "exact-citation": {
-        "実引用版へ遷移": ("reader_ai.py", "if not await visit(target, citation=True)"),
-        "引用セルを強調": ("reader_ai.py", 'state["reader_native"] = ref'),
+        "実引用版へ遷移": ("actions/reader_ai.py", "if not await visit(target, citation=True)"),
+        "引用セルを強調": ("actions/reader_ai.py", 'state["reader_native"] = ref'),
     },
-    "pivot-citation": {"AIから総計を引用": ("reader_ai.py", 'state["reader_native"] = ref')},
+    "pivot-citation": {"AIから総計を引用": ("actions/reader_ai.py", 'state["reader_native"] = ref')},
     "pivot-search": {
-        "検索結果を文書別に表示": ("ui.py", 'grouped.setdefault(hit["document"], hit)'),
-        "検索から総計を引用": ("reader_ai.py", 'state["reader_native"] = ref'),
+        "検索結果を文書別に表示": ("components/ui.py", 'grouped.setdefault(hit["document"], hit)'),
+        "検索から総計を引用": ("actions/reader_ai.py", 'state["reader_native"] = ref'),
     },
     "old-archive": {
         "固定旧版履歴を取得": (
-            "workspace.py",
+            "pages/workspace.py",
             'state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',
         )
     },
@@ -398,21 +404,21 @@ def expected_anchors(phase):
         if phase.endswith("-retry"):
             return {
                 "同じ要求IDの再送": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'if candidate == {k: v for k, v in prior.items() if k not in ("generation", "retry_id")}:',
                 )
             }
         if phase.endswith("-concurrent"):
             return {
                 "保存応答中の次の変更を保持": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'notify("下書きは保存されました。保存中に変更した入力は未保存のままこの画面に保持しています。")',
                 )
             }
     if phase.startswith("export-"):
         if phase.endswith("-preview"):
             return {
-                "公開版の再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "公開版の再照会": ("apis/session.py", 'options["cache"] = "no-store"'),
                 "非表示・未選択範囲を除外": (
                     "spreadsheet_export.py",
                     "rows, cols = visible_coords(sheet, bounds, columns)",
@@ -443,7 +449,7 @@ def expected_anchors(phase):
             }
         if phase.endswith("-stale"):
             return {
-                "旧版を再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "旧版を再照会": ("apis/session.py", 'options["cache"] = "no-store"'),
                 "旧版の出力を拒否": (
                     "native_export_ui.py",
                     'self.status(str(exc) or "取得できません。文書を開き直してください。")',
@@ -451,7 +457,7 @@ def expected_anchors(phase):
             }
         if phase.endswith("-revoked"):
             return {
-                "失効時を再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "失効時を再照会": ("apis/session.py", 'options["cache"] = "no-store"'),
                 "再読込後の出力を拒否": (
                     "native_export_ui.py",
                     'self.status(str(exc) or "取得できません。文書を開き直してください。")',
@@ -493,7 +499,7 @@ def expected_anchors(phase):
             return {
                 "取込表の容量上限": ("native_table_ui.py", "check_workbook_size(placed)"),
                 "公開申請を実行": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',
                 ),
             }
@@ -579,7 +585,7 @@ def expected_anchors(phase):
         if phase.endswith("-submitted"):
             return {
                 "全シート版を公開申請": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',
                 ),
                 "本文内シート切替を描画": (
@@ -634,16 +640,16 @@ def expected_anchors(phase):
         if phase.endswith("-save-refused"):
             return {
                 "作業版の保存要求": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'saved = await request("documents/" + key + "/personal-draft", "PUT", body)',
                 ),
-                "保存時の応答を確認": ("session.py", 'message = (await response.json())["detail"]'),
+                "保存時の応答を確認": ("apis/session.py", 'message = (await response.json())["detail"]'),
             }
         if phase.endswith("-submitted"):
             return {
                 "作業版の規則を再描画": ("native_inline_ui.py", "overlay = rule_engine.appearance(sheet)"),
                 "公開申請の実行": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',
                 ),
             }
@@ -658,7 +664,7 @@ def expected_anchors(phase):
     if phase.startswith("evidence-"):
         if phase.endswith("-cell"):
             return {
-                "セル根拠の引用": ("reader_ai.py", 'state["reader_native"] = ref'),
+                "セル根拠の引用": ("actions/reader_ai.py", 'state["reader_native"] = ref'),
                 "通貨書式を適用": (
                     "spreadsheet_display.py",
                     'result = {"JPY": "¥", "USD": "$", "EUR": "€", "GBP": "£"}[parts[1]] + result',
@@ -667,21 +673,21 @@ def expected_anchors(phase):
             }
         if phase.endswith("-chart"):
             return {
-                "グラフ根拠の引用": ("reader_ai.py", 'state["reader_native"] = ref'),
+                "グラフ根拠の引用": ("actions/reader_ai.py", 'state["reader_native"] = ref'),
                 "系列値の描画": ("native_chart_ui.py", 't.td("欠測" if value is None else str(value), **quote)'),
             }
         if phase.endswith("-pivot"):
             return {
-                "集計根拠の引用": ("reader_ai.py", 'state["reader_native"] = ref'),
+                "集計根拠の引用": ("actions/reader_ai.py", 'state["reader_native"] = ref'),
                 "根拠明細の集計": ("spreadsheet_pivot.py", 'included.append(sheet["rows"][r]["id"])'),
             }
         if phase.endswith(("-stale", "-revoked")):
             return {
                 "旧版引用を拒否": (
-                    "reader_ai.py",
+                    "actions/reader_ai.py",
                     'state.update(message="引用した版を参照できません。別の版への切り替えは行いません。", error=True)',
                 ),
-                "失効スニペットを消去": ("reader_state.py", "turn.update(result=None, unavailable=True)"),
+                "失効スニペットを消去": ("runtime/reader_state.py", "turn.update(result=None, unavailable=True)"),
             }
     if phase.startswith("review-"):
         if phase.endswith("-submitted"):
@@ -691,22 +697,25 @@ def expected_anchors(phase):
                     FORMULA_COMMIT,
                 ),
                 "公開申請の実行": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',
                 ),
             }
         if phase.endswith(("-rejected", "-approved")):
             return {
                 "表計算差分を確認": (
-                    "publication_review.py",
+                    "components/publication_review.py",
                     'with t.details(data_native_change=change["kind"]):',
                 ),
-                "承認・差戻し操作": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
+                "承認・差戻し操作": (
+                    "pages/workspace.py",
+                    'reason = None if accept else value("vote-reason").strip()',
+                ),
             }
         if phase.endswith("-archive"):
             return {
                 "固定公開版履歴の実取得": (
-                    "workspace.py",
+                    "pages/workspace.py",
                     'state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',
                 )
             }

@@ -14,7 +14,7 @@ import yaml
 
 from packages.tools.ci import assurance, python_policy, requirements
 from packages.tools.ci.registry import catalog
-from packages.tools.ci.suite_layout import SUITES
+from packages.tools.ci.suite_layout import SUITES, in_tests
 from packages.tools.design_docs import save
 from packages.tools.testing.evidence import item_name
 
@@ -48,7 +48,7 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "ee9d0fb31352b36df08c78441f0856aae26842287ef1c64fd9dbb37d16ff6352"
+RULE_DIGEST = "99b12ef513688a4216e57df1b0d72653051d9c942a21bd8e6cf91c938807fbe0"
 REFERENCE_DIGEST = "680fbd1a2b30dac71daf9d5a568fcbcf5f1f40eedec431947a710c19f961e9cf"
 
 
@@ -137,7 +137,7 @@ def assigned(rules, jobs):
 
 def suppression_checks(source, path):
     assurance.suppressions(source)
-    if not path.startswith("tests/"):
+    if not in_tests(path):
         return
     tree = ast.parse(source)
     aliases = {
@@ -190,7 +190,7 @@ def inventory():
         if path.endswith(".py"):
             source = Path(path).read_text()
             suppression_checks(source, path)
-            if path.startswith("tests/") and Path(path).match("test_*.py"):
+            if in_tests(path) and Path(path).match("test_*.py"):
                 tests.update(requirements.acceptance(source, path))
     if {p.split("::")[0] for p in tests} != {p for p in SUITES if p.endswith(".py")}:
         raise ValueError("検査の配置に差異があります。")

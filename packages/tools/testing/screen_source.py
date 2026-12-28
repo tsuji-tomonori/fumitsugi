@@ -3,7 +3,7 @@
 import ast
 from pathlib import Path
 
-from packages.frontend.src.web_app.navigation import PATHS
+from packages.frontend.src.web_app.routing.navigation import PATHS
 
 ROOT = Path("packages/frontend/src/web_app")
 CONTROLS = {
@@ -28,7 +28,7 @@ def expression(node):
 
 
 def registration(root):
-    tree = ast.parse((root / "navigation.py").read_text())
+    tree = ast.parse((root / "routing/navigation.py").read_text())
     function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "menu")
     assignment = next(
         n

@@ -16,7 +16,7 @@ from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 
-from packages.tools.ci.suite_layout import PACKAGES
+from packages.tools.ci.suite_layout import PACKAGES, in_tests
 
 REFERENCE = "e1c8055f0ef29e3ac13c3cb72456053d424dc8d6"
 STRICT = (
@@ -83,10 +83,10 @@ def sha(text):
 
 
 def scope(paths):
-    files = sorted(p for p in paths if p.startswith(("packages/", "tests/")) and p.endswith(".py"))
+    files = sorted(p for p in paths if (p.startswith("packages/") or in_tests(p)) and p.endswith(".py"))
     areas = {}
     for path in files:
-        if path.startswith("tests/"):
+        if in_tests(path):
             continue
         package = path.split("/")[1]
         if path.startswith("packages/model/encoder/"):
@@ -154,8 +154,16 @@ def plan(root, area, files, folder):
             file.write_text(code)
             dest.append(file.relative_to(root).as_posix())
     strict = ",".join(p[:-3].replace("/", ".") for p in STRICT)
+    origin = "packages/frontend/src/web_app/"
+    mapping = folder / "deployed"
+    for source in src:
+        if source.startswith(origin):
+            stub = mapping / Path(source.removeprefix(origin)).with_suffix(".pyi")
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text(f"from {source[:-3].replace('/', '.')} import *\n")
     (folder / "mypy.ini").write_text(
-        "[mypy]\npython_version = 3.14\nexplicit_package_bases = True\n"
+        f"[mypy]\nmypy_path = {mapping}\n"
+        "python_version = 3.14\nexplicit_package_bases = True\n"
         "check_untyped_defs = True\nfollow_imports = silent\nwarn_unused_ignores = True\n"
         "warn_redundant_casts = True\ndisallow_any_explicit = True\n"
         f"[mypy-{strict}]\ndisallow_untyped_defs = True\ndisallow_untyped_calls = True\nwarn_return_any = True\n"

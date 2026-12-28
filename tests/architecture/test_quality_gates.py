@@ -98,7 +98,7 @@ def test_requirement_changes(expected_error):
 
     paths = {
         node.split("::")[-1]: node
-        for path in Path("tests").rglob("test_*.py")
+        for path in [*Path("tests").rglob("test_*.py"), *Path("packages").glob("*/tests/**/test_*.py")]
         for node in acceptance(path.read_text(), path.as_posix())
     }
     conditions = {paths[records[c.split("-")[0]]["conditions"][c]]: "新版" for c in BINDINGS}
@@ -115,6 +115,24 @@ def test_source_placement(expected_error):
     owners = set(gates.LAYOUT)
     gates.placement(paths)
     validate(paths, owners, SUITES)
+    from packages.tools.ci.reachability import production
+    from packages.tools.ci.suite_layout import in_tests, input_files
+    from packages.tools.testing.coverage_gate import coverage_inventory
+
+    local = "packages/frontend/tests/test_reader_state.py"
+    assert Path(local) in input_files("test_*.py") and Path("conftest.py") in input_files()
+    assert in_tests(local) and in_tests("tests/test_storage.py")
+    assert not in_tests("packages/frontend/src/tests/test_fake.py")
+    assert not in_tests("packages/unregistered/tests/test_misplaced.py")
+    assert not in_tests("packages/backend/tests")
+    assert local not in coverage_inventory(False)
+    assert not production({local: "pass"})
+    with expected_error(ValueError, match="担当"):
+        validate(paths, owners, SUITES | {local: ("責務外", ("backend",))})
+    with expected_error(ValueError, match="配置"):
+        gates.placement(["packages/frontend/tests/unknown.py"])
+    with expected_error(ValueError, match="配置"):
+        gates.placement(["packages/frontend/tests/marker.json"])
     with expected_error(ValueError, match="test_misplaced.py"):
         validate([*paths, "packages/backend/src/test_misplaced.py"], owners, SUITES)
     with expected_error(ValueError, match="unknown"):
@@ -269,7 +287,7 @@ def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
     import sys
 
     project = Path.cwd()
-    (tmp_path / "conftest.py").write_bytes((project / "tests/conftest.py").read_bytes())
+    (tmp_path / "conftest.py").write_bytes((project / "conftest.py").read_bytes())
     (tmp_path / "pytest.ini").write_text("[pytest]\nenable_assertion_pass_hook = true\n")
     (tmp_path / "side.py").write_text("\n" * 8 + "def verify(number):\n    assert number > 0\n")
     (tmp_path / "test_fixture.py").write_text(
@@ -430,7 +448,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     backend = "packages/backend/src/operations.py"
     agent = "packages/agent/src/embeddings.py"
     reviews = "packages/backend/src/reviews.py"
-    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    frontend = "packages/frontend/src/web_app/actions/markdown_import.py"
     tools = "packages/tools/testing/coverage_gate.py"
     unit = [
         infra,
@@ -486,20 +504,21 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/model/src/spreadsheet_data_table.py",
         "packages/model/src/spreadsheet_pivot.py",
         "packages/model/src/spreadsheet_chart.py",
+        "packages/database/src/objects.py",
         "packages/database/src/store.py",
         frontend,
         tools,
         "packages/agent/src/retrieval.py",
         "packages/agent/src/semantic.py",
         "packages/backend/src/browser_session.py",
-        "packages/frontend/src/web_app/attachment_download.py",
-        "packages/frontend/src/web_app/dashboard_inputs.py",
+        "packages/frontend/src/web_app/actions/attachment_download.py",
+        "packages/frontend/src/web_app/runtime/dashboard_inputs.py",
         "packages/frontend/src/web_app/editor.py",
         "packages/frontend/src/web_app/native_grid.py",
         "packages/frontend/src/web_app/native_tables.py",
-        "packages/frontend/src/web_app/navigation.py",
-        "packages/frontend/src/web_app/organization_inputs.py",
-        "packages/frontend/src/web_app/reader_state.py",
+        "packages/frontend/src/web_app/routing/navigation.py",
+        "packages/frontend/src/web_app/runtime/organization_inputs.py",
+        "packages/frontend/src/web_app/runtime/reader_state.py",
         "packages/tools/testing/frontend_coverage_report.py",
         "packages/tools/ci/registry.py",
         "packages/tools/ci/source_policy.py",
@@ -694,10 +713,12 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             if scenario == "下書き再送証跡単体欠測":
                 del package_files["packages/tools/testing/draft_retry99.py"]
             if scenario == "新規単体欠測":
-                del package_files["packages/frontend/src/web_app/reader_state.py"]
+                del package_files["packages/frontend/src/web_app/runtime/reader_state.py"]
             if scenario == "新規個別分岐不足":
                 package_files["packages/frontend/src/web_app/native_grid.py"]["summary"]["covered_branches"] = 84
-                package_files["packages/frontend/src/web_app/navigation.py"]["summary"]["covered_branches"] = 100
+                package_files["packages/frontend/src/web_app/routing/navigation.py"]["summary"][
+                    "covered_branches"
+                ] = 100
         if scenario == "単体で対象外補填" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 80
             package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
@@ -1699,6 +1720,7 @@ def test_mutation_judgement(expected_error, tmp_path):
     from packages.tools.testing.mutation import copy_package_inputs, copy_tool_inputs, validate
 
     copy_package_inputs(tmp_path)
+    assert (tmp_path / "conftest.py").read_bytes() == Path("conftest.py").read_bytes()
     for relative in (
         "backend/src/wiki.py",
         "model/src/spreadsheet_workbook.py",
@@ -2622,7 +2644,7 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error, 
     "package,target",
     [
         ("backend", "packages/backend/src/reviews.py"),
-        ("frontend", "packages/frontend/src/web_app/markdown_import.py"),
+        ("frontend", "packages/frontend/src/web_app/actions/markdown_import.py"),
         ("tools", "packages/tools/testing/coverage_gate.py"),
     ],
 )
@@ -2671,7 +2693,7 @@ def test_independent_unit_coverage_cannot_be_offset(
     from packages.tools.testing.coverage_gate import require_floors
 
     backend = "packages/backend/src/reviews.py"
-    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    frontend = "packages/frontend/src/web_app/actions/markdown_import.py"
     files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
     files[backend] = coverage_samples(totals | dict(covered_lines=79, covered_branches=69))
     files[frontend] = coverage_samples(totals | dict(covered_lines=89, covered_branches=84))
@@ -2906,7 +2928,7 @@ def test_coverage_inventory(expected_error):
         "with expected_error(ValueError):\n    raise ValueError()\nassert observed",
     ):
         check_assertions(source)
-    for path in sorted(Path("tests").rglob("test_*.py")):
+    for path in sorted([*Path("tests").rglob("test_*.py"), *Path("packages").glob("*/tests/**/test_*.py")]):
         try:
             check_assertions(path.read_text())
         except ValueError as error:
@@ -4198,7 +4220,7 @@ def test_registered_exception_observation_inventory(tmp_path, monkeypatch, expec
 
     registered = {name for objective in catalog().values() for name in objective["conditions"].values() if name}
     actual = {}
-    for path in sorted(Path("tests").rglob("test_*.py")):
+    for path in sorted([*Path("tests").rglob("test_*.py"), *Path("packages").glob("*/tests/**/test_*.py")]):
         actual.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
     assert set(key.split("::")[-1] for key in actual) == registered
     assert len(registered) == len(actual)

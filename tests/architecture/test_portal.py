@@ -5,9 +5,15 @@ import json
 from pathlib import Path
 
 from packages.backend.src.schemas import Group, Revision, Rule
-from packages.frontend.src.web_app.guide import GUIDES
+from packages.frontend.src.web_app.runtime.guide import GUIDES
 
 FRONT = Path("packages/frontend/src/web_app")
+
+
+def load_screen(function, ns):
+    path = Path(function.co_filename).resolve()
+    assert path.is_relative_to(FRONT.resolve()) and path.is_file()
+    exec(function, ns)
 
 
 def test_required_fields_match_models():
@@ -27,12 +33,12 @@ def test_required_fields_match_models():
 
     contract = editor_contract()
     inputs = {}
-    for path in FRONT.glob("*.py"):
+    for path in FRONT.rglob("*.py"):
         module = ast.parse(path.read_text(encoding="utf-8"))
         shared_fields = {
             alias.asname or alias.name
             for node in module.body
-            if isinstance(node, ast.ImportFrom) and node.module == "ui"
+            if isinstance(node, ast.ImportFrom) and node.module == "components.ui"
             for alias in node.names
             if alias.name in {"field", "choices"}
         }
@@ -64,7 +70,7 @@ def test_required_fields_match_models():
     import re
     from types import SimpleNamespace
 
-    source = ast.parse((FRONT / "ui.py").read_text(encoding="utf-8"))
+    source = ast.parse((FRONT / "components/ui.py").read_text(encoding="utf-8"))
     validator = next(
         node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "invalid_field"
     )
@@ -76,7 +82,9 @@ def test_required_fields_match_models():
         "exceeded_selection_limit": lambda _item: None,
         "repeated_lines": lambda _item: False,
     }
-    exec(compile(ast.Module(body=[validator], type_ignores=[]), str(FRONT / "ui.py"), "exec"), namespace)
+    load_screen(
+        compile(ast.Module(body=[validator], type_ignores=[]), str(FRONT / "components/ui.py"), "exec"), namespace
+    )
 
     def invalid(field, value):
         pattern = contract["FORM_FIELDS"][field]["pattern"]
@@ -141,7 +149,7 @@ def test_profile_inputs_use_the_api_contract():
 
     fields = editor_contract()["FORM_FIELDS"]
     schema = ProfileUpdate.model_json_schema()
-    module = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    module = ast.parse((FRONT / "pages/workspace.py").read_text(encoding="utf-8"))
     organization = next(
         node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "organizations"
     )
@@ -181,10 +189,10 @@ def test_approval_policy_orders_use_the_route_contract():
         assert contract["required"] is False
         assert contract["default"] == schema["properties"][attribute]["default"] == []
         assert contract["maximum_items"] == schema["properties"][attribute]["maxItems"] == 32
-    assert 'line_unit="段"' in (FRONT / "ui.py").read_text(encoding="utf-8")
-    assert 'save_policy, style="primary", cancel=True, validate=True' in (FRONT / "governance_ui.py").read_text(
-        encoding="utf-8"
-    )
+    assert 'line_unit="段"' in (FRONT / "components/ui.py").read_text(encoding="utf-8")
+    assert 'save_policy, style="primary", cancel=True, validate=True' in (
+        FRONT / "pages/governance_ui.py"
+    ).read_text(encoding="utf-8")
     scenario = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert "[policy-limit-keeps-order]" in scenario
     assert "[policy-limit-no-write]" in scenario
@@ -201,7 +209,7 @@ def test_metadata_label_keeps_over_limit_value_for_correction():
     label = editor_contract()["FORM_FIELDS"]["field-label"]
     assert label["required"] == ("label" in schema["required"])
     assert label["maximum"] == schema["properties"]["label"]["maxLength"] == 200
-    source = (FRONT / "governance_ui.py").read_text(encoding="utf-8")
+    source = (FRONT / "pages/governance_ui.py").read_text(encoding="utf-8")
     assert 'field("field-label", "項目名", item.get("label", ""), required=True, count_characters=True)' in source
     scenario = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert "[metadata-label-keeps-value]" in scenario
@@ -228,7 +236,7 @@ def test_metadata_inputs_use_the_api_contract():
     assert scope["model"] == MetadataField.__name__ and scope["attribute"] == "visibility"
     assert scope["required"] is MetadataField.model_fields["visibility"].is_required() is True
     assert scope["default"] is None
-    module = ast.parse((FRONT / "governance_ui.py").read_text(encoding="utf-8"))
+    module = ast.parse((FRONT / "pages/governance_ui.py").read_text(encoding="utf-8"))
     render = next(
         node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "configuration"
     )
@@ -288,7 +296,7 @@ def test_document_question_preserves_over_limit_input():
     assert definition["model"] == AnswerQuery.__name__ and definition["attribute"] == "query"
     assert definition["required"] is AnswerQuery.model_fields["query"].is_required() is True
     assert definition["maximum"] == AnswerQuery.model_json_schema()["properties"]["query"]["maxLength"] == 200
-    source = (FRONT / "reader_ai.py").read_text(encoding="utf-8")
+    source = (FRONT / "actions/reader_ai.py").read_text(encoding="utf-8")
     assert 'id="validation-for-reader-question"' in source and 'validate_inline="reader-question"' in source
     flow = Path("tests/e2e/flows/reader_anchor145.cjs").read_text(encoding="utf-8")
     assert "[reader-question-keeps-original]" in flow and "[reader-question-before-request]" in flow
@@ -296,7 +304,7 @@ def test_document_question_preserves_over_limit_input():
 
 def test_group_cancel_preserves_saved_settings():
     """保存前の組織編集を破棄するか確認し、中止しても更新せず一覧から元の値を開ける。"""
-    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    source = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     assert (
         '"保存", save_group, group, style="primary", validate=lambda: group_input_validation(group), cancel=True'
         in source
@@ -344,7 +352,7 @@ def test_rule_checks_follow_list_size_contract(expected_error):
     for invalid in (["字" * 201], ["復旧", "　復旧　"]):
         with expected_error(ValidationError):
             Rule(project="project-1", title="規程", checks=invalid)
-    review = (FRONT / "review_ui.py").read_text(encoding="utf-8")
+    review = (FRONT / "pages/review_ui.py").read_text(encoding="utf-8")
     assert 'multiline=True, required=True, line_unit="件"' in review
     evidence = Path("tests/e2e/flows/rule_review.cjs").read_text(encoding="utf-8")
     assert "[rule-limit-focus]" in evidence and "[rule-limit-no-mutation]" in evidence
@@ -355,7 +363,7 @@ def test_rule_checks_follow_list_size_contract(expected_error):
 
 def test_rule_proposal_can_discard_without_submitting():
     """規程の提案では未保存の入力を確認し、破棄するまでは入力を保ち、破棄しても送信しない。"""
-    review = ast.parse((FRONT / "review_ui.py").read_text(encoding="utf-8"))
+    review = ast.parse((FRONT / "pages/review_ui.py").read_text(encoding="utf-8"))
     buttons = [
         node
         for node in ast.walk(review)
@@ -391,14 +399,14 @@ def test_document_creation_requires_member_project():
     assert "default" not in descriptor["properties"]["project"]
     assert descriptor["properties"]["project"]["minLength"] == 1
     assert descriptor["properties"]["project"]["maxLength"] == 200
-    workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    workspace = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     assert 'choices("project", "プロジェクト", ' in workspace
     assert '[(g["id"], g["name"]) for g in state["projects"]], required=True)' in workspace
     assert (
         'button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)'
         in workspace
     )
-    ui = (FRONT / "ui.py").read_text(encoding="utf-8")
+    ui = (FRONT / "components/ui.py").read_text(encoding="utf-8")
     assert 'g["kind"] == "プロジェクト" and g["is_member"]' in ui
     evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert "[document-project-keeps-input]" in evidence
@@ -464,7 +472,7 @@ def test_review_return_uses_vote_reason_length():
         assert f"[{marker}]" in Path("tests/e2e/flows/review_diff145.cjs").read_text()
     assert (
         'button("差し戻す", vote, False, validate_inline="vote-reason", preserve_on_error=True)'
-        in (FRONT / "workspace.py").read_text()
+        in (FRONT / "pages/workspace.py").read_text()
     )
 
 
@@ -484,7 +492,7 @@ def test_revision_reason_uses_optional_api_contract():
         option["maxLength"] for option in revision_reason["anyOf"] if option["type"] == "string"
     )
 
-    workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    workspace = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     assert 'field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)' in workspace
 
 
@@ -508,8 +516,8 @@ def test_invitation_input_contract(expected_error):
     for key in boundary:
         with expected_error(ValidationError):
             Invitation(**(boundary | {key: boundary[key] + ("x" if key == "email" else "𠮷")}))
-    assert "data_input_pattern" in (FRONT / "ui.py").read_text(encoding="utf-8")
-    assert 'input_mode="email"' in (FRONT / "workspace.py").read_text(encoding="utf-8")
+    assert "data_input_pattern" in (FRONT / "components/ui.py").read_text(encoding="utf-8")
+    assert 'input_mode="email"' in (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     script = Path("tests/e2e/flows/invitation115.cjs").read_text(encoding="utf-8")
     assert all(
         script.count(f"[{key}]") == 1
@@ -557,7 +565,7 @@ def test_reader_visibility_request_boundary():
     import asyncio
     from types import SimpleNamespace
 
-    from packages.frontend.src.web_app.reader_state import (
+    from packages.frontend.src.web_app.runtime.reader_state import (
         begin_reader_request,
         clear_reader_chat,
         finish_reader_request,
@@ -569,7 +577,7 @@ def test_reader_visibility_request_boundary():
 
     node = next(
         item
-        for item in ast.parse((FRONT / "reader_ai.py").read_text()).body
+        for item in ast.parse((FRONT / "actions/reader_ai.py").read_text()).body
         if isinstance(item, ast.AsyncFunctionDef) and item.name == "ask_reader"
     )
 
@@ -622,7 +630,10 @@ def test_reader_visibility_request_boundary():
             "RECHECK": "再認可できません",
             "remember_reader_position": lambda state, revision: positions.append(revision),
         }
-        exec(compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), namespace)
+        load_screen(
+            compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "actions/reader_ai.py"), "exec"),
+            namespace,
+        )
         task = asyncio.create_task(namespace["ask_reader"](doc))
         await started.wait()
         assert state.get("reader_request") is not None
@@ -725,7 +736,7 @@ def test_reader_answer_preserves_reading_position():
     import asyncio
     from types import SimpleNamespace
 
-    from packages.frontend.src.web_app.reader_state import (
+    from packages.frontend.src.web_app.runtime.reader_state import (
         begin_reader_request,
         clear_reader_chat,
         finish_reader_request,
@@ -750,7 +761,7 @@ def test_reader_answer_preserves_reading_position():
         return position[-1]
 
     ns = {"document": dom, "reader_position": reader_position}
-    exec(source_function("remember_reader_position", "reader.py"), ns)
+    load_screen(source_function("remember_reader_position", "pages/reader.py"), ns)
     remember = ns["remember_reader_position"]
     state = {"view": {"id": revision}}
     remember(state, revision)
@@ -809,7 +820,7 @@ def test_reader_answer_preserves_reading_position():
             "RECHECK": "再認可できません",
             "remember_reader_position": remember_now,
         }
-        exec(source_function("ask_reader", "reader_ai.py"), namespace)
+        load_screen(source_function("ask_reader", "actions/reader_ai.py"), namespace)
         task = asyncio.create_task(namespace["ask_reader"]({"id": revision, "document": "doc", "title": "合成"}))
         await started.wait()
         position.append((True, (2, -182), 3700))
@@ -852,8 +863,8 @@ def test_reader_citation_reauthorization(expected_error):
     from types import SimpleNamespace
     from urllib.parse import parse_qs, urlencode, urlsplit
 
-    from packages.frontend.src.web_app.navigation import catalog_support
-    from packages.frontend.src.web_app.reader_state import (
+    from packages.frontend.src.web_app.routing.navigation import catalog_support
+    from packages.frontend.src.web_app.runtime.reader_state import (
         begin_reader_request,
         clear_reader_chat,
         finish_reader_request,
@@ -862,9 +873,9 @@ def test_reader_citation_reauthorization(expected_error):
         public_revisions,
     )
 
-    tree = ast.parse((FRONT / "reader_ai.py").read_text())
+    tree = ast.parse((FRONT / "actions/reader_ai.py").read_text())
     functions = {
-        node.name: compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec")
+        node.name: compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "actions/reader_ai.py"), "exec")
         for node in tree.body
         if getattr(node, "name", None) in {"ask_reader", "recheck_reader_citations"}
     }
@@ -942,7 +953,7 @@ def test_reader_citation_reauthorization(expected_error):
             "render": lambda: renders.append([turn.get("result") for turn in state.get("reader_turns", ())]),
         }
         for function in functions.values():
-            exec(function, ns)
+            load_screen(function, ns)
         task = asyncio.create_task(ns["ask_reader"]({"id": "r1", "document": "a", "title": "合成"}))
         if mode == "hidden":
             await started.wait()
@@ -1012,7 +1023,7 @@ def test_reader_citation_reauthorization(expected_error):
             "catalog_support": catalog_support,
             "urlencode": urlencode,
         }
-        exec(functions["recheck_reader_citations"], namespace)
+        load_screen(functions["recheck_reader_citations"], namespace)
         recheck = namespace["recheck_reader_citations"]
         assert await recheck(None) == ([], [])
         too_many = {"citations": [{"document": str(index)} for index in range(201)]}
@@ -1036,7 +1047,7 @@ def test_reader_citation_reauthorization(expected_error):
 
 def test_field_validation_accessible_description():
     """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
-    sources = (FRONT / "ui.py").read_text(encoding="utf-8")
+    sources = (FRONT / "components/ui.py").read_text(encoding="utf-8")
     names = {
         node.name: ast.get_source_segment(sources, node)
         for node in ast.parse(sources).body
@@ -1054,7 +1065,7 @@ def test_field_validation_accessible_description():
 
 def test_admin_move_destination_follows_action():
     """移管先は移管のときだけ必須とし、未入力と中止では組織を変えない。"""
-    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    source = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     definitions = {
         node.name: ast.get_source_segment(source, node)
         for node in ast.parse(source).body
@@ -1110,7 +1121,7 @@ def test_guide_steps_have_browser_evidence():
 
 def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch, expected_error):
     """役割ごとの案内を対応する画面・受入条件と照合し、案内を削除しても検査対象から外さない。"""
-    from packages.frontend.src.web_app.navigation import address
+    from packages.frontend.src.web_app.routing.navigation import address
     from packages.tools.ci.registry import catalog
     from tests.e2e.model_fixture100_checks import verify_guide_model_fixture_only_changes_named_synthetic_inputs
 
@@ -1762,7 +1773,7 @@ const {TABLET_JOURNEY_SCENES,screenshot}=require("./tests/e2e/flows/same_documen
 
 def test_header_search_uses_committed_text():
     """日本語確定前のキーで画面遷移せず、確定した語だけで横断検索してから通常のEnterで選ぶ。"""
-    source = ast.parse((FRONT / "shell.py").read_text(encoding="utf-8"))
+    source = ast.parse((FRONT / "components/shell.py").read_text(encoding="utf-8"))
     (combobox,) = [
         call
         for call in ast.walk(source)
@@ -1787,7 +1798,7 @@ def test_attachment_failure_then_retry_uses_same_revision(expected_error):
     """本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。"""
     import asyncio
 
-    from packages.frontend.src.web_app.attachment_download import transfer_attachment
+    from packages.frontend.src.web_app.actions.attachment_download import transfer_attachment
 
     portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined,' in portal
@@ -1848,7 +1859,7 @@ def test_attachment_failure_then_retry_uses_same_revision(expected_error):
 
 def test_purpose_menu_matches_permissions_and_addresses():
     """プロフィールは氏名欄から入力でき、未編集ならすぐに、編集後は破棄確認を経て保存せずに中止し、起点に戻る。狭幅の目的別ナビは Escape で画面を変えずに閉じてメニューボタンに戻る。許可された画面だけを表示し、一覧の先頭・近傍・節目・最後に移動できる。一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索解除で表示範囲を変えない。最後のページが消えたら条件を保って戻る。閲覧失効後に棚を再取得すると古い題名や件数を残さない。"""
-    from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
+    from packages.frontend.src.web_app.routing.navigation import PATHS, address, decode, menu
 
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/profile_cancel116.cjs")(page)' in script
@@ -1899,7 +1910,7 @@ def test_purpose_menu_matches_permissions_and_addresses():
 
 def test_task_share_routes(expected_error):
     """公開版・作業版・承認の旧新URLと件名を復元し、種類・長さが不正な識別子を拒否する。"""
-    from packages.frontend.src.web_app.navigation import address, decode, share_text, valid_detail
+    from packages.frontend.src.web_app.routing.navigation import address, decode, share_text, valid_detail
 
     doc, revision, grant = "a" * 32, "b" * 32, "c" * 64
     for page, key, params, subject in (
@@ -1922,7 +1933,7 @@ def test_task_share_routes(expected_error):
 
 def test_space_navigation_preserves_visible_scope(expected_error):
     """閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。"""
-    from packages.frontend.src.web_app.navigation import address, catalog_support, decode, space_index
+    from packages.frontend.src.web_app.routing.navigation import address, catalog_support, decode, space_index
 
     identity = {"subject": "reader", "admin": False, "auditor": False}
     assert catalog_support(identity | {"catalog_paging": True})
@@ -1999,7 +2010,7 @@ def test_task_board():
     """兼務者のタスク件数と最終ページが一致し、失効した閲覧承認に操作画面を出さない。"""
     from datetime import datetime
 
-    from packages.frontend.src.web_app.navigation import access_detail_available, board_page, elapsed
+    from packages.frontend.src.web_app.routing.navigation import access_detail_available, board_page, elapsed
 
     assert (
         elapsed("2026-01-01T00:00:00Z", datetime.fromisoformat("2026-01-02T10:02:00+09:00"))
@@ -2076,7 +2087,7 @@ def test_rich_editor_roundtrip_contract():
 
 def test_notice_feed_is_visible_on_entry():
     """通知画面を開くと未読と要対応が別に見え、取得できない場合は件数を出さず再試行できる。"""
-    source = (FRONT / "ui.py").read_text(encoding="utf-8")
+    source = (FRONT / "components/ui.py").read_text(encoding="utf-8")
     assert 'next_page["feed"] = await request("messages")' in source
     assert 'next_page["feed_load_failed"] = True' in source
     page = (FRONT / "app.py").read_text(encoding="utf-8")
@@ -2103,7 +2114,7 @@ def test_notice_tabs_share_receipts_only_for_same_reader():
 
 def test_publication_control_explains_each_effect():
     """受付停止と掲載停止、受付再開と再公開で、承認済みの閲覧に及ぶ違いを確定前に確認できる。掲載停止中は承認結果と公開履歴で停止対象の版を旧版と区別できる。通常の改訂では閲覧を続けられ、閲覧範囲の変更後は再承認で同じ版を読める。"""
-    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    source = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
     assignments = [
         node.value
         for node in ast.parse(source).body
@@ -2140,7 +2151,7 @@ def test_document_create_recovery_contract(expected_error):
     class ServiceUnavailable(ValueError):
         pass
 
-    source = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    source = ast.parse((FRONT / "pages/workspace.py").read_text(encoding="utf-8"))
     names = {"created_document", "open_created_document", "create_doc", "prepare_import"}
     functions = [item for item in source.body if isinstance(item, ast.AsyncFunctionDef) and item.name in names]
     assert len(functions) == len(names)
@@ -2177,7 +2188,9 @@ def test_document_create_recovery_contract(expected_error):
         "ServiceUnavailable": ServiceUnavailable,
         "window": SimpleNamespace(confirm=lambda _: confirmations.pop(0)),
     }
-    exec(compile(ast.Module(body=functions, type_ignores=[]), str(FRONT / "workspace.py"), "exec"), namespace)
+    load_screen(
+        compile(ast.Module(body=functions, type_ignores=[]), str(FRONT / "pages/workspace.py"), "exec"), namespace
+    )
 
     with asyncio.Runner() as runner:
         with expected_error(ValueError, match="作成の結果を確認できません"):
@@ -2309,6 +2322,7 @@ def test_recent_product_guide_guard(expected_error):
 
 def test_structured_quote_projection():
     """引用原文を見出し・箇条書き・表・コード・添付の表示位置へ一意に対応させ、曖昧な引用は節だけを示す。"""
+    from packages.frontend.src.web_app.actions.markdown_import import reader_ranges
     from packages.frontend.src.web_app.editor import (
         blocks,
         source_blocks,
@@ -2316,7 +2330,6 @@ def test_structured_quote_projection():
         table_quotes,
         unique_quote,
     )
-    from packages.frontend.src.web_app.markdown_import import reader_ranges
 
     def visible(pieces, bounds):
         text = "".join(value for _, value in pieces)
@@ -2375,7 +2388,7 @@ def test_structured_quote_projection():
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    source = ast.parse((FRONT / "reader_ai.py").read_text())
+    source = ast.parse((FRONT / "actions/reader_ai.py").read_text())
     function = next(
         node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "draw_evidence"
     )
@@ -2397,7 +2410,9 @@ def test_structured_quote_projection():
         return add
 
     ns = {"t": SimpleNamespace(**{name: tag(name) for name in ("span", "strong", "mark", "em", "code")})}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), ns)
+    load_screen(
+        compile(ast.Module(body=[function], type_ignores=[]), str(FRONT / "actions/reader_ai.py"), "exec"), ns
+    )
     draw = ns["draw_evidence"]
     quote = {"data_reader_quote": True, "tabindex": "-1"}
     for kind, outer, inner in (
@@ -2563,8 +2578,8 @@ function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_reque
 
 def test_reader_external_link_contract():
     """編集時の安全なHTTPリンクだけを原文と対応づけて表示し、認証情報・危険形式・コード・画像は文字として保つ。"""
+    from packages.frontend.src.web_app.actions.markdown_import import reader_ranges
     from packages.frontend.src.web_app.editor import external_href, inline_link
-    from packages.frontend.src.web_app.markdown_import import reader_ranges
 
     allowed = ("https://example.test/guide?mode=read", "http://example.test:8443/path", "https://例.example/a")
     for href in allowed:
@@ -2624,6 +2639,7 @@ def test_reader_external_link_contract():
 
 def test_formatted_link196():
     """リンクのラベルに太字・マーカーを付けても原文・整形・引用・安全なリンク先の対応を失わない。"""
+    from packages.frontend.src.web_app.actions.markdown_import import reader_ranges
     from packages.frontend.src.web_app.editor import (
         body_inline,
         combined_markup,
@@ -2634,7 +2650,6 @@ def test_formatted_link196():
         structured_quote,
         visual_inline,
     )
-    from packages.frontend.src.web_app.markdown_import import reader_ranges
 
     href = "https://example.test/format"
     for label, outer in (
@@ -2721,7 +2736,7 @@ def test_formatted_link196():
         calls.append(("work", label))
         render_label()
 
-    source = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    source = ast.parse((FRONT / "pages/workspace.py").read_text(encoding="utf-8"))
     draw = next(
         node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "draw_inline_links"
     )
@@ -2735,7 +2750,9 @@ def test_formatted_link196():
         "button": work_button,
         "download": object(),
     }
-    exec(compile(ast.Module(body=[draw], type_ignores=[]), "<draw>", "exec"), scope)
+    load_screen(
+        compile(ast.Module(body=[draw], type_ignores=[]), str(FRONT / "pages/workspace.py"), "exec"), scope
+    )
     renderer = scope["draw_inline_links"]
     doc = {"attachments": ["資料.xlsx"], "document": "document", "id": "version"}
     external = f"[**参照先**]({href})"
@@ -2781,7 +2798,7 @@ def test_writer_external_link_guide_contract(expected_error):
     """安全リンクを実際の執筆操作から同じ公開版へ保存し、案内の画面・役割・試験の欠落を拒否する。"""
     from copy import deepcopy
 
-    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.frontend.src.web_app.runtime.guide import GUIDES
     from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_recent_guides
 
     manifest = load(MAP)
@@ -2819,7 +2836,7 @@ def test_existing_writer_link_edit_contract(expected_error):
     """既存リンクは入れ子にせず、変更・拒否・取消・履歴・保存と公開同一性を実際の編集導線で照合する。"""
     from copy import deepcopy
 
-    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.frontend.src.web_app.runtime.guide import GUIDES
     from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_workflow_checkpoints
 
     manifest = load(MAP)

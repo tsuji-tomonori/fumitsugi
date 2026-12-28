@@ -101,19 +101,19 @@ def test_screen_route_inventory(tmp_path, expected_error, monkeypatch):
 
     root = tmp_path / "web_app"
     shutil.copytree(ROOT, root)
-    source = root / "attachment_download.py"
+    source = root / "actions/attachment_download.py"
     original = source.read_text()
     source.write_text(original.replace("documents/{key}/attachments/", "documents/{key}/wrong/"))
     with expected_error(ValueError):
         inventory(spec, root)
     source.write_text(original)
-    source = root / "reader_ai.py"
+    source = root / "actions/reader_ai.py"
     original = source.read_text()
     source.write_text(original.replace('request("answers",', 'request("unregistered",'))
     with expected_error(ValueError):
         inventory(spec, root)
     source.write_text(original)
-    source = root / "ui.py"
+    source = root / "components/ui.py"
     original = source.read_text()
     source.write_text(original.replace('request("documents/" + key + "/personal-draft")', 'request("groups")'))
     with expected_error(ValueError):
@@ -196,7 +196,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
     assert "未確認 40" in report and "無通信操作" in report
     assert "独立手順対象外（補助通信）" in report and "独立手順対象外（自動読込）" in report
     assert "100-inquiry-reader-complete" in report and "（共通元：app.audit_download" in report
-    assert "[manual-citation-version-read]" in report and "（共通元：ui.public_document" in report
+    assert "[manual-citation-version-read]" in report and "（共通元：components.ui.public_document" in report
     assert "[manual-question-fallback-shown]" in report and "[structured-quote-attachment]" in report
     assert "全役割・全分岐・実行合格を意味しない" in report
     assert "全データフロー" in report and "PRベース" in report
@@ -231,7 +231,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         == "pending"
     )
     # 古い起点を消し、同時に台帳も更新し、新起点を登録しても独立保持基準で拒否する。
-    workspace = root / "workspace.py"
+    workspace = root / "pages/workspace.py"
     old_workspace = workspace.read_text()
     old = 'state["change_preview"] = (command, await request("organization-changes/preview", "POST", command))'
     assert old in old_workspace
@@ -239,7 +239,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
     replaced = inventory(spec, root, source_contract=True)
     assert len(replaced) == len(rows)
     assert len(register(replaced)) == len(declared)
-    with expected_error(ValueError, match="既存の手動通信起点または分岐.*workspace.commit_admin_change"):
+    with expected_error(ValueError, match="既存の手動通信起点または分岐.*pages.workspace.commit_admin_change"):
         screen.validate_manual_operations(replaced, register(replaced))
     workspace.write_text(old_workspace)
     path.write_text(original)
@@ -333,7 +333,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
             'command = {"action": "確認", "expected": row["generation"]}',
         ),
     )
-    session_file = root / "session.py"
+    session_file = root / "apis/session.py"
     old_session = session_file.read_text()
     session_file.write_text(old_session.replace("fresh=False):", "fresh=True):", 1))
     assert inventory(spec, root) == legacy_rows
@@ -352,18 +352,18 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         with expected_error(ValueError, match="request の"):
             screen.request_binding(ast.parse(expression, mode="eval").body)
     for extra in (
-        "import session as alias",
-        "from session import request as alias",
+        "import apis.session as alias",
+        "from apis.session import request as alias",
         "def another(request): pass",
         "def request(): pass",
         "class request: pass",
         "request = None",
         "def another():\n    global request",
         "from unrelated.session import request",
-        "if True:\n    from session import request",
-        "def another():\n    from session import request",
-        "from session import request",
-        "from session import *",
+        "if True:\n    from apis.session import request",
+        "def another():\n    from apis.session import request",
+        "from apis.session import request",
+        "from apis.session import *",
         "import unrelated as request",
         "try: pass\nexcept Exception as request: pass",
         "match obj:\n    case request:\n        pass",
@@ -441,7 +441,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         broken = copy.deepcopy(manifest)
         broken["user"]["ACCESS-053"][field] = []
         try_maps(broken, steps, sources)
-    proof = screen.MANUAL_GUIDE_LINKS["workspace.load_profile_contact GET /api/profile"]
+    proof = screen.MANUAL_GUIDE_LINKS["pages.workspace.load_profile_contact GET /api/profile"]
     for text in (proof[3], proof[5]):
         broken = copy.deepcopy(sources)
         source = Path("tests/e2e/flows/profile_conflict111.cjs")
@@ -479,12 +479,12 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         ),
         ("app.read_notice PUT /api/messages/{key}/read", 'wait(reporter,"GET","messages",200)'),
         (
-            "ui.public_document GET /api/documents/{key}",
-            screen.MANUAL_GUIDE_LINKS["reader_ai.ask_reader POST /api/answers"][5],
+            "components.ui.public_document GET /api/documents/{key}",
+            screen.MANUAL_GUIDE_LINKS["actions.reader_ai.ask_reader POST /api/answers"][5],
         ),
         (
-            "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}",
-            screen.MANUAL_GUIDE_LINKS["ui.public_document GET /api/documents/{key}"][5],
+            "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}",
+            screen.MANUAL_GUIDE_LINKS["components.ui.public_document GET /api/documents/{key}"][5],
         ),
     ):
         with monkeypatch.context() as context:
@@ -494,7 +494,7 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
                 screen.validate_manual_operations(rows, declared)
 
     shared = "app.audit_search GET /api/audit-records"
-    for target in ("missing", "workspace.load_profile_contact GET /api/profile", shared):
+    for target in ("missing", "pages.workspace.load_profile_contact GET /api/profile", shared):
         with monkeypatch.context() as context:
             context.setitem(screen.MANUAL_GUIDE_LINKS, shared, (*screen.MANUAL_GUIDE_LINKS[shared][:-1], target))
             with expected_error(ValueError, match="共通案内の元操作"):
@@ -1548,7 +1548,7 @@ def test_screen_route_complete_index(expected_error, tmp_path):
     with expected_error(ValueError, match="画面と起点が未登録"):
         inventory(spec, copied)
     (sub / "extra.py").write_text(
-        "from session import request as fetch\nasync def extra():\n    return await fetch('me')\n"
+        "from apis.session import request as fetch\nasync def extra():\n    return await fetch('me')\n"
     )
     with expected_error(ValueError, match="別名・間接呼出し"):
         inventory(spec, copied)

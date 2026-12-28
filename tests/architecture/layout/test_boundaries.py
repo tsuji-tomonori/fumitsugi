@@ -151,3 +151,86 @@ def test_indexed_citations(monkeypatch):
     w.visible = lambda record: False
     assert citations.current_hits(w, [hit]) == []
     assert len(calls) == 4
+
+
+def web_sources(web):
+    import ast
+
+    names = {path[:-3].replace("/", ".") for path in web}
+    entries = {m.rsplit(".", 1)[-1]: m for m in names}
+    external = sys.stdlib_module_names | {"puepy", "pyodide", "js", "editor_contract"}
+    for key, source in web.items():
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.ImportFrom):
+                dependencies = [node.module or ""]
+            elif isinstance(node, ast.Import):
+                dependencies = [alias.name for alias in node.names]
+            else:
+                continue
+            for module in dependencies:
+                if module.startswith("packages.model.src") or module == "packages.frontend.src.web_app.editor":
+                    continue
+                if module and module not in names and module.split(".")[0] not in external:
+                    message = "旧配置" if module in entries else "配布漏れ"
+                    raise ValueError(f"{message} {key} {module}")
+
+
+def test_layout_browser(tmp_path, expected_error):
+    """実配布先と同じ階層で全画面の読込みを照合し、旧配置・不足・逆依存・循環・非公開名への越境を拒否する。"""
+    from packages.tools.build_frontend import SOURCE, copy_python_sources, python_sources
+    from packages.tools.ci.reachability import analyze
+    from tests.architecture.test_dependencies import violations
+
+    files = python_sources()
+    mapping = copy_python_sources(tmp_path)
+    distributed = {p.relative_to(tmp_path).as_posix(): p.read_bytes() for p in tmp_path.rglob("*.py")}
+    assert {k: source.read_bytes() for k, source in files.items()} == distributed
+    assert mapping == {"/" + name: "./" + name for name in files if name != "app.py"}
+    sources = {p.relative_to(SOURCE).as_posix(): p.read_text() for p in SOURCE.rglob("*.py")}
+    assert set(sources) <= distributed.keys()
+    assert {n.split("/")[0] for n in sources if "/" in n} == {
+        "actions",
+        "apis",
+        "pages",
+        "components",
+        "routing",
+        "runtime",
+    }
+    assert all(
+        "/" in name or name in {"app.py", "editor.py", "rich_editor.py"} or name.startswith("native_")
+        for name in sources
+    )
+    assert "from apis.session import" in sources["app.py"]
+    web = {k: v.decode() for k, v in distributed.items()}
+    web_sources(web)
+    for name in (
+        "pages/reader",
+        "apis/session",
+        "routing/navigation",
+        "runtime/reader_state",
+        "components/ui",
+        "actions/reader_ai",
+    ):
+        reference = name.replace("/", ".")
+        stale = web["app.py"].replace(
+            "from " + reference + " import", "from " + reference.split(".")[-1] + " import"
+        )
+        assert stale != web["app.py"]
+        with expected_error(ValueError, match="旧配置"):
+            web_sources(web | {"app.py": stale})
+        with expected_error(ValueError, match="配布漏れ"):
+            web_sources({k: v for k, v in web.items() if k != name + ".py"})
+    for file, code in (
+        ("frontend/src/web_app/pages/view.py", "from packages.database.src.store import transaction"),
+        ("agent/src/search.py", "from packages.database.src.store import transaction"),
+        ("backend/src/core/rows.py", "from packages.database.src.store import _set"),
+        ("backend/src/core/rows.py", "import packages.database.src._driver"),
+    ):
+        assert list(violations(Path("packages") / file, code, set()))
+    graph = {
+        str(SOURCE / "app.py"): "from pages.view import show\nshow()",
+        str(SOURCE / "pages/view.py"): "def show(): return '文書'",
+    }
+    assert not any(analyze(graph, {"app"}))
+    graph[str(SOURCE / "pages/view.py")] += "\nimport app"
+    assert ("pages.view", "app") in analyze(graph, {"app"})[1]

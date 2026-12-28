@@ -3,20 +3,20 @@
 import asyncio
 from urllib.parse import urlencode
 
+from apis.session import ResponseDeadline, current_access, request
+from components.ui import button, field, render, state, visit
 from editor import inline, unique_quote
 from js import document
-from navigation import address, catalog_support
+from pages.reader import remember_reader_position
 from puepy import t
-from reader import remember_reader_position
-from reader_state import (
+from routing.navigation import address, catalog_support
+from runtime.reader_state import (
     begin_reader_request,
     finish_reader_request,
     hide_unconfirmed_reader_chat,
     prune_reader_chat,
     public_revisions,
 )
-from session import ResponseDeadline, current_access, request
-from ui import button, field, render, state, visit
 
 MAX_TURNS = 12
 DEADLINE = "回答が時間内に届きませんでした。質問を残したまま再試行できます。"

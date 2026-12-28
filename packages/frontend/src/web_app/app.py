@@ -6,19 +6,8 @@
 
 import asyncio
 
-from dashboard_inputs import filter_errors
-from governance_ui import access_page, apply_access, configuration
-from guide import GUIDES
-from js import document, window
-from navigation import access_detail_available, address, document_page
-from puepy import Page, t
-from pyodide.ffi import create_proxy
-from pyodide.http import pyfetch
-from reader import reader, resume_reader
-from reader_ai import reader_panel, select_citation
-from reader_state import clear_reader_chat, refresh_visible_results
-from review_ui import reviews
-from session import (
+from actions.reader_ai import reader_panel, select_citation
+from apis.session import (
     ResourceUnavailable,
     ServiceUnavailable,
     StaleDecision,
@@ -30,8 +19,8 @@ from session import (
     request,
     store,
 )
-from shell import banner, close_search, header, location, sidebar
-from ui import (
+from components.shell import banner, close_search, header, location, sidebar
+from components.ui import (
     allow_leave,
     app,
     button,
@@ -50,7 +39,18 @@ from ui import (
     value,
     visit,
 )
-from workspace import attachment_list, content, edit_page, organizations
+from js import document, window
+from pages.governance_ui import access_page, apply_access, configuration
+from pages.reader import reader, resume_reader
+from pages.review_ui import reviews
+from pages.workspace import attachment_list, content, edit_page, organizations
+from puepy import Page, t
+from pyodide.ffi import create_proxy
+from pyodide.http import pyfetch
+from routing.navigation import access_detail_available, address, document_page
+from runtime.dashboard_inputs import filter_errors
+from runtime.guide import GUIDES
+from runtime.reader_state import clear_reader_chat, refresh_visible_results
 
 
 def guides():
@@ -190,7 +190,7 @@ async def update_ticket(row, action):
 def task_board():
     from datetime import datetime, timezone
 
-    from navigation import board_page, elapsed
+    from routing.navigation import board_page, elapsed
 
     rows = state["inquiries"]
     if rows is None:

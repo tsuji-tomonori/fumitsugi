@@ -11,6 +11,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 from packages.tools.ci.registry import read_catalog
+from packages.tools.ci.suite_layout import PACKAGES, in_tests
 from packages.tools.design_docs import save
 
 PUBLICATION_MODEL = "tests/formal/publication.qnt"
@@ -122,9 +123,7 @@ def fixture(node):
 
 
 def test_fingerprints(files, load=definitions):
-    modules = {
-        path: load(key) for path, key in files.items() if path.startswith("tests/") and path.endswith(".py")
-    }
+    modules = {path: load(key) for path, key in files.items() if in_tests(path) and path.endswith(".py")}
 
     @lru_cache(maxsize=None)
     def module_path(name):
@@ -235,7 +234,15 @@ def remember_conditions(known, current):
 def snapshot(sha):
     files = {}
     for row in git(
-        "ls-tree", "-r", sha, "--", "tests", "packages/tools/ci/registry.py", "packages/tools/ci/conditions.json"
+        "ls-tree",
+        "-r",
+        sha,
+        "--",
+        "tests",
+        "conftest.py",
+        *(f"packages/{owner}/tests" for owner in sorted(PACKAGES)),
+        "packages/tools/ci/registry.py",
+        "packages/tools/ci/conditions.json",
     ).splitlines():
         metadata, name = row.split("\t", 1)
         files[name] = metadata.split()[-1]
@@ -283,7 +290,7 @@ def publication_checks(sha, tests):
         if cid.startswith("PUB-")
         and isinstance(sources := bindings.get(cid), (list, tuple))
         and PUBLICATION_MODEL in sources
-        and point[1].startswith("tests/")
+        and in_tests(point[1])
     }
 
 
@@ -373,7 +380,7 @@ def migration_change(parent, sha, previous, current):
         result["status"] = "移行定義の差分なし"
         return result
     checks = [(snapshot or {}).get(MIGRATION_CONDITION) for snapshot in (previous, current)]
-    if all(check and check[0] == "test_migration" and check[1].startswith("tests/") for check in checks):
+    if all(check and check[0] == "test_migration" and in_tests(check[1]) for check in checks):
         result["links"] = {MIGRATION_CONDITION: checks[-1][1]}
         result["status"] = "移行定義が変更"
     else:
@@ -874,7 +881,7 @@ def history(out):
         "# 要件変更の履歴",
         "",
         "各版の第一親との差分。比較できない版は変更を推測しない。Gitの件名は出典を示すもので、要件の変更理由ではない。",
-        "要求の目的・利用者・用語・前提・公開操作、およびテストが静的に参照する同モジュールの定義、tests 内のインポート、名前で指定した fixture を含む。",
+        "要求の目的・利用者・用語・前提・公開操作、およびテストが静的に参照する同モジュールの定義、共通試験・各パッケージの単体試験内のインポート、名前で指定した fixture を含む。",
         "変更ファイルは参照用であり、要件との対応や実際に検証したことを示すものではない。",
         "公開モデルの欄は、両版の明示対応から形式検査先の差分を示す。要件の意味が変わったことや検査の実行結果ではない。",
         "DB移行の欄は、migrateと静的に参照するSCHEMA・connectの差分を示す。同じファイルの補助定義を含み、行位置・コメントは比較しない。検査の実行結果ではない。",
@@ -934,7 +941,7 @@ def history(out):
             else git("ls-tree", "-r", "--name-only", sha).splitlines()
         )
         impact = sorted(
-            {p for p in files if p.startswith(("packages/", "tests/", "deploy/", ".github/workflows/"))}
+            {p for p in files if in_tests(p) or p.startswith(("packages/", "deploy/", ".github/workflows/"))}
         )
         lines.extend([f"## {sha}", "", f"第一親：{parent or 'なし'}", f"Gitの件名：{reason or '件名なし'}", ""])
         if changes:

@@ -2,12 +2,12 @@
 
 from base64 import b64encode
 
+from actions.markdown_import import FileProblem, check_files, linked_file_problems, name_key, outline
+from components.ui import button, state, value
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
-from markdown_import import FileProblem, check_files, linked_file_problems, name_key, outline
 from puepy import t
 from pyodide.ffi import JsException
-from ui import button, state, value
 
 
 def file_bytes(buffer):

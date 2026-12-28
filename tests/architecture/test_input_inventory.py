@@ -289,7 +289,7 @@ def verify_graph_stage_input_contract(expected_error):
     )
 
     # ブラウザーが使う正本の関数をCPythonで実行し、UIの必須性とエラー位置を照合する。
-    source = FRONT / "approval_ui.py"
+    source = FRONT / "components/approval_ui.py"
     declarations = {
         "GraphInputError",
         "graph_spec",

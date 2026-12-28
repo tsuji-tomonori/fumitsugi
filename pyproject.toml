@@ -35,7 +35,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.coverage.run]
 branch = true
 relative_files = true
-omit = ["*/.venv/*", "*/node_modules/*", "*/vendor/*", "*/dist/*", "*/cdk.out/*"]
+omit = ["packages/*/tests/*", "*/.venv/*", "*/node_modules/*", "*/vendor/*", "*/dist/*", "*/cdk.out/*"]
 
 [tool.coverage.report]
 include_namespace_packages = true
@@ -46,6 +46,7 @@ branch = 85
 
 [tool.fumitsugi.unit]
 modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.native_activation", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api",
+    "packages.database.src.objects",
     "packages.backend.src.authentication",
     "packages.backend.src.core.citations",
     "packages.backend.src.apis.profiles",
@@ -57,18 +58,18 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.backend.src.apis.reports",
     "packages.backend.src.apis.publication",
     "packages.backend.src.apis.announcements",
-    "packages.backend.src.apis.regulations", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.tools.ci.feature_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
+    "packages.backend.src.apis.regulations", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.tools.ci.feature_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.actions.markdown_import", "packages.tools.testing.coverage_gate",
     "packages.agent.src.retrieval",
     "packages.agent.src.semantic",
     "packages.backend.src.browser_session",
-    "packages.frontend.src.web_app.attachment_download",
-    "packages.frontend.src.web_app.dashboard_inputs",
+    "packages.frontend.src.web_app.actions.attachment_download",
+    "packages.frontend.src.web_app.runtime.dashboard_inputs",
     "packages.frontend.src.web_app.editor",
     "packages.frontend.src.web_app.native_grid",
     "packages.frontend.src.web_app.native_tables",
-    "packages.frontend.src.web_app.navigation",
-    "packages.frontend.src.web_app.organization_inputs",
-    "packages.frontend.src.web_app.reader_state",
+    "packages.frontend.src.web_app.routing.navigation",
+    "packages.frontend.src.web_app.runtime.organization_inputs",
+    "packages.frontend.src.web_app.runtime.reader_state",
     "packages.tools.testing.frontend_coverage_report",
     "packages.tools.ci.registry",
     "packages.tools.ci.source_policy",
@@ -284,6 +285,8 @@ tests = [
     "tests/architecture/test_quality_gates.py::test_rule_inventory",
     "tests/architecture/test_portal_shards.py::test_portal_shards",
     "tests/architecture/layout/test_boundaries.py",
+    "packages/frontend/tests/test_reader_state.py",
+    "packages/database/tests/test_objects.py",
     "tests/architecture/test_static_checks.py",
     "tests/architecture/test_python_policy.py",
     "tests/architecture/test_development.py",

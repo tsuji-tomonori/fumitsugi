@@ -27,8 +27,18 @@ def test_static_areas(tmp_path, expected_error, monkeypatch):
         "tools",
         "cognito",
     }
-    assert set(areas) == {p for p in files if p.startswith("packages/") and p.endswith(".py")}
-    assert set(lint) == set(areas) | {p for p in files if p.startswith("tests/") and p.endswith(".py")}
+    tests = {
+        p
+        for p in files
+        if p.endswith(".py")
+        and (
+            p == "conftest.py" or p.startswith("tests/") or len(Path(p).parts) > 3 and Path(p).parts[2] == "tests"
+        )
+    }
+    assert {"conftest.py", "packages/frontend/tests/test_reader_state.py"} <= tests
+    assert set(areas) == {p for p in files if p.startswith("packages/") and p.endswith(".py")} - tests
+    assert set(lint) == set(areas) | tests
+    assert not set(areas) & tests
     assert len(lint) == len(set(lint))
     for missing in ("infra", "encoder", "cognito", "tools", "agent"):
         with expected_error(ValueError, match="担当領域"):
@@ -96,6 +106,15 @@ def test_static_areas(tmp_path, expected_error, monkeypatch):
         checks.STRICT
     )
     mypy = (folder / "mypy.ini").read_text()
+    assert f"mypy_path = {folder / 'deployed'}" in mypy
+    browser = "packages/frontend/src/web_app/"
+    expected_modules = {p.removeprefix(browser)[:-3]: p for p in areas if p.startswith(browser)}
+    assert {
+        p.relative_to(folder / "deployed").as_posix()[:-4] for p in (folder / "deployed").rglob("*.pyi")
+    } == set(expected_modules)
+    for module, path in expected_modules.items():
+        binding = (folder / "deployed" / (module + ".pyi")).read_text()
+        assert binding == f"from {path[:-3].replace('/', '.')} import *\n"
     assert all(
         flag + " = True" in mypy
         for flag in (
@@ -249,6 +268,24 @@ def test_static_record(tmp_path, expected_error, monkeypatch, capsys):
             receipt.validate(changed, source, 2)
     before = receipt.inspect_measurements(original["before"], paths)
     assert receipt.compare(before, before) is None
+    from collections import Counter
+
+    first = "packages/frontend/src/web_app/example.py"
+    second = first.replace("example.py", "pages/example.py")
+    other = second.replace("pages/", "actions/")
+    moves = receipt.browser_moves({first, "packages/backend/src/example.py"}, {second})
+    assert moves == {first: second}
+    assert not receipt.browser_moves({first}, {first, second})
+    assert not receipt.browser_moves({first}, {second, other})
+    assert not receipt.browser_moves({first, second}, {second})
+    baseline = {"mypy": Counter([(first, "code", "point")])}
+    current = {"mypy": Counter([(second, "code", "point")])}
+    assert receipt.compare(baseline, current, moves) is None
+    for code, word in (("extra", "point"), ("code", "other")):
+        with expected_error(ValueError, match="追加された"):
+            receipt.compare(baseline, {"mypy": Counter([(second, code, word)])}, moves)
+    with expected_error(ValueError, match="追加された"):
+        receipt.compare(baseline, current, {})
     for tool in checks.TOOLS:
         for field, value in ((0, paths[-1]), (2, "new"), (3, "2" * 64)):
             data = deepcopy(original["after"])

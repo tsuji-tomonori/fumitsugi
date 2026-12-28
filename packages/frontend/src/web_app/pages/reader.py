@@ -2,10 +2,10 @@ import asyncio
 from base64 import b64encode
 from urllib.parse import quote
 
+from apis.session import request
+from components.ui import notify
 from js import document, window
 from puepy import t
-from session import request
-from ui import notify
 
 PANELS = {"toc": "目次", "ai": "文継 AI"}
 NARROW = "(max-width: 1119px)"

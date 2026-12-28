@@ -5,8 +5,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from packages.frontend.src.web_app.guide import GUIDES, PUBLIC_GUIDES
-from packages.frontend.src.web_app.navigation import PATHS, address, menu
+from packages.frontend.src.web_app.routing.navigation import PATHS, address, menu
+from packages.frontend.src.web_app.runtime.guide import GUIDES, PUBLIC_GUIDES
 from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT, check_receipt
 from packages.tools.ci.registry import catalog
 from packages.tools.design_docs import save

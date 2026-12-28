@@ -1366,7 +1366,7 @@ def test_observed_session_and_field_history_boundaries(expected_error):
         session_contract(build, app.routes[:-1])()
 
     # JS/PyodideのDOM境界だけを隔離し、同一ソースの入力イベント処理自体を実行する。
-    source = Path("packages/frontend/src/web_app/ui.py").read_text(encoding="utf-8")
+    source = Path("packages/frontend/src/web_app/components/ui.py").read_text(encoding="utf-8")
     [function] = [
         node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == "mark_dirty"
     ]

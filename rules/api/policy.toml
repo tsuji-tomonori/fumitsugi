@@ -17,7 +17,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-025"
 name = "経路の試行で保存内容を変更しない"
-targets = ["packages/backend/src/**/*.py", "packages/frontend/src/web_app/approval_ui.py"]
+targets = ["packages/backend/src/**/*.py", "packages/frontend/src/web_app/components/approval_ui.py"]
 risk = "試行だけで申請中の担当や順序が変わる"
 reason = "副作用を調べ、保存後に採用される判定とも照合する"
 exception = "実環境で無効な機能は試行を根拠に有効化しない"

@@ -13,7 +13,7 @@ from pathlib import Path
 from packages.tools.ci import formal_scope
 from packages.tools.ci.objectives import CATALOG, catalog, trace
 from packages.tools.ci.requirements import acceptance
-from packages.tools.ci.suite_layout import PACKAGES, SUITES
+from packages.tools.ci.suite_layout import PACKAGES, SUITES, in_tests, input_files
 from packages.tools.design_docs import package_dependencies
 
 GATES = {
@@ -57,6 +57,8 @@ def placement(paths):
         if len(parts) < 3 or parts[0] != "packages":
             continue
         name, entry = parts[1:3]
+        if in_tests(path) and Path(path).match("test_*.py"):
+            continue
         if name == "tools" and len(parts) == 3 and entry.endswith(".py"):
             continue
         if entry not in LAYOUT.get(name, ()):
@@ -185,7 +187,8 @@ def validate_impact_declaration(body, records, tests, previous=None, previous_te
     links = {}
     for line in body.splitlines():
         if match := re.fullmatch(
-            r"要件対応[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+(tests/[^\s]+::test_\w+)[ \t]*", line
+            r"要件対応[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+((?:tests|packages/[a-z_]+/tests)/[^\s]+::test_\w+)[ \t]*",
+            line,
         ):
             cid, node = match.groups()
             if cid in links or registered.get(cid) != node:
@@ -229,7 +232,8 @@ def validate_direct_impact(body, declaration, review):
         if not line.startswith(("影響候補維持理由：", "影響候補維持理由:")):
             continue
         match = re.fullmatch(
-            r"影響候補維持理由[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+(tests/[^\s]+::test_\w+)[ \t]+(\S.*)", line
+            r"影響候補維持理由[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+((?:tests|packages/[a-z_]+/tests)/[^\s]+::test_\w+)[ \t]+(\S.*)",
+            line,
         )
         if not match:
             raise ValueError("影響候補維持理由に固定ID・登録検査先・具体的根拠が必要です。")
@@ -284,7 +288,7 @@ def impact_body(source, comparison):
 def references(out=Path("build/evidence")):
     from packages.backend.src.api import app
 
-    paths = sorted(Path("tests").rglob("test_*.py"))
+    paths = input_files("test_*.py")
     current, current_bodies = {}, {}
     for path in paths:
         source = path.read_text()
@@ -313,10 +317,12 @@ def references(out=Path("build/evidence")):
     if base:
         from packages.tools.ci.history import dependency_changed_tests
 
-        originals = git("ls-tree", "-r", "--name-only", base, "--", "tests").splitlines()
+        originals = git(
+            "ls-tree", "-r", "--name-only", base, "--", "tests", "packages", "conftest.py"
+        ).splitlines()
         old_sources = {}
         for path in originals:
-            if path.endswith(".py"):
+            if path.endswith(".py") and in_tests(path):
                 source = git("show", f"{base}:{path}")
                 old_sources[path] = source
                 if Path(path).match("test_*.py"):
@@ -331,7 +337,7 @@ def references(out=Path("build/evidence")):
         body = impact_body(source_sha, comparison)
         reason_changed((old, previous), (current, catalog()), body)
         modified = {node for node, syntax in current_bodies.items() if old_bodies.get(node) != syntax}
-        current_sources = {str(path): path.read_text() for path in Path("tests").rglob("*.py")}
+        current_sources = {str(path): path.read_text() for path in input_files()}
         dependency_changes = dependency_changed_tests(old_sources, current_sources)
         dependency_reason_changed(body, dependency_changes)
         modified |= dependency_changes

@@ -49,7 +49,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-030"
 name = "手順と役割を実画面と受入条件に対応させる"
-targets = ["packages/frontend/src/web_app/guide.py", "tests/e2e/*.json", "packages/tools/ci/*guide*.py"]
+targets = ["packages/frontend/src/web_app/runtime/guide.py", "tests/e2e/*.json", "packages/tools/ci/*guide*.py"]
 risk = "利用者が別の条件や権限の操作を参考にする"
 reason = "ガイド手順、原画、通信と結果を同じ条件で照合する"
 exception = "内部品質検査は利用者の操作がない理由を必須にする"

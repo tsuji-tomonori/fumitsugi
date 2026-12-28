@@ -5,9 +5,12 @@ from copy import deepcopy
 
 import pytest
 
-from packages.frontend.src.web_app import editor, native_tables, navigation, reader_state
-from packages.frontend.src.web_app.attachment_download import fetch_attachment
+from packages.database.src.objects import Objects as RevisionObjects
+from packages.frontend.src.web_app import editor, native_tables
+from packages.frontend.src.web_app.actions.attachment_download import fetch_attachment
 from packages.frontend.src.web_app.native_grid import Grid
+from packages.frontend.src.web_app.routing import navigation
+from packages.frontend.src.web_app.runtime import reader_state
 
 
 def test_expanded_pure_unit_boundaries(expected_error):
@@ -2008,7 +2011,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
     monkeypatch.setenv("WIKI_DB", str(path))
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "metadata-objects"))
     with store.transaction(True) as db:
-        wiki = Wiki(db, store.Objects(), "owner", admin=True)
+        wiki = Wiki(db, RevisionObjects(), "owner", admin=True)
         project = group(wiki, members=["reader"])
         locked = group(wiki, name="別の提供元")
         tag = group(wiki, "部署", members=["reader"])["id"]
@@ -2047,7 +2050,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
     def no_object(*args):
         raise AssertionError("分類一覧は本文を取得しません。")
 
-    monkeypatch.setattr(store.Objects, "read", no_object)
+    monkeypatch.setattr(RevisionObjects, "read", no_object)
     calls, materialized, logical = [], Counter(), Counter()
     projected, projected_bytes, version_rows, version_bytes = Counter(), Counter(), Counter(), Counter()
     decode, sql = store.Store.decode, store.Store.sql
@@ -2128,7 +2131,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
         # 非所属の閲覧申請、承認、世代失効を実業務判定で確認する。
         locked_key = f"{12:032x}"
         with store.transaction(True) as db:
-            reader = Wiki(db, store.Objects(), "reader")
+            reader = Wiki(db, RevisionObjects(), "reader")
             grant = reader.request_access(locked_key)
             assert grant["status"] == "承認済み"
         before, _ = sample(http, True)
@@ -6703,7 +6706,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
     objects = tmp_path / "objects"
     objects.mkdir()
     monkeypatch.setenv("WIKI_OBJECTS", str(objects))
-    store.Objects().save("body", {"text": "private fixture"})
+    RevisionObjects().save("body", {"text": "private fixture"})
     assert list(storage_trace.object_snapshot()) == ["body"]
     with store.transaction(True) as db:
         db.put("doc", {"id": "one", "text": "original"})
@@ -6722,7 +6725,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         assert list(db.indexed_audit(audit["trace"])) == [audit]
         from packages.backend.src.wiki import Wiki
 
-        assert Wiki(db, store.Objects(), "owner").row("doc", "one")["id"] == "one"
+        assert Wiki(db, RevisionObjects(), "owner").row("doc", "one")["id"] == "one"
         db.prefetch("doc", ["one", "two"])
         assert db.get("doc", "two") == {"id": "two"}
         assert len(db.rows("doc")) == 2 and len(db.window("doc", "", 1)) == 1
@@ -8480,7 +8483,28 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
         if "json" in args:
             Path(args[-1]).write_text(json.dumps(coverage))
             return subprocess.CompletedProcess(args, 0)
+        if "-I" in args:
+            assert args[1:5] == ["-I", "-S", "-B", "-c"]
+            assert kwargs["env"] == {"AWS_EC2_METADATA_DISABLED": "true"}
+            assert (kwargs["cwd"] / "task/packages").is_dir()
+            assert (kwargs["cwd"] / "python/certifi/cacert.pem").exists()
+            record = {
+                "module": "task/packages/backend/src/api.py",
+                "driver": "python/psycopg/__init__.py",
+                "origin": 403,
+                "anonymous": 401,
+                "routes": 58,
+            }
+            if mode == "route":
+                record["routes"] = 57
+            return subprocess.CompletedProcess(
+                args,
+                int(mode == "missing-code"),
+                stdout=json.dumps(record) if mode != "empty" else "",
+                stderr="missing",
+            )
         assert "-m" in args and "packages.tools.build_lambda" in args and "--branch" in args
+
         stage = kwargs["cwd"]
         payload = stage / "build/lambda"
         payload.mkdir(parents=True, exist_ok=True)
@@ -8513,6 +8537,12 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
     mode = "normal"
     details, outputs = build.actual(stage, work, inventory)
     assert details == coverage and outputs["layer_members"] == 1 and outputs["modules"] == 4
+    assert outputs["boot"]["anonymous"] == 401
+    assert sum("-I" in cmd for cmd in calls) == 2
+    for defect, reason in [("missing-code", "起動失敗"), ("empty", "起動失敗"), ("route", "起動経路")]:
+        mode = defect
+        with expected_error(ValueError, match=reason):
+            build.actual(stage, work, inventory)
     with ZipFile(stage / "build/dsql-layer.zip") as archive:
         assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
     for mode, match in [

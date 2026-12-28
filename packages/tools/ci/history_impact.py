@@ -10,6 +10,7 @@ from importlib.util import resolve_name
 from pathlib import PurePosixPath
 
 from packages.tools.ci.registry import read_catalog
+from packages.tools.ci.suite_layout import in_tests
 
 BROWSER = "packages/frontend/src/web_app/"
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
@@ -795,7 +796,16 @@ def scan(path, source):
 def all_files(sha, git):
     files = {}
     for row in git(
-        "ls-tree", "-r", sha, "--", "packages", "tests", "deploy", ".github/workflows", "Taskfile.yml"
+        "ls-tree",
+        "-r",
+        sha,
+        "--",
+        "packages",
+        "tests",
+        "conftest.py",
+        "deploy",
+        ".github/workflows",
+        "Taskfile.yml",
     ).splitlines():
         metadata, path = row.split("\t", 1)
         files[path] = metadata.split()[-1]
@@ -906,7 +916,9 @@ def collect(sha):
     shared = shared_browser_models(files)
     for path in files:
         if (path.startswith(BROWSER) and path.endswith(".py")) or path in shared:
-            short_candidates[module_name(path).rsplit(".", 1)[-1]].add(module_name(path))
+            full = module_name(path)
+            ref = module_name(path.removeprefix(BROWSER)) if path.startswith(BROWSER) else full.rsplit(".", 1)[-1]
+            short_candidates[ref].add(full)
     short = {name: next(iter(values)) for name, values in short_candidates.items() if len(values) == 1}
     assets = {
         path: blob
@@ -918,8 +930,12 @@ def collect(sha):
     field_types = {}
 
     def lookup(ref, trail=()):
-        head, dot, tail = ref.partition(".")
-        ref = short.get(head, head) + (dot + tail if dot else "")
+        prefix = ref
+        while prefix:
+            if prefix in short:
+                ref = short[prefix] + ref[len(prefix) :]
+                break
+            prefix = prefix.rpartition(".")[0]
         if ref in nodes:
             return ref
         # 明示importで再公開された名前だけを辿る。関数名の一致だけでは辿らない。
@@ -1641,7 +1657,7 @@ def trace_links(collected, changed):
         return {}, {}, set()
     test_ids = defaultdict(set)
     for entry in nodes.values():
-        if not entry["path"].startswith("tests/"):
+        if not in_tests(entry["path"]):
             continue
         if entry["symbol"].startswith("test_"):
             test_ids[entry["symbol"]].add(module_name(entry["path"]) + "." + entry["symbol"])
@@ -1818,7 +1834,7 @@ def pr_impact(parent, sha):
     nodes, registry = after[0], after[3]
     current = defaultdict(list)
     for entry in nodes.values():
-        if entry["path"].startswith("tests/") and entry["symbol"].startswith("test_"):
+        if in_tests(entry["path"]) and entry["symbol"].startswith("test_"):
             current[entry["symbol"]].append(entry["path"] + "::" + entry["symbol"])
     required = {}
     for area in (registry or {}).values():

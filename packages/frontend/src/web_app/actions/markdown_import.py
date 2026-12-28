@@ -5,8 +5,8 @@ from typing import NamedTuple
 from unicodedata import normalize
 from urllib.parse import unquote, urlsplit
 
-if __package__:
-    from .editor import unmasked_links
+if __package__ == "packages.frontend.src.web_app.actions":
+    from packages.frontend.src.web_app.editor import unmasked_links
 else:
     from editor import unmasked_links
 

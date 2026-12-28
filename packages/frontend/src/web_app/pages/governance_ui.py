@@ -1,9 +1,6 @@
-from approval_ui import route_value, selected_stage, stage_selection
-from js import window
-from navigation import access_detail_available, address
-from puepy import t
-from session import ResourceUnavailable, StaleDecision, request
-from ui import (
+from apis.session import ResourceUnavailable, StaleDecision, request
+from components.approval_ui import route_value, selected_stage, stage_selection
+from components.ui import (
     auto_values,
     button,
     choices,
@@ -18,6 +15,9 @@ from ui import (
     state,
     value,
 )
+from js import window
+from puepy import t
+from routing.navigation import access_detail_available, address
 
 
 async def apply_access(key):

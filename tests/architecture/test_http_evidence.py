@@ -803,7 +803,7 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
         with expected_error(ValueError, match="未分類ソース: packages/frontend/not_browser.py"):
             coverage_report()
         Path(frontend).unlink()
-        valid_frontend = "packages/frontend/src/web_app/reader.py"
+        valid_frontend = "packages/frontend/src/web_app/pages/reader.py"
         Path(valid_frontend).parent.mkdir(parents=True)
         Path(valid_frontend).write_text("value = 1")
         files[valid_frontend] = files.pop(frontend)
@@ -817,7 +817,7 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             coverage_report(require_registered=True)
         assert f"| `{valid_frontend}` | ブラウザー配布版の専用計測・CPython単体未登録 |" in rows
         for file, scope in (
-            ("packages/frontend/src/web_app/reader.py", "ブラウザー配布版の専用計測・CPython単体未登録"),
+            ("packages/frontend/src/web_app/pages/reader.py", "ブラウザー配布版の専用計測・CPython単体未登録"),
             ("packages/model/encoder/handler.py", "専用ロックでビルドするエンコーダーの単体計測"),
             ("packages/tools/build_lambda.py", "Lambda・DSQL Layerビルドの専用単体・実ビルド計測"),
             ("packages/tools/build_frontend.py", "画面配布・オフライン再生成CLIの専用計測"),
@@ -828,7 +828,10 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             ("packages/model/src/spreadsheet_formula.py", "単体下限の対象・表計算の専用配布計測"),
             ("packages/model/src/spreadsheet_workbook.py", "表計算の専用配布計測・CPython単体未登録"),
             ("packages/model/src/spreadsheet_unknown.py", "製品パッケージの全体下限の対象・独立単体未登録"),
-            ("packages/frontend/src/web_app/markdown_import.py", "単体下限の対象・ブラウザー配布版の専用計測"),
+            (
+                "packages/frontend/src/web_app/actions/markdown_import.py",
+                "単体下限の対象・ブラウザー配布版の専用計測",
+            ),
             ("packages/tools/testing/coverage_gate.py", "単体下限の対象"),
         ):
             assert unit_scope(file, coverage_inventory(True)) == scope

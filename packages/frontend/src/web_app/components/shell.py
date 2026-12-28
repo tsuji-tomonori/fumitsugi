@@ -1,11 +1,7 @@
 import asyncio
 
-from editor_contract import FORM_FIELDS
-from js import document
-from navigation import address, decode
-from puepy import t
-from session import store
-from ui import (
+from apis.session import store
+from components.ui import (
     allow_leave,
     button,
     document_hits,
@@ -17,6 +13,10 @@ from ui import (
     state,
     visit,
 )
+from editor_contract import FORM_FIELDS
+from js import document
+from puepy import t
+from routing.navigation import address, decode
 
 search_version = 0
 

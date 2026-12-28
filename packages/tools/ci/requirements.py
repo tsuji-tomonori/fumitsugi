@@ -4,6 +4,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from packages.tools.ci.suite_layout import in_tests, input_files
+
 
 def acceptance(source, path):
     entries = {}
@@ -19,7 +21,7 @@ def acceptance(source, path):
 
 def main(out=Path("build/evidence")):
     current = {}
-    for path in sorted(Path("tests").rglob("test_*.py")):
+    for path in input_files("test_*.py"):
         current.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
     base = os.environ.get("PR_BASE")
     if base and (
@@ -27,9 +29,11 @@ def main(out=Path("build/evidence")):
         or os.environ.get("PR_TITLE", "").startswith(("feat:", "feat("))
     ):
         previous = {}
-        paths = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", base, "--", "tests"], text=True)
+        paths = subprocess.check_output(
+            ["git", "ls-tree", "-r", "--name-only", base, "--", "tests", "packages"], text=True
+        )
         for path in paths.splitlines():
-            if Path(path).match("test_*.py"):
+            if in_tests(path) and Path(path).match("test_*.py"):
                 source = subprocess.check_output(["git", "show", f"{base}:{path}"], encoding="utf-8")
                 previous.update(acceptance(source, path))
         if not (set(current.values()) - set(previous.values())):

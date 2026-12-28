@@ -203,16 +203,17 @@ def test_tab_session_binding(monkeypatch, expected_error):
     window = SimpleNamespace(localStorage=store, sessionStorage={})
     fetch = AsyncMock()
     monkeypatch.setitem(sys.modules, "js", SimpleNamespace(window=window))
-    from packages.frontend.src.web_app import navigation
+    from packages.frontend.src.web_app.routing import navigation
 
-    monkeypatch.setitem(sys.modules, "navigation", navigation)
+    monkeypatch.syspath_prepend(str(Path("packages/frontend/src/web_app").resolve()))
+    monkeypatch.setitem(sys.modules, "routing.navigation", navigation)
     monkeypatch.setitem(sys.modules, "pyodide.http", SimpleNamespace(pyfetch=fetch))
 
     class JsException(Exception):
         """CPython stand-in for the browser FFI exception boundary."""
 
     monkeypatch.setitem(sys.modules, "pyodide.ffi", SimpleNamespace(JsException=JsException))
-    spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/session.py"))
+    spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/apis/session.py"))
     session = module_from_spec(spec)
     spec.loader.exec_module(session)
     assert session.bind_session() == "first"
