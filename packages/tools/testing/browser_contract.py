@@ -8,6 +8,7 @@ from threading import Lock
 
 from packages.database.src.store import SCHEMA, Store
 from packages.frontend.src.web_app.routing.navigation import PATHS
+from packages.tools.ci.guide_traceability import load
 from packages.tools.design_docs import save
 from packages.tools.testing.access_actions99 import ACTIONS as ACCESS_ACTIONS
 from packages.tools.testing.access_actions99 import query_shape as access_query
@@ -25,6 +26,7 @@ from packages.tools.testing.draft_retry99 import report_rows as draft_retry_rows
 from packages.tools.testing.inquiry_actions99 import ACTIONS as INQUIRY_ACTIONS
 from packages.tools.testing.inquiry_actions99 import query_shape as inquiry_query
 from packages.tools.testing.inquiry_actions99 import report_rows as inquiry_rows
+from packages.tools.testing.manual_actions import measured_rows
 from packages.tools.testing.reader_actions99 import ACTIONS as READER_ACTIONS
 from packages.tools.testing.reader_actions99 import query_shape
 from packages.tools.testing.reader_actions99 import report_rows as reader_rows
@@ -413,5 +415,6 @@ def report(out, spec):
             ),
         )
     )
+    rows.extend(measured_rows(events, checks, load(Path("tests/e2e/guide_followups.json"))))
     rows.extend(source_rows())
     save(out / "browser-contract.md", rows)

@@ -22,6 +22,7 @@ ACTIONS = {
     "usage-view334": Counter({("GET", "/api/usage", 200, ""): 1}),
     "notice-list334": AUTO
     + Counter({("GET", "/api/notices", 200, "after=&limit=11"): 1, ("GET", "/api/messages", 200, ""): 1}),
+    "notice-refresh334": Counter({("GET", "/api/messages", 200, ""): 1}),
 }
 WRITES = {"group-create334": {"INSERT group", "UPDATE group"}}
 DELTAS = {"group-create334": ["C group", "U group"]}
@@ -33,6 +34,7 @@ READS = {
     "audit-view334": {"SELECT audit", "SELECT doc", "SELECT group"},
     "usage-view334": {"SELECT audit", "SELECT doc", "SELECT group", "SELECT profile", "SELECT rev"},
     "notice-list334": {"SELECT doc", "SELECT group", "SELECT notice", "SELECT rev"},
+    "notice-refresh334": {"SELECT notice", "SELECT read-receipt", "SELECT group"},
 }
 SCREENS = {
     "group-invalid334": "organization",
@@ -42,6 +44,7 @@ SCREENS = {
     "audit-view334": "activity",
     "usage-view334": "activity",
     "notice-list334": "notices",
+    "notice-refresh334": "notices",
 }
 
 

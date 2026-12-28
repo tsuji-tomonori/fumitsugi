@@ -24,13 +24,17 @@ def test_article_permissions(expected_error):
         "承認する人": [("編集・承認", "approval", "版を承認")],
     }
     catalog = {
+        "procedures": {
+            "question": [["送信", "根拠を質問する", "引用が表示される"]],
+            "metadata": [["設定を確定", "公開範囲を確認", "保存完了"]],
+        },
         "articles": {
             "KNOW-003": {"steps": {"question": ["質問する"]}, "result": "節を引用"},
             "ACCESS-004": {"steps": {"metadata": ["設定"]}, "result": "承認経路を更新"},
             "UI-003": {"steps": {"search": ["検索"], "title": ["題名を設定"]}, "result": "文書の表示"},
             "OPS-010": {"steps": {"100-activity-org": ["監査"]}, "result": "出力"},
             "UI-001": {"steps": {"search": ["探す"]}, "result": "見つけた文書を読む"},
-        }
+        },
     }
     all_screens = {"質問", "文書", "設定", "組織", "編集・承認"}
     user = {"admin": False, "auditor": False}
@@ -46,6 +50,9 @@ def test_article_permissions(expected_error):
     assert set(filtered) == {"KNOW-003", "UI-001", "UI-003"}
     assert [s["page"] for s in filtered["UI-003"]["steps"]] == ["文書"]
     assert matches(filtered, "  know-003  引用 質問 ") == ["KNOW-003"]
+    assert matches(filtered, "送信 引用") == ["KNOW-003"]
+    assert not matches(filtered, "設定を確定") and not matches(filtered, "公開範囲")
+    assert matches(articles(catalog, admin), "設定を確定") == ["ACCESS-004"]
     assert not matches(filtered, "題名") and not matches(filtered, "ACCESS-004")
     assert matches(filtered, "") == list(filtered)
     assert related(filtered, "UI-003") == ["UI-001"]

@@ -13,6 +13,7 @@ from packages.tools.ci.guide_traceability import ROLES, load
 from packages.tools.ci.registry import catalog
 from packages.tools.ci.requirements import acceptance
 from packages.tools.ci.suite_layout import SUITES
+from packages.tools.testing.manual_actions import procedures
 
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "tests/e2e/condition_guide_map.json"
@@ -110,7 +111,13 @@ def compose(manifest, results, trials, routes=PATHS, instructions=GUIDES):
             raise ValueError(f"追試から記事を逆引きできません。{key}")
     if public.keys() != PUBLIC_GUIDES.keys() or len(articles) + len(public) < 121 or len(isolated) < 65:
         raise ValueError("通常案内、公開手順または専用の表計算の分母が不足しています。")
-    return dict(articles=articles, routes=routes, public=public, isolated=sorted(isolated))
+    return dict(
+        articles=articles,
+        routes=routes,
+        public=public,
+        isolated=sorted(isolated),
+        procedures=procedures(manifest["operations"], trials),
+    )
 
 
 def build():
