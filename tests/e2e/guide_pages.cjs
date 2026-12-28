@@ -29,11 +29,30 @@ function inspect({mode,sha,original,marked}){
     document.activeElement===document.body;
 }
 
+async function previewPosition(page,content,stem){
+  const source="data:text/html;base64,"+Buffer.from(content).toString("base64")+"#preview";
+  const widths=[256,1216];
+  await page.setContent(widths.map(width=>
+    `<iframe width="${width}" height="256" sandbox inert tabindex="-1" src="${source}"></iframe>`
+  ).join(""));
+  const frames=page.mainFrame().childFrames();
+  assert.equal(frames.length,widths.length);
+  for(const [index,frame] of frames.entries()){
+    const ok=await frame.evaluate(width=>{
+      const rect=document.querySelector(".active").getBoundingClientRect();
+      return innerWidth===width&&document.querySelector("main").matches(":target")&&
+        rect.width>0&&rect.height>0&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight&&
+        Math.abs(rect.left+rect.right-innerWidth)<1&&Math.abs(rect.top+rect.bottom-innerHeight)<1;
+    },widths[index]);
+    assert.ok(ok,stem+" 赤枠をプレビューの中央に収める "+widths[index]);
+  }
+}
+
 async function verify(browser,ids,dir){
   const context=await browser.newContext({serviceWorkers:"block",offline:true});
   const denied=[];
   await context.route("**/*",async route=>{denied.push(route.request().resourceType());await route.abort();});
-  const page=await context.newPage();
+  const page=await context.newPage(),previews=await context.newPage();
   try{
     const vocabulary=JSON.parse(fs.readFileSync("packages/frontend/dist/guide-vocabulary.json"));
     await page.setContent('<html data-mode="light"><body><button id="item" onclick="void 0" data-value="sensitive">検索</button><input type="password" value="sensitive"><details><summary>検索</summary><button>公開</button></details><div contenteditable><strong>検索</strong></div></body></html>');
@@ -73,6 +92,7 @@ async function verify(browser,ids,dir){
           await page.locator("main").evaluate((el,name)=>el.removeAttribute(name),attack);
         }
       }
+      await previewPosition(previews,content,stem);
       count++;
     }
     assert.deepEqual(denied,[],"操作例からの通信は禁止");
