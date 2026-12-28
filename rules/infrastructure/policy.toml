@@ -1,13 +1,13 @@
 [[rule]]
 id = "DEV-042"
 name = "合成した資源と管理主体・タグ・容量の由来を記録する"
-targets = ["packages/infra/*.py", "packages/tools/ci/capacity*.py"]
+targets = ["packages/infra/*.py", "packages/tools/ci/capacity*.py", "packages/tools/ci/account_capacity.py"]
 risk = "自動生成された資源の目的や割当余力を見誤る"
 reason = "構成の参照を追いサービス上限と取得できた割当を分ける"
 exception = "タグ非対応と取得不能を余裕ありにしない"
 positive = "元の構成から同じ資源と上限を引く"
 negative = "不明な依存先と上限超過"
-conditions = ["OPS-070", "OPS-071", "OPS-072", "QA-151", "QA-282", "QA-050", "OPS-001", "ACCESS-019", "ACCESS-018", "OPS-011", "OPS-010", "ACCESS-020", "ACCESS-021", "ACCESS-022", "OPS-040", "OPS-044", "OPS-049", "OPS-054", "OPS-050", "QA-220", "OPS-064", "QA-146", "QA-206", "QA-208", "QA-253", "QA-266", "QA-376"]
+conditions = ["OPS-070", "OPS-071", "OPS-072", "QA-151", "QA-282", "QA-589", "QA-590", "QA-591", "QA-050", "OPS-001", "ACCESS-019", "ACCESS-018", "OPS-011", "OPS-010", "ACCESS-020", "ACCESS-021", "ACCESS-022", "OPS-040", "OPS-044", "OPS-049", "OPS-054", "OPS-050", "QA-220", "OPS-064", "QA-146", "QA-206", "QA-208", "QA-253", "QA-266", "QA-376"]
 job = "distribution-core"
 step = "LambdaをビルドしCDKを合成"
 command = "packages.tools.ci.capacity"

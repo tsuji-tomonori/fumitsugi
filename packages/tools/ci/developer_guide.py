@@ -75,6 +75,16 @@ def render(data, infra):
     rows.extend(
         [
             "",
+            "## 予約同時実行の余裕を照合する",
+            "",
+            "明示的な読取権限を持つ担当者が、対象の統合コミットをチェックアウトし、同じVerifyの配布物を別の空ディレクトリに展開する。"
+            "FUMITSUGI_DISTRIBUTION に展開先、FUMITSUGI_QUOTA_ACCOUNT に照会対象、AWS_REGION に対象リージョンを指定し、"
+            "手動で task capacity:account を実行する。STSの認証先とLambdaのアカウント設定を照会する。"
+            "認証情報はSDKの標準設定を使う。アカウント番号と認証値は掲載しない。",
+            "",
+            "結果は build/private/lambda-capacity.json に保存する。現在の予約を残したまま今回の設定を追加する保守的な見込みであり、"
+            "実際の同時実行数や料金の見積りとは区別する。取得失敗と残量不足は異常終了する。通常CIでは照会しない。",
+            "",
             "## 正式CIと配備",
             "",
             "作業ブランチからmain宛てにPRを作成する。最新の先端でVerifyのtest成功を確認してマージする。"
