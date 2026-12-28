@@ -517,7 +517,9 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
 
 
 def test_reader_action_receipt(expected_error):
-    """閲覧操作の許可・失効後の拒否を同一版の取得、実SQL、確定行に結び付け、欠測・誤更新・漏えいを拒否する。"""
+    """同名添付の公開切替前後・古い画面・再読込・承認取消で、取得版、応答本文、実SQLと確定行を照合する。"""
+    from hashlib import sha256
+
     from packages.tools.testing.reader_actions99 import (
         ACTIONS,
         QUERY,
@@ -536,10 +538,18 @@ def test_reader_action_receipt(expected_error):
         with expected_error(ValueError):
             query_shape(invalid)
     core = ["SELECT access", "SELECT doc", "SELECT governance", "SELECT group", "SELECT policy"]
+    old, new = "a" * 32, "b" * 32
+    versions = {
+        "attachment-allowed": (old, old, b"abc"),
+        "attachment-stale-version": (old, new, None),
+        "attachment-current-version": (new, new, b"xyz"),
+        "attachment-revoked": (new, new, None),
+    }
     checks, events = [], []
     for action, rows in ACTIONS.items():
         [request] = list(rows.elements())
-        allowed = action == "attachment-allowed"
+        allowed = action in {"attachment-allowed", "attachment-current-version"}
+        revision, published, payload = versions[action]
         checks.append(
             {
                 "action": action,
@@ -547,13 +557,19 @@ def test_reader_action_receipt(expected_error):
                 "storage_checked": True,
                 "revision_matched": True,
                 "download_count": int(allowed),
+                "delta": ["C audit", "C audit-trace"] if allowed else [],
+                "revision": revision,
+                "published_revision": published,
+                "attachment_sha256": sha256(payload).hexdigest() if payload is not None else None,
             }
         )
         events.append(
             [
                 "documents",
                 *request[:3],
-                core + (["SELECT rev", "INSERT audit", "INSERT audit-trace"] if allowed else []),
+                core
+                + (["SELECT rev"] if allowed or action == "attachment-stale-version" else [])
+                + (["INSERT audit", "INSERT audit-trace"] if allowed else []),
                 action,
                 request[3],
             ]
@@ -561,12 +577,28 @@ def test_reader_action_receipt(expected_error):
     checked_reader_actions(events, checks)
     output = "\n".join(report_rows(events, checks))
     assert "404|0件・本文漏えいなし" in output and "200|1件・内容一致" in output
+    for index, key, value in (
+        (0, "action", "attachment-revoked"),
+        (2, "revision", old),
+        (2, "revision", None),
+        (2, "attachment_sha256", sha256(b"abc").hexdigest()),
+        (2, "published_revision", old),
+        (2, "delta", []),
+        (3, "download_count", False),
+        (3, "attachment_sha256", sha256(b"xyz").hexdigest()),
+    ):
+        altered = copy.deepcopy(checks)
+        altered[index][key] = value
+        with expected_error(ValueError):
+            checked_reader_actions(events, altered)
     for change in (
+        lambda value: value[2][4].append("INSERT audit"),
         lambda value: value.pop(),
         lambda value: value.append(value[0]),
         lambda value: value[0][4].remove("SELECT access"),
         lambda value: value[0][4].remove("INSERT audit-trace"),
         lambda value: value[1][4].append("UPDATE access"),
+        lambda value: value[1][4].remove("SELECT rev"),
         lambda value: value[1][4].append("INSERT audit"),
         lambda value: value[0].__setitem__(0, "workspace"),
         lambda value: value[1].__setitem__(3, 200),
@@ -575,7 +607,15 @@ def test_reader_action_receipt(expected_error):
         change(altered)
         with expected_error(ValueError):
             checked_reader_actions(altered, checks)
-    for field, value in (("download_count", 1), ("storage_checked", False), ("revision_matched", False)):
+    for field, value in (
+        ("download_count", 1),
+        ("storage_checked", False),
+        ("revision_matched", False),
+        ("delta", ["U doc"]),
+        ("revision", new),
+        ("published_revision", old),
+        ("attachment_sha256", sha256(b"abc").hexdigest()),
+    ):
         altered = copy.deepcopy(checks)
         altered[1][field] = value
         with expected_error(ValueError):
