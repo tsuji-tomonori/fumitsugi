@@ -1,0 +1,25 @@
+{
+  "previous": "1ace8b8519693cab5e291326bf486d67f312435d",
+  "current": "a9adc5b16eff2f78e887af492a141dac7e17e40d",
+  "old": {
+    "graph_aware": true,
+    "workspace": 200,
+    "legacy_vote": 422,
+    "delete_references": 1,
+    "rejected_operations_unchanged": true,
+    "read_audit": 2,
+    "audit_index": true
+  },
+  "floor": {
+    "feature": "OFF",
+    "pending_routes": "preserved",
+    "delete": "refused",
+    "legacy_vote": "refused",
+    "settings": "refused",
+    "publication": "joined",
+    "access": "joined",
+    "storage": "verified",
+    "read_audit": 2,
+    "audit_index": true
+  }
+}

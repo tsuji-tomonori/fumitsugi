@@ -1,0 +1,79 @@
+{
+  "attempt": 1,
+  "jobs": {
+    "acceptance": {
+      "artifact": "18068079515",
+      "attempt": "1",
+      "digest": "3d53333c8e44d4b5d791a0d5f150b2f48aaa231e8414b41dddf3a76c69a36daf"
+    },
+    "distribution": {
+      "artifact": "18070117920",
+      "attempt": "1",
+      "digest": "40b2d334e140e31758533d073d078d156bf9ff085c5c2b895f36a7c2767e3a73"
+    },
+    "scale": {
+      "artifact": "18065838863",
+      "attempt": "1",
+      "digest": "78ef4bd41e480c7dcb25d9b177f4387979c78f5781e85be5877fe73a1cbb6cf8"
+    }
+  },
+  "native_coverage": {
+    "artifact": "18070369019",
+    "attempt": "1",
+    "digest": "c64de42ce03cf2c49a585c75bae4343f63d90b5181f777ca8fde71731435ab43"
+  },
+  "native_coverage_parts": {
+    "a": {
+      "artifact": "18070616581",
+      "attempt": "1",
+      "digest": "a4c0da827939d6d4f265cad469a4118e82aee43164c7d01512bf9c4e66d2c334"
+    },
+    "b": {
+      "artifact": "18069458164",
+      "attempt": "1",
+      "digest": "2c2d2ac50d50ab1d5d90a0eeffd0d81d625c79568b2ab6f8d2cbe8b076a589b9"
+    },
+    "c": {
+      "artifact": "18069407773",
+      "attempt": "1",
+      "digest": "4c7a78218541e8f192383f1e348303a0730259690aac7cca559dc96db32bbe7c"
+    }
+  },
+  "native_pure_unit": {
+    "artifact": "18070483755",
+    "attempt": "1",
+    "digest": "e2f0d5121129c1f2101f53d3445e0992e193aaeae4938b38552328e498bf1968"
+  },
+  "pr_impact": {
+    "artifact": "18068590835",
+    "attempt": "1",
+    "digest": "ef8e3f2d2462c7111870cc08993b687f679284fbd189d9f4c2f14b60522bfe9d"
+  },
+  "provenance_coverage": {
+    "artifact": "18067148641",
+    "attempt": "1",
+    "digest": "e8b9e1d6e97b41af880b1cffbe09ce22c5786a5f711687ab6ddf728d2d6fd8d6"
+  },
+  "reachability": {
+    "artifact": "18067583063",
+    "attempt": "1",
+    "digest": "3ac8b94f68c04ff10e3f9b618df94bdb7fe6290f49e095341e009449d040228c"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "52336272337",
+    "sha": "a9adc5b16eff2f78e887af492a141dac7e17e40d"
+  },
+  "tools_cli_coverage": {
+    "artifact": "18065948780",
+    "attempt": "1",
+    "digest": "f5865a9576009f64b3e617b46639338a57b4ab1aec7d6ed39d762793e3affb5e"
+  },
+  "tutorial": {
+    "artifact": "18068257481",
+    "attempt": "1",
+    "digest": "e76a8c897f480c088f0b6e1863e0b8b04873bb270ae90a76d97d4117d359b1c0"
+  }
+}
