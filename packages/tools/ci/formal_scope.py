@@ -4,6 +4,24 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "QA-545": (
+        "tests/formal/access.qnt",
+        "tests/formal/admin.qnt",
+        "tests/formal/approval_graph.qnt",
+        "tests/formal/approval_graph_layers.qnt",
+        "tests/formal/decision_race.qnt",
+        "tests/formal/document_authorization.qnt",
+        "tests/formal/publication.qnt",
+        "tests/formal/storage_governance.qnt",
+        "tests/formal/storage_records.qnt",
+        "tests/formal/suspension.qnt",
+    ),
+    "QA-548": (
+        "tests/formal/access.qnt",
+        "tests/formal/decision_race.qnt",
+        "tests/formal/publication.qnt",
+        "packages/tools/ci/finite_traces.py",
+    ),
     "QA-139": ("tests/formal/storage_governance.qnt",),
     "QA-210": ("tests/formal/approval_graph_layers.qnt",),
     "QA-136": ("tests/formal/storage_records.qnt",),

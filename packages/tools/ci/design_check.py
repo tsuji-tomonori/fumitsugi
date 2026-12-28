@@ -55,6 +55,7 @@ INPUTS = (
     "compatibility-tools-coverage.json",
     "native-spreadsheet-compatibility.json",
     "approval-graph-compatibility.json",
+    "finite-models.json",
     FRONTEND_BUILD_REPORT.name,
     "synthetic-lifecycle-template.json",
     "synthetic-lifecycle.json",
