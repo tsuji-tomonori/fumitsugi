@@ -508,7 +508,7 @@
     "QA-561": ["tests/architecture/test_python_policy.py::test_delivery_limits", 1, 5, 5, "2990c0a29afe8b128312fd87ff8435becf072a69a7a5ceb743a6e6d909045ac9"],
     "QA-562": ["tests/architecture/test_python_policy.py::test_delivery_handlers", 1, 2, 2, "bd3f77ec4cf8610b9e77b30a53308a94368031c8b8855572e0aaba82209bc757"],
     "QA-563": ["tests/architecture/test_python_policy.py::test_delivery_measurements", 1, 11, 4, "59b26763a90d8ff9d9cf390261bb54e0f6d92b5575a2b1f155fc5cc9582e8309"],
-    "QA-564": ["tests/architecture/test_static_checks.py::test_static_areas", 1, 21, 6, "e73e4645f986cd77809f3e90baae3f6f2bfdc54a668838b1c5a0e09e2c406931"],
+    "QA-564": ["tests/architecture/test_static_checks.py::test_static_areas", 1, 23, 6, "8bc46a0f8c495ba7af0bc60750f9db53c0d45e2f21b606a9587f683df986fd86"],
     "QA-565": ["tests/architecture/test_static_checks.py::test_static_diagnostics", 1, 9, 7, "3a8e5ff97a69ae537083df787de17e03eab657e7d17a9b1a44bb3788caf9b874"],
     "QA-566": ["tests/architecture/test_static_checks.py::test_static_record", 1, 12, 18, "256ee1f1b3f9254f0377d0b3c8b4fe4f1e86899dffe36501585355c07b7acfcc"],
     "QA-567": ["tests/architecture/layout/test_boundaries.py::test_layout_http", 1, 14, 1, "676c8ac1c70cfad6207191609532f8ce21977988f88ceb4769968836b1cb0ec5"],
