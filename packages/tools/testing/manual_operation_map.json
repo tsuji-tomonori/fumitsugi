@@ -45,7 +45,7 @@
     ]
   },
   "app.contact_operations POST /api/activity/{trace}/inquiries": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "質問・文書・操作履歴",
@@ -60,7 +60,7 @@
     ]
   },
   "app.open_messages GET /api/messages": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "公開通知",
@@ -75,7 +75,7 @@
     ]
   },
   "app.preview_message POST /api/bulletins": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "公開通知",
@@ -90,7 +90,7 @@
     ]
   },
   "app.publish_message POST /api/bulletins": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "公開通知",
@@ -120,7 +120,7 @@
     ]
   },
   "app.shelf_change PUT /api/shelf/{key}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "文書",
@@ -135,7 +135,7 @@
     ]
   },
   "app.show_event GET /api/activity/{trace}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "操作履歴",
@@ -165,7 +165,7 @@
     ]
   },
   "app.stats GET /api/documents/{key}/audit": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧状況",
@@ -180,7 +180,7 @@
     ]
   },
   "app.stats GET /api/documents/{key}/metrics": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧状況",
@@ -195,7 +195,7 @@
     ]
   },
   "app.summarize GET /api/usage": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧状況",
@@ -265,7 +265,7 @@
     ]
   },
   "pages.governance_ui.apply_access POST /api/documents/{key}/access-requests": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "文書",
@@ -280,7 +280,7 @@
     ]
   },
   "pages.governance_ui.revoke POST /api/access-requests/{key}/revocation": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧申請",
@@ -295,7 +295,7 @@
     ]
   },
   "pages.governance_ui.save_field PUT /api/metadata/{key}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "メタデータ・承認設定",
@@ -310,7 +310,7 @@
     ]
   },
   "pages.governance_ui.save_policy PUT /api/approval-policy": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "メタデータ・承認設定",
@@ -325,7 +325,7 @@
     ]
   },
   "pages.governance_ui.vote_access POST /api/access-requests/{key}/votes": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧申請",
@@ -340,7 +340,7 @@
     ]
   },
   "pages.governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "閲覧申請",
@@ -355,7 +355,7 @@
     ]
   },
   "native_export_ui.fresh GET /api/documents/{key}": {
-    "status": "pending",
+    "status": "isolated",
     "calls": [
       [
         "文書",
@@ -430,7 +430,7 @@
     ]
   },
   "pages.review_ui.approve POST /api/rules/{key}/approve": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "レビュー",
@@ -445,7 +445,7 @@
     ]
   },
   "pages.review_ui.evaluate POST /api/rules/{key}/reviews": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "レビュー",
@@ -460,7 +460,7 @@
     ]
   },
   "pages.review_ui.load_candidates POST /api/search": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "レビュー",
@@ -475,7 +475,7 @@
     ]
   },
   "pages.review_ui.propose POST /api/rules": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "レビュー",
@@ -490,7 +490,7 @@
     ]
   },
   "pages.review_ui.replay GET /api/reviews/{key}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "レビュー",
@@ -850,7 +850,7 @@
     ]
   },
   "pages.workspace.change_publication POST /api/documents/{key}/publication": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -865,7 +865,7 @@
     ]
   },
   "pages.workspace.commit_admin_change POST /api/organization-changes": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -895,7 +895,7 @@
     ]
   },
   "pages.workspace.created_document POST /api/documents": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -910,7 +910,7 @@
     ]
   },
   "pages.workspace.invite_person POST /api/invitations": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -925,7 +925,7 @@
     ]
   },
   "pages.workspace.load_profile GET /api/profile": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -955,7 +955,7 @@
     ]
   },
   "pages.workspace.personal_request PUT /api/documents/{key}/personal-draft": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -970,7 +970,7 @@
     ]
   },
   "pages.workspace.preview_admin_change POST /api/organization-changes/preview": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -985,7 +985,7 @@
     ]
   },
   "pages.workspace.save POST /api/documents/{key}/revisions": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1000,7 +1000,7 @@
     ]
   },
   "pages.workspace.save_group POST /api/groups": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -1015,7 +1015,7 @@
     ]
   },
   "pages.workspace.save_group PUT /api/groups/{key}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -1030,7 +1030,7 @@
     ]
   },
   "pages.workspace.save_profile PUT /api/profile": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -1045,7 +1045,7 @@
     ]
   },
   "pages.workspace.settings POST /api/documents/{key}/approval-preview": {
-    "status": "pending",
+    "status": "precheck",
     "calls": [
       [
         "編集・承認",
@@ -1060,7 +1060,7 @@
     ]
   },
   "pages.workspace.settings PUT /api/documents/{key}/settings": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1075,7 +1075,7 @@
     ]
   },
   "pages.workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1090,7 +1090,7 @@
     ]
   },
   "pages.workspace.show_roster GET /api/groups/{key}/members": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "組織",
@@ -1105,7 +1105,7 @@
     ]
   },
   "pages.workspace.show_versions GET /api/documents/{key}/versions": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1120,7 +1120,7 @@
     ]
   },
   "pages.workspace.try_approval_route POST /api/documents/{key}/approval-preview": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1135,7 +1135,7 @@
     ]
   },
   "pages.workspace.vote POST /api/documents/{key}/votes": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",
@@ -1150,7 +1150,7 @@
     ]
   },
   "pages.workspace.withdraw_submission POST /api/documents/{key}/withdrawal": {
-    "status": "pending",
+    "status": "segment",
     "calls": [
       [
         "編集・承認",

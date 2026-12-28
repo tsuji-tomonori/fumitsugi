@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from packages.backend.src.api import app, principal
 from packages.backend.src.spreadsheet import Workbook
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 
 
 @pytest.fixture
@@ -392,13 +393,13 @@ def test_native_spreadsheet_atomic_retry(table_client, monkeypatch, tmp_path, st
     revised = payload(doc, managed_workbook(doc["id"], amount=3000))
     with monkeypatch.context() as m:
         if stage == "object":
-            original_save = store.Objects.save
+            original_save = RevisionObjects.save
 
             def interrupted(objects, revision, data):
                 original_save(objects, revision, data)
                 raise TimeoutError("synthetic object interruption")
 
-            m.setattr(store.Objects, "save", interrupted)
+            m.setattr(RevisionObjects, "save", interrupted)
         else:
             original_put = store.Store.put
 

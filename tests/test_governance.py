@@ -493,7 +493,7 @@ def test_directory_invitation(checked_response, monkeypatch, expected_error):
         assert response.json() == {"detail": expected}
 
     from packages.backend.src.wiki import Wiki
-    from packages.database.src.store import Objects
+    from packages.database.src.objects import Objects
 
     with transaction(write=True) as db:
         observed = check_invitation_identity(Wiki(db, Objects(), "admin", admin=True), function, expected_error)
@@ -1847,7 +1847,8 @@ def test_reader_current_publication(checked_response, monkeypatch):
     """読者には現行版の公開日を日本時間で示し、記録のない日付や旧版を推測せず、編集・審査用の改訂理由を渡さない。"""
     from packages.backend.src.schemas import PublicationControl
     from packages.backend.src.wiki import Wiki
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.objects import Objects
+    from packages.database.src.store import transaction
 
     def login(actor):
         app.dependency_overrides[principal] = lambda: (actor, False, False)
@@ -2151,7 +2152,8 @@ def test_suspension_approval_impact(wiki, expected_error, checked_response, monk
 
     # 直接操作の検査に加え、同等の独立合成状態をHTTP依存関係へ渡す。
     from packages.backend.src.wiki import Wiki
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.objects import Objects
+    from packages.database.src.store import transaction
 
     monkeypatch.setenv("WIKI_DB", str(tmp_path / "http-suspension.db"))
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "http-suspension-objects"))
@@ -2870,7 +2872,8 @@ def test_invitation_profile_rejoin_boundary(client, monkeypatch, caplog):
 
     from packages.backend.src import directory
     from packages.backend.src.wiki import Wiki
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.objects import Objects
+    from packages.database.src.store import transaction
 
     first, peer, rejoined, admin = "old-111", "peer-111", "new-111", "admin-111"
     email, peer_email = "first111@example.invalid", "peer111@example.invalid"

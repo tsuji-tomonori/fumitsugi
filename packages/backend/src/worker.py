@@ -10,7 +10,8 @@ from packages.agent.src.embeddings import model_used, vectors
 from packages.backend.src import native_evidence
 from packages.backend.src.errors import require
 from packages.backend.src.event_log import Failure, Operation, emit, scope
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 
 
 def process(key):

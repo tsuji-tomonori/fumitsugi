@@ -146,10 +146,13 @@ SUITES = {
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
     "tests/architecture/test_entrypoints.py": ("起動と検証手順の原本", ("tools",)),
     "tests/architecture/test_difference.py": ("変更と実測からの実行分割とPR本文照合", ("tools",)),
+    "tests/architecture/test_input_observations.py": ("画面入力の実行範囲と合否", ("tools",)),
+    "tests/architecture/test_manual_actions.py": ("操作別案内の検証", ("tools",)),
     "tests/architecture/test_guide_pages.py": ("閲覧専用の実画面と掲載元", ("tools",)),
     "tests/architecture/test_manual_catalog.py": ("操作案内の生成と配布版の同一性", ("tools",)),
     "tests/architecture/test_ui_controls.py": ("共通部品の操作目的とデザイン制約", ("tools",)),
     "packages/frontend/tests/test_reader_state.py": ("閲覧資格の変更と回答の表示状態", ("frontend",)),
+    "packages/database/tests/test_objects.py": ("版別の本文と添付の保存", ("database",)),
     "tests/architecture/layout/test_boundaries.py": (
         "業務別受付と認可の境界",
         ("backend", "agent", "database", "tools"),

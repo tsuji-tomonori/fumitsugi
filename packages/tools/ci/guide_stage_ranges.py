@@ -21,7 +21,9 @@ def plan(checkout):
     mapping = load(checkout / MAP)
     sources = browser_sources(checkout)
     observations = []
-    files = {stage: {entry: sources[stage][Path(entry)]} for stage, (entry, *_) in COMMANDS.items()}
+    files = {
+        stage: {path.as_posix(): text for path, text in modules.items()} for stage, modules in sources.items()
+    }
     normal = {cid: row for cid, row in mapping["user"].items() if not row.get("scope")}
     for cid, row in sorted(normal.items()):
         if not row["followups"]:

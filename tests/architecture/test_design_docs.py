@@ -208,6 +208,7 @@ def test_public_module_descriptions(tmp_path, expected_error):
     from packages.tools.design_docs import (
         LAYOUT_ROLES,
         lambda_layout,
+        layer_inventory,
         layout_docs,
         layout_inventory,
         layout_python,
@@ -234,6 +235,16 @@ def test_public_module_descriptions(tmp_path, expected_error):
     layout_docs(out, root)
     assert (out / "repository-layout.md").read_bytes() == current
     assert "直接参照なしは未テストを意味しない" in current.decode()
+    assert "移行の順序" not in current.decode()
+    assert "| `packages/backend/src/apis/` |" in current.decode()
+    assert "| `packages/frontend/src/web_app/routing/` |" in current.decode()
+    assert "- `packages/backend/src/schemas.py`" in current.decode()
+    with expected_error(ValueError, match="読取り互換性"):
+        layer_inventory([row for row in rows if row[0] != "packages/backend/src/schemas.py"], root)
+    with expected_error(ValueError, match="配置が未登録.*extra"):
+        layer_inventory([*rows, ("packages/backend/src/extra/new.py", "backend", (), (), ())], root)
+    with expected_error(ValueError, match="配置が未登録.*actions"):
+        layer_inventory([row for row in rows if "/actions/" not in row[0]], root)
     # Root has no copied real sources: explicitly reject a new unmapped owner and malformed build declarations.
     shadow = tmp_path / "shadow"
     (shadow / "packages" / "unknown").mkdir(parents=True)

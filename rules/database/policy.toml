@@ -1,13 +1,13 @@
 [[rule]]
 id = "DEV-019"
 name = "公開の途中失敗で索引と通知を含む変更を取り消す"
-targets = ["packages/backend/src/wiki.py", "packages/database/src/store.py", "tests/formal/publication.qnt"]
+targets = ["packages/backend/src/wiki.py", "packages/database/src/store.py", "tests/formal/publication.qnt", "packages/database/src/objects.py"]
 risk = "旧版と通知の間で公開状態が分裂する"
 reason = "各境界で中断して一度だけ再試行できることを確認する"
 exception = "外部送信自体のロールバックは保証しない"
 positive = "再試行で一度だけ確定"
 negative = "途中commitと失敗後の行の残存"
-conditions = ["PUB-037", "QA-526", "QA-537"]
+conditions = ["PUB-037", "QA-526", "QA-537", "QA-596"]
 job = "acceptance"
 step = "受入テストと分岐カバレッジを検査"
 command = "--junitxml=build/evidence/tests.xml"

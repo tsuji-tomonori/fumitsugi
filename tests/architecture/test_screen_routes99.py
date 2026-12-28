@@ -186,14 +186,17 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         "dedicated": 8,
         "shared": 3,
         "support": 3,
-        "pending": 40,
+        "segment": 38,
+        "precheck": 1,
+        "isolated": 1,
         "automatic": 17,
     }
     assert sum(len(row["calls"]) for row in declared.values()) == len(rows)
     assert len(screen.MANUAL_BASELINE) == 54
     report = "\n".join(screen.manual_report_rows(rows))
     assert "手動操作に伴う通信起点：54種類" in report
-    assert "未確認 40" in report and "無通信操作" in report
+    assert "未確認 0" in report and "無通信操作" in report
+    assert "区間別案内 38" in report and "隔離版の案内" in report and "保存前の確認" in report
     assert "独立手順対象外（補助通信）" in report and "独立手順対象外（自動読込）" in report
     assert "100-inquiry-reader-complete" in report and "（共通元：app.audit_download" in report
     assert "[manual-citation-version-read]" in report and "（共通元：components.ui.public_document" in report
@@ -1769,6 +1772,8 @@ def test_dashboard_action_receipt(expected_error):
     report = "\n".join(report_rows(events, checks))
     assert "QA-334" in report and "入力拒否・認可拒否" in report
     assert "metrics-denied334" in report and "403" in report
+    assert ACTIONS["notice-refresh334"] == {("GET", "/api/messages", 200, ""): 1}
+    assert "notice-refresh334" in report and SCREENS["notice-refresh334"] == "notices"
     assert "metrics-denied334" in report and delta_for("metrics-denied334") == []
     for altered in (checks[:-1], checks + [checks[-1]]):
         with expected_error(ValueError, match="欠落または重複"):
