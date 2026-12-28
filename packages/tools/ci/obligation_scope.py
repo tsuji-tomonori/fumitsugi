@@ -254,19 +254,49 @@ def scope(records, collected, endpoints, function_names):
     }
 
 
+def deployed_entries(infrastructure, names):
+    from packages.tools.ci.capacity import ownership
+
+    resources = infrastructure["Resources"]
+    publishers = {
+        identifier: row for identifier, row in resources.items() if row["Type"] == "Custom::CDKBucketDeployment"
+    }
+    if len(publishers) != 1:
+        raise ValueError("CDK合成の画面配備元が一意ではありません。")
+    [(publisher, config)] = publishers.items()
+    if ownership(config, strict=True)[0] != "Fumitsugi/PublishSite/CustomResource/Default":
+        raise ValueError("画面配備の構築位置が不正です。")
+    token = config["Properties"].get("ServiceToken")
+    application = {}
+    generated = {}
+    for identifier, resource in resources.items():
+        if resource["Type"] != "AWS::Lambda::Function":
+            continue
+        path, purpose, kind = ownership(resource, strict=True)
+        handler = resource["Properties"]["Handler"]
+        service = token == {"Fn::GetAtt": [identifier, "Arn"]}
+        if kind == "CDK補助" or service:
+            if not (
+                service and path.startswith("Fumitsugi/Custom::CDKBucketDeployment") and handler == "index.handler"
+            ):
+                raise ValueError("CDKの配備補助関数と参照が一致しません。")
+            generated[identifier] = dict(path=path, handler=handler, reason=purpose, publisher=publisher)
+        else:
+            application[identifier] = dict(path=path, handler=handler)
+    if len(generated) != 1 or Counter(row["handler"] for row in application.values()) != Counter(names):
+        raise ValueError("CDK合成と入口の集合が異なります。")
+    return {"application": application, "generated": generated}
+
+
 def discover(plan, infrastructure=None):
     from packages.backend.src.api import app
 
     names = handlers()
-    if infrastructure is not None:
-        deployed = [
-            resource["Properties"]["Handler"]
-            for resource in infrastructure["Resources"].values()
-            if resource["Type"] == "AWS::Lambda::Function"
-        ]
-        if Counter(deployed) != Counter(names):
-            raise ValueError("CDK合成と入口の集合が異なります。")
-    return scope(catalog(), plan, app.routes, names)
+    deployment = deployed_entries(infrastructure, names) if infrastructure is not None else None
+    data = scope(catalog(), plan, app.routes, names)
+    if deployment is not None:
+        data["deployment"] = deployment
+    return data
 
 
 def contract(data):

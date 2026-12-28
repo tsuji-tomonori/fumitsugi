@@ -248,6 +248,8 @@ def markdown(graph):
     yield f"実登録HTTP {len(data['routes'])}、非HTTP・配備入口 {len(data['handlers'])}、物理表 {len(data['tables'])}、論理種別 {len(data['kinds'])}、保存呼出 {len(data['sites'])}、SQL定義 {len(data['sql'])}。"
     yield ""
     yield "非HTTP入口は責任条件と実呼出を分け、保存箇所の静的検査とSQL発行の観測を分けて集計する。"
+    for identifier, row in sorted(data.get("deployment", {}).get("generated", {}).items()):
+        yield f"- 業務入口の対象外　{identifier}　{row['handler']}　{row['reason']}（{row['publisher']}から参照）"
     for cid, why in sorted(data["retired"].items()):
         yield f"- {cid} 対象外　{why}"
     yield ""
