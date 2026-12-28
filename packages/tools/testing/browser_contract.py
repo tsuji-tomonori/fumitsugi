@@ -19,6 +19,9 @@ from packages.tools.testing.browser_actions import ACTIONS, describe_actions
 from packages.tools.testing.dashboard_actions99 import ACTIONS as DASHBOARD_ACTIONS
 from packages.tools.testing.dashboard_actions99 import query_shape as dashboard_query
 from packages.tools.testing.dashboard_actions99 import report_rows as dashboard_rows
+from packages.tools.testing.draft_retry99 import ACTIONS as DRAFT_RETRY_ACTIONS
+from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query
+from packages.tools.testing.draft_retry99 import report_rows as draft_retry_rows
 from packages.tools.testing.inquiry_actions99 import ACTIONS as INQUIRY_ACTIONS
 from packages.tools.testing.inquiry_actions99 import query_shape as inquiry_query
 from packages.tools.testing.inquiry_actions99 import report_rows as inquiry_rows
@@ -59,6 +62,7 @@ ACTION_IDS = frozenset(
         *REVIEW_ACTIONS,
         *INQUIRY_ACTIONS,
         *DASHBOARD_ACTIONS,
+        *DRAFT_RETRY_ACTIONS,
     )
 )
 current = ContextVar("queries", default=None)
@@ -188,6 +192,7 @@ def observe(app):
                         *REVIEW_ACTIONS,
                         *INQUIRY_ACTIONS,
                         *DASHBOARD_ACTIONS,
+                        *DRAFT_RETRY_ACTIONS,
                     ):
                         raise ValueError("未登録の画面操作です。")
                     query = scope["query_string"].decode("ascii")
@@ -207,6 +212,8 @@ def observe(app):
                         query = review_query(query)
                     elif action in INQUIRY_ACTIONS:
                         query = inquiry_query(query)
+                    elif action in DRAFT_RETRY_ACTIONS:
+                        query = draft_retry_query(query, scope.get("fumitsugi.test.actor"))
                     elif action in DASHBOARD_ACTIONS:
                         query = dashboard_query(query)
                     elif (
@@ -348,11 +355,12 @@ def report(out, spec):
     review_checks = [row for row in checks if row.get("action") in REVIEW_ACTIONS]
     inquiry_checks = [row for row in checks if row.get("action") in INQUIRY_ACTIONS]
     dashboard_checks = [row for row in checks if row.get("action") in DASHBOARD_ACTIONS]
+    draft_retry_checks = [row for row in checks if row.get("action") in DRAFT_RETRY_ACTIONS]
     if len(writer_checks) + len(reader_checks) + len(admin_checks) + len(journey_checks) + len(
         access_checks
     ) + len(writer_journey_checks) + len(settings_checks) + len(review_checks) + len(inquiry_checks) + len(
         dashboard_checks
-    ) != len(checks) or any(
+    ) + len(draft_retry_checks) != len(checks) or any(
         len(row) == 7
         and row[5]
         not in (
@@ -366,6 +374,7 @@ def report(out, spec):
             *REVIEW_ACTIONS,
             *INQUIRY_ACTIONS,
             *DASHBOARD_ACTIONS,
+            *DRAFT_RETRY_ACTIONS,
         )
         for row in events
     ):
@@ -382,6 +391,7 @@ def report(out, spec):
     rows.extend(review_rows(events, review_checks))
     rows.extend(inquiry_rows(events, inquiry_checks))
     rows.extend(dashboard_rows(events, dashboard_checks))
+    rows.extend(draft_retry_rows(events, draft_retry_checks))
     rows.extend(screen_route_rows(spec, events))
     rows.extend(
         route_coverage_rows(
@@ -399,6 +409,7 @@ def report(out, spec):
                 ("レビュー（QA-318）", REVIEW_ACTIONS),
                 ("履歴・問い合わせ（QA-332）", INQUIRY_ACTIONS),
                 ("組織・集計・通知（QA-334）", DASHBOARD_ACTIONS),
+                ("個人下書き再送（QA-176・QA-232）", DRAFT_RETRY_ACTIONS),
             ),
         )
     )

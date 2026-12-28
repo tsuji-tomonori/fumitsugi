@@ -40,6 +40,15 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     assert.equal(await p("value-0").getAttribute("aria-invalid"),"true");assert.equal(await p("value-0").evaluate(e=>document.activeElement===e),true);
     assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
     for(const [i,name] of [[0,"sum"],[1,"count"],[2,"average"]]){await p("value-"+i).selectOption("c5");await p("aggregate-"+i).selectOption(name)}
+    await p("named").selectOption("");await p("named").selectOption("details");
+    for(const action of ["集計を更新・プレビュー","集計を反映"]){
+      await button(action).click();await p("status").filter({hasText:"集計元を指定"}).waitFor();
+      assert.equal(await p("named").inputValue(),"details");assert.equal(await p("named").getAttribute("aria-invalid"),"true");
+      assert.equal(await p("named").evaluate(e=>document.activeElement===e),true);assert.equal(await p("preview").innerText(),"");
+      assert.deepEqual(formWrites,[],"[pivot-source-reselect-no-write]");assert.equal(await page.locator("#native-book").inputValue(),rawBook);
+    }
+    await button("集計元を指定").click();assert.equal(await p("named").getAttribute("aria-invalid"),null);
+    assert.equal(await p("row-0").inputValue(),"c1");assert.equal(await p("value-0").inputValue(),"c5");
     for(const [key,raw,message] of [["column-0","c1","集計軸の列が重複"],["row-1","c1","集計軸の列が重複"],["value-3","c5","集計値・方法・比率"]]){
       if(key==="value-3")await p("aggregate-3").selectOption("sum");
       await p(key).selectOption(raw);await button("集計を反映").click();await p("status").filter({hasText:message}).waitFor();
@@ -97,7 +106,7 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     if(mobile)await capture(page,"native-pivot-visible-320",p("saved").getByRole("status"));else await capture(page,"native-pivot-visible",p("saved").getByRole("status"));
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await pending).status(),200);assert.deepEqual(formWrites,[origin+"api/"+resource+"/personal-draft"]);
-    const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;assert.equal(draft.spreadsheet.tables[0].sheets[0].pivot_views[0].id,pivotId);
+    const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;assert.equal(draft.spreadsheet.tables[0].sheets[0].pivot_views[0].id,pivotId);assert.equal(draft.spreadsheet.tables[0].sheets[0].pivot_views[0].table,"details");
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("pivot-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();

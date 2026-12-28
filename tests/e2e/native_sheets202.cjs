@@ -92,6 +92,23 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     await p("source-sheet").selectOption("source");await p("named").selectOption("");assert.equal(await p("source-range").getAttribute("aria-required"),"true");await p("source-range").fill("Z99:Z100");await button("集計元を指定").click();assert.match(await p("status").innerText(),/範囲|参照/);assert.equal(await p("source-range").inputValue(),"Z99:Z100");assert.equal(await p("source-range").getAttribute("aria-invalid"),"true");assert.equal(await p("source-range").evaluate(e=>document.activeElement===e),true,"[pivot-foreign-range-focus]");
     if(mobile)await capture(page,"native-sheets-pivot-error-320",p("status"));else await capture(page,"native-sheets-pivot-error",p("status"));await p("source-range").fill("A1:B3");await button("集計元を指定").click();await p("named").selectOption("details");assert.equal(await p("source-range").getAttribute("aria-required"),null);assert.equal(await p("source-range").getAttribute("aria-invalid"),null);await button("集計元を指定").click();
     await p("destination").fill("A4");await p("row-0").selectOption("c1");await p("value-0").selectOption("c2");await p("aggregate-0").selectOption("sum");
+    const pivotBookBefore=await page.locator("#native-book").inputValue(),pivotWritesBefore=edits.slice();
+    const targetSource=(await p("source-sheet").locator("option").filter({hasText:"集計 2"}).getAttribute("value"));
+    async function refuseSource(field){
+      for(const action of ["集計を更新・プレビュー","集計を反映"]){
+        await button(action).click();assert.match(await p("status").innerText(),/集計元を指定/);
+        assert.equal(await p(field).getAttribute("aria-invalid"),"true");assert.equal(await p(field).evaluate(e=>document.activeElement===e),true);
+        assert.equal(await p("preview").innerText(),"");assert.equal(await page.locator("#native-book").inputValue(),pivotBookBefore);
+        assert.deepEqual(edits,pivotWritesBefore,"[pivot-foreign-source-reselect-no-write]");
+      }
+    }
+    assert.ok(targetSource);await p("source-sheet").selectOption(targetSource);await p("source-sheet").selectOption("source");
+    await refuseSource("source-sheet");await p("named").selectOption("");await p("source-range").fill("A1:B3");await button("集計元を指定").click();
+    await p("source-range").fill("Z99:Z100");await button("集計元を指定").click();assert.match(await p("status").innerText(),/範囲|参照/);
+    await refuseSource("source-range");assert.equal(await p("source-range").inputValue(),"Z99:Z100");
+    await p("source-range").fill("A1:B3");await refuseSource("source-range");await button("集計元を指定").click();
+    await p("named").selectOption("details");await button("集計元を指定").click();
+    assert.equal(await p("row-0").inputValue(),"c1");assert.equal(await p("value-0").inputValue(),"c2");
     await button("集計を更新・プレビュー").click();assert.match(await p("preview").innerText(),/30/);
     if(mobile)await capture(page,"native-sheets-pivot-preview-320",p("preview"));else await capture(page,"native-sheets-pivot-preview",p("preview"));await button("集計を反映").click();assert.match(await p("status").innerText(),/集計定義を反映/);
     await coverage.checkpoint("sheets-"+width+"-pivot",page);
@@ -127,7 +144,7 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
 
     const saved=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await saved).status(),200);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,next=draft.spreadsheet.tables[0],target=next.sheets.find(s=>s.name==="集計 2");
-    assert.equal(next.initial_sheet,target.id);assert.equal(next.removed_sheets.length,1);assert.equal(target.cells[1].result.value,42);assert.equal(target.pivot_views[0].source_sheet,"source");
+    assert.equal(next.initial_sheet,target.id);assert.equal(next.removed_sheets.length,1);assert.equal(target.cells[1].result.value,42);assert.equal(target.pivot_views[0].source_sheet,"source");assert.equal(target.pivot_views[0].table,"details");assert.equal(edits.filter(url=>url.endsWith("/personal-draft")).length,1);
     const charts=draft.spreadsheet.chart_views;assert.equal(charts.length,2);assert.equal(charts.find(x=>x.id===firstChart).sheet,target.id);assert.equal(charts.find(x=>x.id===firstChart).pivot,target.pivot_views[0].id);assert.equal(charts.find(x=>x.id===secondChart).sheet,"source");assert.equal(charts.find(x=>x.id===secondChart).named,"details");assert.equal(next.sheets.find(x=>x.id==="source").cells.find(x=>x.row==="r2"&&x.column==="c2").input.value,22);
     assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
     await button("公開申請へ").click();const submitted=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");await button("申請する").click();const response=await submitted;assert.equal(response.status(),201,await response.text());const pending=await response.json();

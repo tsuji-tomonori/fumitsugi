@@ -94,6 +94,9 @@ class PivotControls:
         self.guard = guard
         self.id = None
         self.source = None
+        self.confirmed_source = None
+        self.confirmed_context = None
+        self.source_field = "named"
         self.sheet_key = None
 
     def node(self, key):
@@ -129,7 +132,7 @@ class PivotControls:
         if self.sheet_key != (grid.table["id"], sheet["id"]):
             self.sheet_key = (grid.table["id"], sheet["id"])
             self.id = None
-            self.source = None
+            self.invalidate_source("named")
             self.options("source-sheet", [(s["id"], s["name"]) for s in grid.table["sheets"]])
             self.node("source-sheet").value = sheet["id"]
         self.options(
@@ -161,6 +164,40 @@ class PivotControls:
         self.options("named", [("", "選択範囲"), *((p["id"], p["name"]) for p in source.get("data_tables", []))])
         self.source_visibility()
 
+    def source_inputs(self):
+        sheet, named = (str(self.node(key).value) for key in ("source-sheet", "named"))
+        area = str(self.node("source-range").value) if sheet != self.grid().sheet["id"] and not named else ""
+        return {"source-sheet": sheet, "named": named, "source-range": area}
+
+    def source_context(self):
+        grid = self.grid()
+        return grid.table["id"], grid.sheet["id"]
+
+    def invalidate_source(self, field):
+        self.source = self.confirmed_source = self.confirmed_context = None
+        self.source_field = field
+        self.node("source-label").textContent = "集計元を指定してください。"
+        self.node("preview").replaceChildren()
+
+    def source_changed(self, field, action=None):
+        def change(event):
+            self.invalidate_source(field)
+            if action is not None:
+                self.safe(action)(event)
+
+        return change
+
+    def require_source(self):
+        if self.source is not None and self.confirmed_context != self.source_context():
+            self.invalidate_source("source-sheet")
+        if self.source is not None:
+            current = self.source_inputs()
+            if current != self.confirmed_source:
+                field = next(key for key in current if current[key] != (self.confirmed_source or {}).get(key))
+                self.invalidate_source(field)
+        if self.source is None:
+            input_error(self.node(self.source_field), "集計元を指定してください。")
+
     def source_visibility(self, _=None):
         node = self.node("source-range")
         if str(self.node("source-sheet").value) != self.grid().sheet["id"] and not str(self.node("named").value):
@@ -189,14 +226,20 @@ class PivotControls:
 
     def source_selected(self, _=None):
         grid = self.grid()
-        source = layout_engine.require_sheet(grid.table, str(self.node("source-sheet").value))
+        self.invalidate_source("source-sheet")
+        source = checked_input(
+            self.node("source-sheet"),
+            lambda: layout_engine.require_sheet(grid.table, str(self.node("source-sheet").value)),
+        )
         named = str(self.node("named").value)
+        self.source_field = "named"
         if named:
-            self.source = {"table": named, "source": None}
+            candidate = {"table": named, "source": None}
         else:
             if source["id"] == grid.sheet["id"]:
                 selected = grid.bounds
             else:
+                self.source_field = "source-range"
 
                 def selected_range():
                     refs = str(self.node("source-range").value).strip().upper().split(":")
@@ -208,11 +251,14 @@ class PivotControls:
                     return a[0], b[0], a[1], b[1]
 
                 selected = checked_input(self.node("source-range"), selected_range)
-            self.source = {"source": pivot_engine.address_range(source, selected), "table": None}
+            candidate = {"source": pivot_engine.address_range(source, selected), "table": None}
         if source["id"] != grid.sheet["id"]:
-            self.source["source_sheet"] = source["id"]
-        self.populate_columns(grid, self.source)
-        self.node("named").removeAttribute("aria-invalid")
+            candidate["source_sheet"] = source["id"]
+        checked_input(self.node(self.source_field), lambda: self.populate_columns(grid, candidate))
+        self.source, self.confirmed_source = candidate, self.source_inputs()
+        self.confirmed_context = self.source_context()
+        for field in self.confirmed_source:
+            self.node(field).removeAttribute("aria-invalid")
 
     def use_selection(self, _=None):
         grid = self.grid()
@@ -232,8 +278,7 @@ class PivotControls:
             )
 
     def config(self):
-        if self.source is None:
-            input_error(self.node("named"), "集計元を指定してください。")
+        self.require_source()
         grid = self.grid()
         rows, cols, values = [], [], []
         used_axes, used_metrics = set(), set()
@@ -322,12 +367,12 @@ class PivotControls:
     def load(self, _=None):
         identifier = str(self.node("existing").value)
         self.id = identifier or None
+        self.invalidate_source("named")
         if not identifier:
-            self.source = None
             return
         grid = self.grid()
         item = next(p for p in grid.sheet["pivot_views"] if p["id"] == identifier)
-        self.source = {
+        candidate = {
             key: item.get(key)
             for key in ("source", "table", "source_sheet")
             if item.get(key) is not None or key in ("source", "table")
@@ -375,7 +420,9 @@ class PivotControls:
         rect = pivot_engine.source_bounds(grid.sheet, item, grid.table)
         self.node("source-range").value = cell_label(rect[0], rect[2]) + ":" + cell_label(rect[1], rect[3])
         self.source_visibility()
-        for key in ("named", "source-range", "destination", "value-0"):
+        self.source, self.confirmed_source = candidate, self.source_inputs()
+        self.confirmed_context = self.source_context()
+        for key in ("source-sheet", "named", "source-range", "destination", "value-0"):
             self.node(key).removeAttribute("aria-invalid")
 
     def preview(self, _=None):
@@ -419,10 +466,17 @@ class PivotControls:
             t.label("既存集計", for_=key("existing"))
             t.select(id=key("existing"), on_change=self.safe(self.load))
             t.label("集計元シート", for_=key("source-sheet"))
-            t.select(id=key("source-sheet"), on_change=self.safe(self.refresh_source_options))
-            select("named", "集計元（指定必須）", on_change=self.safe(self.source_visibility))
+            t.select(
+                id=key("source-sheet"), on_change=self.source_changed("source-sheet", self.refresh_source_options)
+            )
+            select("named", "集計元（指定必須）", on_change=self.source_changed("named", self.source_visibility))
             t.label("別シートの範囲（名前付き表を指定しない場合は必須、A1:B10）", for_=key("source-range"))
-            t.input(id=key("source-range"), type="text", aria_describedby=key("status"))
+            t.input(
+                id=key("source-range"),
+                type="text",
+                aria_describedby=key("status"),
+                on_input=self.source_changed("source-range"),
+            )
             t.button("集計元を指定", type="button", on_click=self.safe(self.source_selected))
             t.p(id=key("source-label"))
             required_label(key("destination"), "出力開始セル")

@@ -45,6 +45,7 @@ def browser_actor(request: Request):
                 "authorizer": {"jwt": {"claims": {"sub": "reader", "username": "reader-fixture-contact"}}}
             }
         }
+    request.scope["fumitsugi.test.actor"] = account[0]
     return account
 
 

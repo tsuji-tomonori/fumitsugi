@@ -394,7 +394,7 @@
         [
           "portal",
           "tests/e2e/flows/authorization_gap100.cjs",
-          "assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[director.id])"
+          "assert.deepEqual(selectedRoleIds,[director.id],\"[conditional-auto-values-selected]\")"
         ],
         [
           "portal",
@@ -1553,12 +1553,12 @@
         [
           "portal",
           "tests/e2e/flows/knowledge_gap100.cjs",
-          "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[]);"
+          "assert.deepEqual(excludedIds,[],\"[dictionary-excluded-selection]\")"
         ],
         [
           "portal",
           "tests/e2e/flows/knowledge_gap100.cjs",
-          "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[first.id])"
+          "assert.deepEqual(suggestedIds,[first.id],\"[dictionary-allowed-selection]\")"
         ],
         [
           "portal",
@@ -2502,7 +2502,27 @@
         [
           "portal",
           "tests/e2e/cover_reader.cjs",
-          "assert.equal((await submitted).postDataJSON().cover_attachment,name)"
+          "assert.equal(submitted.postDataJSON().cover_attachment,name)"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "assert.equal(saved.status(),201,\"[cover-publish-current-route]\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "assert.deepEqual(sentCover,{name,data:sample})"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "assert.equal(publicationWrites.length,1,\"[cover-publish-once]\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "assert.equal(pin,publishedRevision)"
         ],
         [
           "portal",
@@ -3094,7 +3114,7 @@
         [
           "portal",
           "tests/e2e/portal.cjs",
-          "assert.equal(await page.locator(\"#title\").evaluate(el => el.required), true)"
+          "assert.equal(titleRequired,true,\"[title-required-dom]\")"
         ],
         [
           "portal",
@@ -3105,6 +3125,11 @@
           "portal",
           "tests/e2e/portal.cjs",
           "[schema-pattern-normal-title]"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[publish-once]"
         ]
       ]
     },
@@ -4045,6 +4070,26 @@
           "intake",
           "tests/e2e/markdown-intake.cjs",
           "[intake-preview-attachment]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-preview-link-unselected]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-preview-unselected]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-preview-body-retained]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-preview-no-submit]"
         ]
       ]
     },
@@ -6354,7 +6399,7 @@
     "metadata": "項目ごとの公開範囲と全体の承認経路を設定します。",
     "notices": "公開された版を開いて内容を確認します。",
     "org-transfer": "「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。",
-    "preview": "保存前のプレビューで見出しと本文を確認し、新版を保存します。",
+    "preview": "保存前のプレビューで見出しと本文を確認します。承認なしの文書は「公開へ」を押し、「即時公開する」で確定します。承認が必要な文書は公開申請へ進みます。",
     "question": "質問を入力し、「根拠を調べる」で公開文書の引用を確認します。",
     "search": "文書名か本文の語句を入力し、「検索」を押します。",
     "title": "文書を開き、文書名と節ごとの本文を入力します。",

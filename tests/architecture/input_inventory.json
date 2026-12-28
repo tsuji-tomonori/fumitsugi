@@ -1543,7 +1543,7 @@
         "grid-pivot-*（共通選択生成）"
       ],
       "form_fields": [],
-      "contract": "集計元を既存明細表か選択範囲のいずれか一方に指定。出力A1位置は存在する行・列IDに変換し、集計範囲・出力セル・式参照との衝突不可。5,000セル出力上限。",
+      "contract": "集計元を既存明細表か選択範囲のいずれか一方に指定。選択変更後は元に戻しても再指定が必須。出力A1位置は存在する行・列IDに変換し、集計範囲・出力セル・式参照との衝突不可。5,000セル出力上限。",
       "non_form_reason": "集計定義はローカル検証・プレビューから版のWorkbookへ保存。閲覧側は公開済み明細から派生表示し、通信書き込み0。",
       "evidence": [
         "tests/e2e/native_pivot197.cjs#p(\"named\").selectOption",
@@ -1551,10 +1551,11 @@
         "tests/test_spreadsheet_pivot.py#test_pivot_collision_refusal_and_immutable_cells",
         "tests/test_native_spreadsheets.py#test_native_pivot_revision_http",
         "tests/e2e/native_pivot197.cjs#[pivot-destination-focus]",
+        "tests/e2e/native_pivot197.cjs#[pivot-source-reselect-no-write]",
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "全範囲・最大出力・全異常の実UI個別試験、公式CI同一版・本番有効化は未確認。"
+        "集計元変更と再指定の新規実ブラウザー回帰、全範囲・最大出力・全異常の実UI個別試験、公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -2038,7 +2039,7 @@
         "grid-pivot-source-sheet"
       ],
       "form_fields": [],
-      "contract": "集計元は同じ表のシート・存在する範囲または名前付き明細を選択する。別シートの指定は配置版1、別表/未知ID、別ピボット出力の直接集計を拒否。旧同シート版は省略可能。元シートが非表示の場合も閲覧許可は変えないが検索・回答の根拠から除外。",
+      "contract": "集計元は同じ表のシート・存在する範囲または名前付き明細を選択する。選択変更後は元に戻しても再指定が必須。別シートの指定は配置版1、別表/未知ID、別ピボット出力の直接集計を拒否。旧同シート版は省略可能。元シートが非表示の場合も閲覧許可は変えないが検索・回答の根拠から除外。",
       "non_form_reason": "集計条件のローカル選択で、WorkbookのPivotView.source_sheet・range/名前付き明細と型・配置の整合を保存時に検査する。",
       "evidence": [
         "tests/e2e/native_sheets202.cjs#p(\"source-sheet\").selectOption(\"source\")",
@@ -2047,10 +2048,11 @@
         "tests/e2e/native_sheets202.cjs#p(\"named\").selectOption(\"details\")",
         "tests/test_native_sheets.py#test_native_sheet_cross_pivot_chart_and_hidden_evidence",
         "tests/e2e/native_sheets202.cjs#[pivot-foreign-range-focus]",
+        "tests/e2e/native_sheets202.cjs#[pivot-foreign-source-reselect-no-write]",
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "全範囲・権限組合せの実機、実OS IME、公式同一版CIと本番有効化は未確認。"
+        "集計元変更・不正範囲からの再指定の新規実ブラウザー回帰、全範囲・権限組合せの実機、実OS IME、公式同一版CIと本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",

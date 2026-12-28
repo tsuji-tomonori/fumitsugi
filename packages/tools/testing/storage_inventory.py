@@ -48,6 +48,7 @@ METHODS = {
     "catalog_counts": "R",
     "catalog_keys": "R",
     "catalog_reference_keys": "R",
+    "catalog_metadata": "R",
     "prefetch": "R",
     "put": "C/U",
     "remove": "D",
@@ -226,6 +227,28 @@ SQL_CONSTANTS = {
         "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
         "ELSE TRUE END ORDER BY id DESC LIMIT ? OFFSET ?"
     ),
+    "CATALOG_METADATA_SQLITE": (
+        "SELECT id,version,CASE WHEN json_valid(payload)=0 THEN json_object('candidate',1) "
+        "ELSE json_object('id',json_extract(payload,'$.id'),"
+        "'document',json_extract(payload,'$.document'),'status',"
+        "CASE WHEN json_type(payload,'$.status') IS NULL THEN '公開済み' ELSE json_extract(payload,'$.status') END,"
+        "'candidate',CASE WHEN EXISTS (SELECT 1 FROM json_each(payload) "
+        "WHERE key IN ('id','document','status','metadata') GROUP BY key HAVING COUNT(*)>1) THEN 1 "
+        "WHEN json_type(payload,'$.metadata') IS NULL THEN 0 "
+        "WHEN json_type(payload,'$.metadata')='array' THEN EXISTS (SELECT 1 FROM json_each(payload,'$.metadata') AS tag "
+        "WHERE tag.type<>'text' OR tag.value=?) ELSE 1 END) END "
+        "FROM entries WHERE kind='rev' AND id IN (SELECT value FROM json_each(?)) ORDER BY id"
+    ),
+    "CATALOG_METADATA_DSQL": (
+        "SELECT id,version,jsonb_build_object('id',payload::jsonb->'id','document',payload::jsonb->'document',"
+        "'status',CASE WHEN jsonb_typeof(payload::jsonb->'status') IS NULL THEN to_jsonb('公開済み'::text) "
+        "ELSE payload::jsonb->'status' END,"
+        "'candidate',CASE WHEN jsonb_typeof(payload::jsonb->'metadata') IS NULL THEN FALSE "
+        "WHEN jsonb_typeof(payload::jsonb->'metadata')='array' THEN EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements(payload::jsonb->'metadata') AS tag(value) "
+        "WHERE jsonb_typeof(tag.value)<>'string' OR tag.value #>> '{}' = ?) ELSE TRUE END)::text "
+        "FROM entries WHERE kind='rev' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id"
+    ),
     "AUDIT_RANGE": "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?",
     "LEGACY_AUDIT": "SELECT payload FROM entries WHERE kind='audit' AND id<?",
     "AUDIT_AFTER": "SELECT payload FROM entries WHERE kind='audit' AND id>=?",
@@ -242,6 +265,7 @@ STORE_SQL = {
     ("catalog_keys", "CATALOG_KEYS_SQLITE if self.sqlite else CATALOG_KEYS_DSQL"),
     ("catalog_keys", "CATALOG_REVERSE_KEYS_SQLITE if self.sqlite else CATALOG_REVERSE_KEYS_DSQL"),
     ("catalog_reference_keys", "CATALOG_REFERENCE_KEYS_SQLITE if self.sqlite else CATALOG_REFERENCE_KEYS_DSQL"),
+    ("catalog_metadata", "CATALOG_METADATA_SQLITE if self.sqlite else CATALOG_METADATA_DSQL"),
     ("rows", "SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id"),
     ("window", "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?"),
     ("window", "CATALOG_SQLITE if self.sqlite else CATALOG_DSQL"),

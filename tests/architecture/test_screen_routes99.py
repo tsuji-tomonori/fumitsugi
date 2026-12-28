@@ -673,7 +673,7 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
             checked_settings_actions(events, altered)
 
 
-def test_screen_receipt_unit_exclusions(expected_error):
+def test_screen_receipt_unit_exclusions(tmp_path, monkeypatch, expected_error):
     """画面操作の独立受領検査が区間の欠落・重複、別画面の照会条件と認可正本の欠損を成功扱いしない。"""
     from urllib.parse import urlencode
 
@@ -708,6 +708,7 @@ def test_screen_receipt_unit_exclusions(expected_error):
     del spec["paths"]["/api/me"]["get"]["x-fumitsugi-permission"]
     with expected_error(ValueError, match="権限条件が未登録"):
         screen_routes.inventory(spec)
+    _check_draft_retry99_receipts(tmp_path, monkeypatch, expected_error)
 
 
 def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
@@ -1038,6 +1039,7 @@ def test_screen_route_complete_index(expected_error, tmp_path):
         ("レビュー", browser.REVIEW_ACTIONS),
         ("履歴・問い合わせ", browser.INQUIRY_ACTIONS),
         ("組織・集計・通知", browser.DASHBOARD_ACTIONS),
+        ("個人下書き再送", browser.DRAFT_RETRY_ACTIONS),
     ]
     checks = []
     events = []
@@ -1363,6 +1365,7 @@ def test_screen_complete_gate(expected_error):
         ("レビュー", browser.REVIEW_ACTIONS),
         ("履歴・問い合わせ", browser.INQUIRY_ACTIONS),
         ("組織・集計・通知", browser.DASHBOARD_ACTIONS),
+        ("個人下書き再送", browser.DRAFT_RETRY_ACTIONS),
     ]
     checks = []
     events = []
@@ -1399,3 +1402,184 @@ def test_screen_complete_gate(expected_error):
             event[0] = "fixture"
     with expected_error(ValueError, match="画面APIの成功区間未確認：GET /api/usage"):
         route_coverage_rows(spec, relabeled, checks, families)
+
+
+def _check_draft_retry99_receipts(tmp_path, monkeypatch, expected_error):
+    """確定済み応答消失の再送区間はHTTP成功とブラウザー失敗を別々に受領し、欠測と別主体を拒否する。"""
+    import json
+    from hashlib import sha256
+
+    from fastapi import Request
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src.api import principal
+    from packages.database.src.store import Store
+    from packages.tools.testing import browser_contract
+    from packages.tools.testing import draft_retry99 as retry
+    from tests.e2e.trace99_snapshot import snapshot
+
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
+    monkeypatch.setenv("ORIGIN_SECRET", "synthetic-retry-origin")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "build/evidence").mkdir(parents=True)
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(Store, "sql", Store.sql)
+
+    def identity(request: Request):
+        actor = request.headers.get("x-synthetic-actor", "writer")
+        request.scope["fumitsugi.test.actor"] = actor
+        return actor, False, False
+
+    monkeypatch.setitem(app.dependency_overrides, principal, identity)
+    checks = []
+    phases = []
+    with TestClient(browser_contract.observe(app)) as client:
+        project = client.post(
+            "/api/groups",
+            json={"name": "再送照合", "kind": "プロジェクト", "leaders": ["writer"], "members": ["reviewer"]},
+        )
+        assert project.status_code == 201
+        doc = client.post("/api/documents", json={"project": project.json()["id"]})
+        assert doc.status_code == 201
+        resource = "/api/documents/" + doc.json()["id"]
+        revision = client.post(
+            resource + "/revisions",
+            json={"title": "旧公開版", "expected": 1, "sections": [{"heading": "節", "text": "原本"}]},
+        )
+        assert revision.status_code == 201 and revision.json()["published"]
+        sequence = revision.json()["sequence"]
+        endpoint = resource + "/personal-draft"
+        first = {
+            "expected": sequence,
+            "generation": 0,
+            "retry_id": "a" * 32,
+            "title": "再送照合",
+            "text": "初回",
+            "attachments": [{"name": "a.txt", "data": "YQ=="}],
+        }
+        next_body = {**first, "generation": 1, "retry_id": "b" * 32, "text": "変更"}
+        before = snapshot()
+        for action, body, delivery in (
+            (retry.LOST, first, "failed"),
+            (retry.REPLAY, first, 200),
+            (retry.REPLAY, next_body, 200),
+        ):
+            response = client.put(
+                endpoint, json=body, headers={"x-test-screen": "workspace", "x-test-action": action}
+            )
+            assert response.status_code == 200
+            after = snapshot()
+            rows, now = before["rows"], after["rows"]
+            delta = sorted(
+                ("U " if key in rows else "C ") + key.split("/")[0]
+                for key in rows.keys() | now.keys()
+                if rows.get(key) != now.get(key)
+            )
+            assert before["objects"] == after["objects"]
+            phases.append(
+                {
+                    "actor": "writer",
+                    "retry": body["retry_id"],
+                    "request": sha256(response.request.content).hexdigest(),
+                    "response": sha256(response.content).hexdigest(),
+                    "generation": body["generation"],
+                    "saved": response.json()["generation"],
+                    "delta": delta,
+                    "sequence": sequence,
+                }
+            )
+            before = after
+        # The server guard uses the fixture principal's actual resolved identity, not a receipt-supplied label.
+        with expected_error(ValueError, match="認可主体"):
+            client.put(
+                endpoint,
+                json=next_body,
+                headers={
+                    "x-test-screen": "workspace",
+                    "x-test-action": retry.REPLAY,
+                    "x-synthetic-actor": "reviewer",
+                },
+            )
+    events = [json.loads(line) for line in (tmp_path / "build/evidence/browser.jsonl").read_text().splitlines()]
+    checks = [
+        {
+            "action": retry.LOST,
+            "requests": [["PUT", retry.DRAFT, "failed", ""]],
+            "phases": phases[:1],
+            "dom": "failure-new-input-retained",
+        },
+        {
+            "action": retry.REPLAY,
+            "requests": [["PUT", retry.DRAFT, 200, ""]] * 2,
+            "phases": phases[1:],
+            "dom": "saved-new-input-retained",
+        },
+    ]
+    retry.checked_actions(events, checks)
+    assert "ブラウザー到達" in "\n".join(retry.report_rows(events, checks))
+    assert retry.query_shape("", "writer") == ""
+    for query, actor in (("x=1", "writer"), ("", "reviewer"), ("", None)):
+        with expected_error(ValueError, match="認可主体"):
+            retry.query_shape(query, actor)
+    for altered in (checks[:-1], checks + [checks[0]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            retry.checked_actions(events, altered)
+    for key, value in (
+        ("actor", "reviewer"),
+        ("retry", None),
+        ("retry", "bad"),
+        ("request", None),
+        ("request", "bad"),
+        ("response", "bad"),
+        ("generation", True),
+        ("generation", 9),
+        ("saved", True),
+        ("saved", 9),
+        ("sequence", True),
+        ("sequence", 0),
+        ("delta", ["U doc"]),
+    ):
+        damaged = copy.deepcopy(checks)
+        damaged[0]["phases"][0][key] = value
+        with expected_error(ValueError, match="確定行"):
+            retry.checked_actions(events, damaged)
+    for key, value in (
+        ("retry", "c" * 32),
+        ("request", "c" * 64),
+        ("response", "c" * 64),
+        ("sequence", sequence + 1),
+    ):
+        damaged = copy.deepcopy(checks)
+        damaged[1]["phases"][0][key] = value
+        with expected_error(ValueError, match="同一要求"):
+            retry.checked_actions(events, damaged)
+    for key in ("retry", "request", "response"):
+        damaged = copy.deepcopy(checks)
+        damaged[1]["phases"][1][key] = damaged[0]["phases"][0][key]
+        with expected_error(ValueError, match="同一要求"):
+            retry.checked_actions(events, damaged)
+    for key, value in (("requests", []), ("dom", "saved"), ("phases", None), ("phases", []), ("extra", True)):
+        damaged = copy.deepcopy(checks)
+        damaged[0][key] = value
+        with expected_error(ValueError, match="ブラウザー応答"):
+            retry.checked_actions(events, damaged)
+    selected = [e for e in events if len(e) == 7]
+    for changed in (selected[:-1], selected + [selected[0]], selected[::-1]):
+        with expected_error(ValueError, match="サーバー実通信"):
+            retry.checked_actions(changed, checks)
+    for change in (
+        lambda row: row.__setitem__(0, "fixture"),
+        lambda row: row[4].append("UPDATE rev"),
+        lambda row: row[4].remove("SELECT doc"),
+    ):
+        damaged = copy.deepcopy(selected)
+        change(damaged[0])
+        with expected_error(ValueError, match="実行SQL"):
+            retry.checked_actions(damaged, checks)
+    for value in (None, {}):
+        damaged = copy.deepcopy(checks)
+        damaged[0]["phases"][0] = value
+        with expected_error(ValueError, match="確定行"):
+            retry.checked_actions(events, damaged)

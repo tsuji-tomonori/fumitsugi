@@ -623,9 +623,98 @@ def test_native_conditional_action_inputs(expected_error):
             assert (target.attrs.get("aria-required") == "true") is required
             assert (target.attrs.get("aria-invalid") == "true") is required
             assert target.value == "未確定"
+    # 実UIの集計元確定と無効化を使い、変更後に同じ値へ戻しても旧定義を再利用しない。
+    from packages.model.src import (
+        spreadsheet_formula,
+        spreadsheet_layout,
+        spreadsheet_pivot,
+    )
+
+    class SourceNode(Node):
+        textContent = ""
+        cleared = 0
+
+        def replaceChildren(self):
+            self.cleared += 1
+
+    pivot_scope = {
+        **namespace,
+        "engine": spreadsheet_formula,
+        "layout_engine": spreadsheet_layout,
+        "pivot_engine": spreadsheet_pivot,
+    }
+    pivot_tree = ast.parse((FRONT / "native_pivot_ui.py").read_text())
+    pivot_class = next(
+        node for node in pivot_tree.body if isinstance(node, ast.ClassDef) and node.name == "PivotControls"
+    )
+    execute([pivot_class], pivot_scope)
+    row_ids = [{"id": name} for name in ("r1", "r2", "r3")]
+    col_ids = [{"id": name} for name in ("c1", "c2")]
+    area = {"first_row": "r1", "last_row": "r2", "first_column": "c1", "last_column": "c2"}
+    sheet = {"id": "sheet", "rows": row_ids, "columns": col_ids, "data_tables": [{"id": "details", "range": area}]}
+    other = {"id": "other", "rows": row_ids, "columns": col_ids, "data_tables": []}
+    grid = SimpleNamespace(sheet=sheet, table={"id": "table", "sheets": [sheet, other]}, bounds=(0, 1, 0, 1))
+    fields = {
+        "source-sheet": SourceNode("sheet"),
+        "named": SourceNode("details"),
+        "source-range": SourceNode("A1:B2"),
+        "source-label": SourceNode(),
+        "preview": SourceNode(),
+    }
+    control = pivot_scope["PivotControls"](lambda: grid, lambda: None, lambda: None)
+    control.node = fields.__getitem__
+    control.populate_columns = lambda _, candidate: spreadsheet_pivot.source_bounds(
+        grid.sheet, candidate, grid.table
+    )
+
+    def refuse_source(field):
+        for action in (control.preview, control.save):
+            with expected_error(ValueError, match="集計元を指定"):
+                action()
+            assert fields[field].focused and fields[field].attrs["aria-invalid"] == "true"
+        assert control.source is None and control.confirmed_source is None and control.confirmed_context is None
+
+    control.source_selected()
+    assert control.source == {"table": "details", "source": None}
+    for value in ("", "details"):
+        fields["named"].value = value
+        control.source_changed("named", control.source_visibility)(None)
+    assert control.source is None and control.confirmed_source is None
+    refuse_source("named")
+    control.source_selected()
+    assert control.source == {"table": "details", "source": None} and not fields["named"].attrs
+    # イベントを経ない選択差分も実行直前に拒否する。
+    fields["source-sheet"].value = "other"
+    refuse_source("source-sheet")
+    fields["named"].value = ""
+    control.source_selected()
+    assert control.source["source_sheet"] == "other"
+    assert control.source["source"] == area
+    cleared = fields["preview"].cleared
+    for value in ("Z99:Z100", "A1:B2"):
+        fields["source-range"].value = value
+        control.source_changed("source-range")(None)
+    assert fields["preview"].cleared == cleared + 2
+    refuse_source("source-range")
+    fields["source-range"].value = "Z99:Z100"
+    with expected_error(ValueError, match="集計元シートの範囲"):
+        control.source_selected()
+    refuse_source("source-range")
+    fields["source-range"].value = "A1:B3"
+    control.source_selected()
+    assert control.source["source"] == area | {"last_row": "r3"}
+    assert not fields["source-range"].attrs
+    grid.bounds = (1, 2, 0, 1)
+    control.require_source()
+    assert control.source["source_sheet"] == "other"
+    grid.sheet = other
+    refuse_source("source-sheet")
+
     for name, marker in (
         ("native_rules201.cjs", "[rule-conditional-focus]"),
+        ("native_pivot197.cjs", "[pivot-source-reselect-no-write]"),
         ("native_pivot197.cjs", "[pivot-destination-focus]"),
+        ("native_sheets202.cjs", "[pivot-foreign-source-reselect-no-write]"),
         ("native_sheets202.cjs", "[pivot-foreign-range-focus]"),
         ("native_chart198.cjs", "[chart-source-range-focus]"),
         ("native_import203.cjs", "[import-range-focus]"),

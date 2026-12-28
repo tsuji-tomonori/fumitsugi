@@ -1687,7 +1687,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
         runpy.run_path(str(script), run_name="__main__")
 
 
-def test_catalog_independent_unit88(expected_error):
+def test_catalog_independent_unit88(expected_error, monkeypatch, tmp_path, request):
     """認可済み候補・版別メタデータ・作業と監査のページを独立した権限境界の単体で照合する。"""
     from packages.backend.src.catalog import spaces_for
     from packages.backend.src.catalog import window_page as page
@@ -1752,6 +1752,14 @@ def test_catalog_independent_unit88(expected_error):
             assert (kind, limit, memberships) == ("doc", 100, self.memberships)
             self.windows.append(cursor)
             return [doc for doc in documents if doc["id"] > cursor][:7]
+
+        def catalog_metadata(self, kind, revisions, tag):
+            assert kind == "rev"
+            return {
+                key: records[key] | {"candidate": tag in records[key]["metadata"]}
+                for key in revisions
+                if key in records
+            }
 
         def prefetch(self, kind, keys):
             self.prefetches.append((kind, tuple(keys)))
@@ -1921,6 +1929,329 @@ def test_catalog_independent_unit88(expected_error):
         assert board.read_stamp() == {}
 
     catalog_aggregate_boundaries(expected_error)
+    usage = catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path)
+    import json
+
+    request.node.user_properties.append(("metadata_projection", json.dumps(usage, sort_keys=True)))
+
+
+def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
+    import json
+    import sqlite3
+    from collections import Counter
+
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src import catalog
+    from packages.backend.src.api import app, principal
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src import store
+    from packages.tools.testing.storage_inventory import sources
+    from packages.tools.testing.storage_trace import native_operation, operation
+    from tests.paging125 import count_versions, sql_dialect
+    from tests.test_publication import group
+
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    path = tmp_path / "metadata.db"
+    monkeypatch.setenv("WIKI_DB", str(path))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "metadata-objects"))
+    with store.transaction(True) as db:
+        wiki = Wiki(db, store.Objects(), "owner", admin=True)
+        project = group(wiki, members=["reader"])
+        locked = group(wiki, name="別の提供元")
+        tag = group(wiki, "部署", members=["reader"])["id"]
+        for i in range(12):
+            key, rev = f"{i + 1:032x}", f"{i + 101:032x}"
+            db.put(
+                "doc",
+                {
+                    "id": key,
+                    "project": locked["id"] if i == 11 else project["id"],
+                    "owner": "owner",
+                    "viewers": [],
+                    "published": rev,
+                    "draft": None,
+                    "steps": [],
+                    "sequence": 1,
+                    "paused": i == 10,
+                    "request_access": i == 11,
+                },
+            )
+            db.put(
+                "rev",
+                {
+                    "id": rev,
+                    "document": key,
+                    "title": f"文書{i}",
+                    "number": 1,
+                    "metadata": [tag] if i in (0, 3, 10, 11) else [],
+                    "extra": "x" * 4096,
+                },
+            )
+    with sqlite3.connect(path) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+    monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("reader", False, False))
+
+    def no_object(*args):
+        raise AssertionError("分類一覧は本文を取得しません。")
+
+    monkeypatch.setattr(store.Objects, "read", no_object)
+    calls, materialized, logical = [], Counter(), Counter()
+    projected, projected_bytes, version_rows, version_bytes = Counter(), Counter(), Counter(), Counter()
+    decode, sql = store.Store.decode, store.Store.sql
+
+    def observed_decode(db, kind, row):
+        materialized[kind] += 1
+        logical[kind] += len(row[2].encode())
+        return decode(db, kind, row)
+
+    def observed_sql(db, statement, args=()):
+        calls.append((statement, args))
+        if statement == store.CATALOG_METADATA_SQLITE:
+            assert operation(statement, args) == ("SELECT", "rev", None)
+            assert len(json.loads(args[1])) <= 100
+        return count_versions(
+            sql(db, statement, args), statement, args, version_rows, version_bytes, projected, projected_bytes
+        )
+
+    monkeypatch.setattr(store.Store, "decode", observed_decode)
+    monkeypatch.setattr(store.Store, "sql", observed_sql)
+
+    def sample(http, legacy=False, **params):
+        calls.clear()
+        for counts in (materialized, logical, projected, projected_bytes, version_rows, version_bytes):
+            counts.clear()
+        with monkeypatch.context() as patch:
+            if legacy:
+                patch.setattr(
+                    catalog, "page", lambda *args, **kwargs: catalog.window_page(*args, **kwargs, projection=False)
+                )
+            response = http.get("/api/catalog", params={"number": 1, "metadata": tag} | params)
+        assert all(s.startswith("SELECT ") for s, _ in calls)
+        return response, (
+            len(calls),
+            materialized.copy(),
+            logical.copy(),
+            projected.copy(),
+            projected_bytes.copy(),
+        )
+
+    with TestClient(app, raise_server_exceptions=False) as http:
+        previous, old = sample(http, True)
+        current, new = sample(http)
+        assert current.status_code == previous.status_code == 200 and current.json() == previous.json()
+        assert [(row["id"], row["revision"]) for row in current.json()["rows"]] == [
+            (f"{i + 1:032x}", f"{i + 101:032x}") for i in (0, 3)
+        ]
+        assert current.json()["total"] == 2
+        assert old[1]["rev"] == 11 and new[1]["rev"] == 3  # 閉鎖版も候補でも、閲覧権限のない版は表示しない。
+        assert new[3]["metadata-key"] == 11 and old[3]["metadata-key"] == 0
+        assert new[2]["rev"] + new[4]["metadata-key"] < old[2]["rev"]
+        assert new[0] == old[0] + 1
+        measurement = {
+            "documents": 12,
+            "old": {"sql": old[0], "revision_rows": old[1]["rev"], "revision_bytes": old[2]["rev"]},
+            "new": {
+                "sql": new[0],
+                "revision_rows": new[1]["rev"],
+                "revision_bytes": new[2]["rev"],
+                "projection_rows": new[3]["metadata-key"],
+                "projection_bytes": new[4]["metadata-key"],
+            },
+            "http_equal": current.content == previous.content,
+            "object_reads": 0,
+            "dsql_executed": False,
+        }
+        assert measurement["http_equal"]
+        for params in (
+            {"number": 0},
+            {"metadata": "unknown"},
+            {"number": 99},
+            {"view": "metrics"},
+            {"references": [f"{1:032x}", f"{12:032x}"]},
+        ):
+            before, _ = sample(http, True, **params)
+            after, _ = sample(http, **params)
+            assert before.status_code == after.status_code == 200 and before.content == after.content
+        # 非所属の閲覧申請、承認、世代失効を実業務判定で確認する。
+        locked_key = f"{12:032x}"
+        with store.transaction(True) as db:
+            reader = Wiki(db, store.Objects(), "reader")
+            grant = reader.request_access(locked_key)
+            assert grant["status"] == "承認済み"
+        before, _ = sample(http, True)
+        after, _ = sample(http)
+        assert before.content == after.content and after.json()["total"] == 3
+        with store.transaction(True) as db:
+            locked_doc = db.get("doc", locked_key)
+            db.put("doc", locked_doc | {"access_epoch": 1})
+        before, _ = sample(http, True)
+        after, _ = sample(http)
+        assert before.content == after.content and after.json()["total"] == 2
+        # 投影の世代・原本参照不一致と、旧非標準metadataの意味を保持する。
+        target = f"{102:032x}"
+        doc_key = f"{2:032x}"
+        with store.transaction(True) as db:
+            original = db.get("rev", target)
+            original_doc = db.get("doc", doc_key)
+            db.put("doc", original_doc | {"draft": target})
+        before, _ = sample(http, True)
+        after, _ = sample(http)
+        assert before.status_code == after.status_code == 404 and before.content == after.content
+        with store.transaction(True) as db:
+            assert db.get("doc", doc_key)["draft"] == target
+            db.put("doc", original_doc | {"published": 12345})
+        before, _ = sample(http, True)
+        after, _ = sample(http)
+        assert before.status_code == after.status_code == 404 and before.content == after.content
+        with store.transaction(True) as db:
+            assert db.get("doc", doc_key)["published"] == 12345
+            db.put("doc", original_doc)
+        for invalid in (
+            original | {"status": None},
+            original | {"id": "different"},
+            original | {"document": f"{999:032x}"},
+        ):
+            with sqlite3.connect(path) as conn:
+                conn.execute(
+                    "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?",
+                    (json.dumps(invalid), target),
+                )
+            before, _ = sample(http, True)
+            after, _ = sample(http)
+            assert before.status_code == after.status_code == 404 and before.json() == after.json()
+        # SQLite JSON1は重複キーの先頭値、原本json.loadsは末尾値を採る。
+        # 曖昧な原本を除外せず、旧読取りと同じ末尾値で判定する。
+        for duplicate, value, status in (
+            ("metadata", [tag], 200),
+            ("status", None, 404),
+            ("id", "different", 404),
+            ("document", f"{999:032x}", 404),
+        ):
+            raw = (
+                json.dumps(original | {"status": "公開済み"})[:-1]
+                + ","
+                + json.dumps(duplicate)
+                + ":"
+                + json.dumps(value)
+                + "}"
+            )
+            with sqlite3.connect(path) as conn:
+                conn.execute(
+                    "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?", (raw, target)
+                )
+            before, _ = sample(http, True)
+            after, _ = sample(http)
+            assert before.status_code == after.status_code == status and before.content == after.content
+            if status == 200:
+                assert after.json()["total"] == 3
+        # Pythonの旧原本読取りは非標準NaNも受け付ける。SQLite投影で解析せず正本へ戻す。
+        for raw, status in (
+            (json.dumps(original | {"metadata": [tag], "extra": float("nan")}), 200),
+            ("invalid-json", 500),
+        ):
+            with sqlite3.connect(path) as conn:
+                assert conn.execute("SELECT json_valid(?)", (raw,)).fetchone() == (0,)
+                conn.execute(
+                    "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?", (raw, target)
+                )
+            before, _ = sample(http, True)
+            after, _ = sample(http)
+            assert before.status_code == after.status_code == status and before.content == after.content
+            if status == 200:
+                assert after.json()["total"] == 3
+        for odd in (original | {"metadata": tag}, original | {"metadata": None}):
+            with sqlite3.connect(path) as conn:
+                conn.execute(
+                    "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?",
+                    (json.dumps(odd), target),
+                )
+            before, _ = sample(http, True)
+            after, _ = sample(http)
+            assert before.status_code == after.status_code and before.content == after.content
+        with sqlite3.connect(path) as conn:
+            conn.execute("DELETE FROM entries WHERE kind='rev' AND id=?", (target,))
+        before, _ = sample(http, True)
+        after, _ = sample(http)
+        assert before.status_code == after.status_code == 404 and before.json() == after.json()
+        with sqlite3.connect(path) as conn:
+            conn.execute(
+                "INSERT INTO entries(kind,id,version,payload) VALUES('rev',?,1,?)", (target, json.dumps(original))
+            )
+
+        # 旧版が不一致→一致へ変わる場合、現世代の照合で1回再構成する。再変更なら409。
+        renew = store.Store.renew_read
+        for twice in (False, True):
+            with sqlite3.connect(path) as conn:
+                conn.execute(
+                    "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?",
+                    (json.dumps(original), target),
+                )
+            refreshes = []
+
+            def change_then_renew(db, **kwargs):
+                refreshes.append(1)
+                if len(refreshes) == 1 or twice:
+                    with sqlite3.connect(path) as conn:
+                        value = original | {"metadata": [tag] if len(refreshes) == 1 else []}
+                        conn.execute(
+                            "UPDATE entries SET version=version+1,payload=? WHERE kind='rev' AND id=?",
+                            (json.dumps(value), target),
+                        )
+                return renew(db, **kwargs)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(store.Store, "renew_read", change_then_renew)
+                response = http.get("/api/catalog", params={"number": 1, "metadata": tag})
+            assert len(refreshes) == 2
+            assert response.status_code == (409 if twice else 200)
+            if not twice:
+                assert response.json()["total"] == 3
+
+    with store.transaction() as db:
+        with expected_error(ValueError, match="100件"):
+            db.catalog_metadata("doc", [target], tag)
+        with expected_error(ValueError, match="100件"):
+            db.catalog_metadata("rev", [str(i) for i in range(101)], tag)
+        assert db.catalog_metadata("rev", [], tag) == {}
+        native = []
+        db.conn.set_trace_callback(native.append)
+        results = db.catalog_metadata("rev", [target, "missing"], tag)
+        assert set(results) == {target} and db.read_stamp()["rev", "missing"] is None
+        assert [native_operation(query) for query in native] == [("SELECT", "rev", None)]
+        assert db.same_read_stamp(db.read_stamp())
+        plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN " + store.CATALOG_METADATA_SQLITE, (tag, json.dumps([target]))
+        ).fetchall()
+        assert any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in plan)
+    # 版の原本を後から取得しても、分類判定の最初の物理版を上書きしない。
+    with store.transaction(True) as db:
+        for full_first in (False, True):
+            if full_first:
+                db.prefetch("rev", [target])
+            else:
+                db.catalog_metadata("rev", [target], tag)
+            first = db.read_stamp()["rev", target]
+            db.conn.execute("UPDATE entries SET version=version+1 WHERE kind='rev' AND id=?", (target,))
+            if full_first:
+                db.catalog_metadata("rev", [target], tag)
+            else:
+                db.prefetch("rev", [target])
+            assert db.read_stamp()["rev", target] == first
+            assert not db.same_read_stamp(db.read_stamp())
+            db.renew_read()
+            assert not db.metadata_versions and not db.lookup and not db.versions
+        db.catalog_metadata("rev", ["missing"], tag)
+        db.conn.execute("INSERT INTO entries(kind,id,version,payload) VALUES('rev','missing',1,'{}')")
+        assert set(db.catalog_metadata("rev", ["missing"], tag)) == {"missing"}
+        assert db.read_stamp()["rev", "missing"] is None
+        assert not db.same_read_stamp(db.read_stamp())
+        db.renew_read()
+        assert not db.metadata_versions and db.read_stamp() == {}
+    assert sql_dialect()
+    assert any(row[-1] == "catalog_metadata" for row in sources())
+    return measurement
 
 
 def catalog_aggregate_boundaries(expected_error):
@@ -6745,7 +7076,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     ):
         with expected_error(ValueError):
             browser_actions.checked_actions(actions, invalid)
-    # For orchestration only replace the nine separately tested receipt producers, not matrix/writer/static source checks.
+    # For orchestration only replace the ten separately tested receipt producers, not matrix/writer/static source checks.
     visited = []
     other_families = (
         ("reader_rows", browser_contract.READER_ACTIONS),
@@ -6757,6 +7088,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
         ("review_rows", browser_contract.REVIEW_ACTIONS),
         ("inquiry_rows", browser_contract.INQUIRY_ACTIONS),
         ("dashboard_rows", browser_contract.DASHBOARD_ACTIONS),
+        ("draft_retry_rows", browser_contract.DRAFT_RETRY_ACTIONS),
     )
     other_events = [
         ["workspace", m, p, status, [], name, query]
@@ -6782,7 +7114,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in all_events + all_checks))
     browser_contract.report(out, spec)
     output = (out / "browser-contract.md").read_text()
-    assert len(visited) == 9 and all("receipt-section " + name in output for name in visited)
+    assert len(visited) == 10 and all("receipt-section " + name in output for name in visited)
     assert "APIから画面を探す" in output and "権限条件から画面を探す" in output and "物理表 `entries`" in output
     assert "画面での成功未観測" in output and "公開確認の取消" in output
     assert "画面操作区間・API応答項目・保存先の全経路索引" in output

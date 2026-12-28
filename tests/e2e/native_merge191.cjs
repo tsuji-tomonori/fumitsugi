@@ -123,7 +123,41 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     assert.equal(await cell(4,4).innerText(),"22","[merge191-managed-default-cancel]");
     if(width===1280) await capture(page,"native-merge-formula-cancel",cell(4,4));
     else await capture(page,"native-merge-formula-cancel-320",cell(4,4));
-    await select(3,0,4,1);await button("結合する").click();await button("左上だけ残して結合").click();
+    // A preview is bound to the current options and selection, not merely to the lost cells.
+    // Change and return, cancel, and bypassed change events must leave the real formula and total intact.
+    const mergeMode=page.locator("#grid-merge-mode"),mergeCenter=page.locator("#grid-merge-center");
+    const startMerge=async()=>{await select(3,0,4,1);await button("結合する").click();assert.ok(await prompt.isVisible())};
+    const unchanged=async()=>{
+      assert.equal(await cell(3,1).innerText(),"5");
+      assert.equal(await cell(4,0).innerText(),"7");
+      assert.equal(await cell(4,4).innerText(),"22");
+      assert.equal(await cell(3,0).evaluate(el=>getComputedStyle(el).textAlign),aligned);
+      assert.equal(await cell(3,0).getAttribute("rowspan"),"1");
+      assert.equal(await cell(3,0).getAttribute("colspan"),"1");
+    };
+    for(const mode of ["rows","columns"]){
+      await startMerge();await mergeMode.selectOption(mode);
+      assert.ok(!(await prompt.isVisible()),"[merge191-mode-change-invalidates]");
+      await mergeMode.selectOption("rectangle");assert.ok(!(await prompt.isVisible()));
+      await unchanged();
+    }
+    await startMerge();await mergeCenter.check();assert.ok(!(await prompt.isVisible()),"[merge191-center-change-invalidates]");
+    await mergeCenter.uncheck();assert.ok(!(await prompt.isVisible()));await unchanged();
+    await startMerge();await click(4,4);assert.ok(!(await prompt.isVisible()),"[merge191-range-change-invalidates]");
+    await select(3,0,4,1);assert.ok(!(await prompt.isVisible()));await unchanged();
+    // Force the live controls to differ without dispatching change: confirmation itself must still fail closed.
+    for(const [control,property,value,reset] of [[mergeMode,"value","rows","rectangle"],[mergeCenter,"checked",true,false]]){
+      await startMerge();
+      await control.evaluate((el,[property,value])=>{el[property]=value},[property,value]);
+      await button("左上だけ残して結合").click();
+      assert.ok(!(await prompt.isVisible()));
+      assert.match(await page.locator("#grid-message").innerText(),/再度確認/,"[merge191-stale-live-rejected]");
+      await control.evaluate((el,[property,reset])=>{el[property]=reset},[property,reset]);
+      await unchanged();
+    }
+    await startMerge();await button("結合を取消").click();assert.ok(!(await prompt.isVisible()));await unchanged();
+    await click(3,1);assert.equal(await page.locator("#grid-formula-text").inputValue(),"=2+3");
+    await startMerge();await button("左上だけ残して結合").click();
     assert.equal(await cell(3,0).getAttribute("rowspan"),"2");assert.equal(await cell(3,0).getAttribute("colspan"),"2");
     assert.equal(await cell(3,0).evaluate(el=>getComputedStyle(el).textAlign),aligned);
     assert.equal(await cell(4,4).innerText(),"10","[merge191-managed-range-once]");

@@ -223,6 +223,7 @@ class Editor:
             child.classList.add("grid-fixed")
 
     def render(self, focus=True):
+        self.invalidate_merge_selection()
         grid = self.grid
         sheet = grid.sheet
         wrapper = node("grid-scroll")
@@ -418,6 +419,7 @@ class Editor:
             self.handles()
 
     def selection_only(self):
+        self.invalidate_merge_selection()
         for cell in node("grid-scroll").querySelectorAll("[data-grid-row][data-grid-column]"):
             r, c = cell_position(cell)
             cell.setAttribute("aria-selected", str(self.grid.selected(r, c)).lower())
@@ -1029,16 +1031,31 @@ class Editor:
         self.grid.undo()
         self.render()
 
+    def merge_options(self):
+        return str(node("grid-merge-mode").value), bool(node("grid-merge-center").checked)
+
+    def merge_selection(self):
+        return self.grid.sheet["id"], self.grid.bounds
+
+    def invalidate_merge_options(self, _event):
+        if self.merge_pending is not None:
+            self.cancel_merge(None)
+            self.message("結合範囲または中央揃えが変化しました。再度確認してください。")
+
+    def invalidate_merge_selection(self):
+        if self.merge_pending is not None and self.merge_pending[0] != self.merge_selection():
+            self.cancel_merge(None)
+
     def begin_merge(self, _event):
         self.ensure_formula_idle()
-        mode = str(node("grid-merge-mode").value)
-        center = bool(node("grid-merge-center").checked)
+        self.cancel_merge(None)
+        mode, center = self.merge_options()
         discarded = self.grid.merge_preview(mode)
         if not discarded:
             self.grid.merge(mode, center)
             self.render()
             return
-        self.merge_pending = (self.grid.bounds, mode, center, discarded)
+        self.merge_pending = (self.merge_selection(), mode, center, discarded)
         node("grid-merge-lost").textContent = "\n".join(
             f"{cell_label(r, c)} {value['kind']}: {value['value']}" for r, c, value in discarded
         )
@@ -1053,8 +1070,11 @@ class Editor:
         self.ensure_formula_idle()
         if self.merge_pending is None:
             raise ValueError("結合内容を確認してください。")
-        bounds, mode, center, discarded = self.merge_pending
-        if self.grid.bounds != bounds or self.grid.merge_preview(mode) != discarded:
+        selection, mode, center, discarded = self.merge_pending
+        if self.merge_options() != (mode, center) or self.merge_selection() != selection:
+            self.cancel_merge(None)
+            raise ValueError("結合の設定または選択範囲が変化しました。再度確認してください。")
+        if self.grid.merge_preview(mode) != discarded:
             self.cancel_merge(None)
             raise ValueError("選択範囲または内容が変化しました。再度確認してください。")
         self.grid.merge(mode, center, confirmed=True)
@@ -2029,12 +2049,12 @@ class Editor:
             with t.details():
                 t.summary("セルの結合・解除")
                 t.label("結合範囲", for_="grid-merge-mode")
-                with t.select(id="grid-merge-mode"):
+                with t.select(id="grid-merge-mode", on_change=self.invalidate_merge_options):
                     t.option("長方形", value="rectangle")
                     t.option("行ごと", value="rows")
                     t.option("列ごと", value="columns")
                 with t.label():
-                    t.input(id="grid-merge-center", type="checkbox")
+                    t.input(id="grid-merge-center", type="checkbox", on_change=self.invalidate_merge_options)
                     t.span("結合して中央揃え")
                 t.button("結合する", type="button", on_click=self.safe(self.begin_merge))
                 t.button(

@@ -46,22 +46,30 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     });
     await page.locator("#files").setInputFiles({name,mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
     await page.getByLabel("カバー画像",{exact:true}).selectOption(name);
-    if (await button("新版を保存").count()) {
-      const submitted=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/revisions"));
-      await button("新版を保存").click();
-      assert.equal((await submitted).postDataJSON().cover_attachment,name);
-      await page.getByText("文書を保存しました。",{exact:true}).waitFor();
-    } else {
-      await button("下書きを保存").click();
-      await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
-      await page.reload();
-      await button("自分の作業を読み込む").click();
-      await page.waitForFunction(selected => document.getElementById("cover-attachment")?.value===selected,name);
-      assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name);
-      await button("公開へ").click();
-      await button("即時公開する").click();
-      await page.getByText(/公開しました/).first().waitFor();
-    }
+    await button("下書きを保存").click();
+    await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+    await page.reload();
+    await button("自分の作業を読み込む").click();
+    await page.waitForFunction(selected => document.getElementById("cover-attachment")?.value===selected,name);
+    assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name);
+    const isPublication=req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/documents/"+doc.id+"/revisions";
+    const publicationWrites=[];
+    const watchPublication=req=>{if(isPublication(req))publicationWrites.push(req)};
+    page.on("request",watchPublication);
+    await button("公開へ").click();
+    const reply=page.waitForResponse(r=>isPublication(r.request()));
+    await button("即時公開する").click();
+    const saved=await reply;
+    assert.equal(saved.status(),201,"[cover-publish-current-route]");
+    const submitted=saved.request();
+    assert.equal(submitted.postDataJSON().cover_attachment,name);
+    const sentCover=submitted.postDataJSON().attachments.find(item=>item.name===name);
+    assert.deepEqual(sentCover,{name,data:sample});
+    const publishedRevision=(await saved.json()).published;
+    assert.match(publishedRevision,/^[a-f0-9]{32}$/);
+    await page.getByText(/公開しました/).first().waitFor();
+    assert.equal(publicationWrites.length,1,"[cover-publish-once]");
+    page.off("request",watchPublication);
     const revision=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id &&
       r.request().method()==="GET" && !new URL(r.url()).searchParams.has("workspace"));
     const load=page.waitForResponse(r=>new URL(r.url()).searchParams.get("purpose")==="cover");
@@ -73,6 +81,7 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     const current=await revision;
     assert.equal(current.status(),200);
     assert.equal(pin,(await current.json()).id);
+    assert.equal(pin,publishedRevision);
     assert.equal(response.status(),200);
     assert.equal(await response.headerValue("cache-control"),"private, no-store");
     assert.deepEqual(await response.body(),Buffer.from(sample,"base64"));
