@@ -9707,6 +9707,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     import runpy
     import sys
     from copy import deepcopy
+    from pathlib import Path
     from unittest.mock import Mock
 
     from packages.tools.build_frontend import DIST, inventory
@@ -9787,6 +9788,10 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     listed = set(raw) - {c.CONTROL} | c.FINAL_ONLY
     monkeypatch.setattr(c, "files", lambda *args, **kwargs: sorted(listed))
     monkeypatch.setattr(provenance, "files", c.files)
+    from packages.tools.ci import portal_shards
+
+    shard_check = Mock()
+    monkeypatch.setattr(portal_shards, "check_capture", shard_check)
     browser = Mock()
     trace = Mock()
     receipt = Mock()
@@ -9808,6 +9813,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     record = json.loads((root / c.CAPTURE).read_text())
     assert record["source"] == source and record["attempt"] == current
     assert set(record["files"]) == set(raw)
+    shard_check.assert_called_once_with(Path("."), root, source, current)
     browser.assert_called_once()
     trace.assert_called_once()
     receipt.assert_called_once()
@@ -9858,6 +9864,16 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     capture_path.write_bytes(contents)
     with expected_error(ValueError, match="分離"):
         c.import_capture(staged, staged, source, origin, current)
+    native_checkout = tmp_path / "native-consumer"
+    native_checkout.mkdir()
+    cli("native-input", staged, native_checkout)
+    shard_check.assert_called_with(staged, native_checkout, source, current)
+    assert inventory(native_checkout / DIST) == inventory(root / c.SITE)
+    shard_check.side_effect = ValueError("撮影範囲の欠測")
+    with expected_error(ValueError, match="撮影範囲の欠測"):
+        cli("import", staged, checkout)
+    assert not (checkout / DIST).exists()
+    shard_check.side_effect = None
     cli("import", staged, checkout)
     assert inventory(checkout / DIST) == {"app.py": inventory(root / c.SITE)["app.py"]}
     guide_checkout = tmp_path / "guide-consumer"
@@ -9865,6 +9881,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     guide_archive = tmp_path / "guide-archive"
     guide_archive.mkdir()
     cli("guide-input", staged, guide_checkout)
+    shard_check.assert_called_with(staged, guide_checkout, source, current)
     guide_image = guide_checkout / DIST / "guide-images/example.png"
     guide_image.parent.mkdir()
     guide_image.write_bytes(raw["build/verified-site/guide-images/example.png"])

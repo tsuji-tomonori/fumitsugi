@@ -430,10 +430,11 @@ def main():
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     checkout, source, current = Path.cwd(), identity(), attempt()
-    if args.action == "seal":
+    if args.action in {"seal", "import", "guide-input", "native-input"}:
         from packages.tools.ci.portal_shards import check_capture as check_shards
 
         check_shards(args.root, checkout, source, current)
+    if args.action == "seal":
         seal(args.root, checkout, source, current)
     else:
         origin = json.loads(os.environ["CAPTURE_PRODUCER"])
