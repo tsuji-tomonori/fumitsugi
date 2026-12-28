@@ -1099,6 +1099,8 @@ def test_guide_steps_have_browser_evidence():
         marker in helper
         for marker in (
             "[usage-audit-search-required]",
+            "[usage-audit-all-columns]",
+            "[usage-audit-viewport-restored]",
             "[usage-audit-export-snapshot]",
             "[usage-audit-export-all-pages]",
             "[usage-audit-export-file]",
