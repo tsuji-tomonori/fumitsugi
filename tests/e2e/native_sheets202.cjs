@@ -178,11 +178,20 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     const draftBefore=await api(path+"/personal-draft","GET",undefined,writer);
     const notices=async(headers)=>(await api("messages","GET",undefined,headers)).items.filter(item=>item.target===boundary.id||item.title.includes(boundaryTitle));
     const noticeBefore=[await notices(reviewer),await notices(reader)];
-    const limitPage=await context.newPage();
+    // A separate writer context cannot inherit the preceding reader tab's localStorage.
+    const workBefore=await api(path+"?workspace=true","GET",undefined,writer);
+    assert.equal(workBefore.editable,true);
+    const limitContext=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile});
     try{
+      await coverage.route(limitContext,origin,external,false);
+      const limitPage=await limitContext.newPage();
       limitPage.on("pageerror",e=>errors.push(e.message));
-      await limitPage.addInitScript(()=>localStorage.setItem("access","editor-fixture"));
+      await limitPage.addInitScript(expectedOrigin=>{if(location.origin===expectedOrigin)localStorage.setItem("access","editor-fixture");},new URL(origin).origin);
+      const identity=limitPage.waitForResponse(r=>new URL(r.url()).pathname==="/api/me"&&r.request().method()==="GET");
       await limitPage.goto(origin+"#/workspace/"+boundary.id);
+      const me=await identity;
+      assert.equal(me.status(),200);
+      assert.equal((await me.json()).subject,"writer");
       const action=name=>limitPage.getByRole("button",{name,exact:true}),limitBody=limitPage.locator("#body");
       await limitBody.waitFor({timeout:60000});
       const bodyBefore=await limitBody.inputValue(),bookField=limitPage.locator("#native-book");
@@ -272,7 +281,7 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
       const publicAfter=await api(path,"GET",undefined,reader);
       assert.deepEqual([publicAfter.id,publicAfter.spreadsheet],[publicBefore.id,publicBefore.spreadsheet],"[sheet-cap-public-unchanged]");
       assert.deepEqual([await notices(reviewer),await notices(reader)],noticeBefore,"[sheet-cap-draft-no-notice]");
-    }finally{await limitPage.close();}
+    }finally{await limitContext.close();}
     await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});const revoked=await request(resource+"/revisions","POST",{expected:approved.sequence,title,sections:sameSections,spreadsheet:draft.spreadsheet},writer);assert.equal(revoked.status(),403,await revoked.text());
     assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,draft.spreadsheet);
     await coverage.checkpoint("sheets-"+width+"-reader",reading);

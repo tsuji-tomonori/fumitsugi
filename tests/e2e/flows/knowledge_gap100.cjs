@@ -8,7 +8,7 @@ module.exports=async function knowledge(browser,portal,guideCapture){
   try{
     for(const [key,token] of Object.entries(actors)){
       const context=contexts[key]=await browser.newContext({locale:"ja-JP"});
-      await context.addInitScript(t=>localStorage.setItem("access",t),token);
+      await context.addInitScript(({origin,token})=>{if(location.origin===origin)localStorage.setItem("access",token);},{origin:new URL(portal).origin,token});
     }
     async function api(actor,path,status,data,method=data?"POST":"GET"){
       const response=await contexts[actor].request.fetch(portal+"api/"+path,{method,data,
