@@ -3200,6 +3200,46 @@
           "portal",
           "tests/e2e/portal.cjs",
           "[publish-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-required]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-empty-invalid]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-empty-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-corrected-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[rule-required]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[rule-no-mutation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-required-before-request]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-corrected-write-once]"
         ]
       ]
     },

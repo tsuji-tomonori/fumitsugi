@@ -1074,6 +1074,20 @@ WORKFLOW_CHECKPOINTS.update(
                 "[schema-pattern-normal-title]",
                 "[publish-once]",
             ),
+            (
+                "group115",
+                "[group-name-required]",
+                "[group-name-empty-invalid]",
+                "[group-name-empty-no-write]",
+                "[group-name-corrected-once]",
+            ),
+            (
+                "rule_review",
+                "[rule-required]",
+                "[rule-no-mutation]",
+                "[fact-required-before-request]",
+                "[fact-corrected-write-once]",
+            ),
         ),
         "UI-002": workflow_refs(
             (
