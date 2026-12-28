@@ -22,6 +22,7 @@ SUITES = {
     "tests/test_http_contracts.py": ("HTTP契約", ("backend",)),
     "tests/test_model_authorization.py": ("文書認可のモデル再生", ("model", "backend", "database")),
     "tests/test_business_decisions.py": ("業務例と実装の再生", ("backend", "database", "tools")),
+    "packages/frontend/tests/test_controls.py": ("操作意図と描画属性", ("frontend",)),
     "tests/test_finite_replay.py": ("名前付きモデル実行と確定行", ("backend", "database", "tools")),
     "tests/test_migration_resumption.py": ("停止再開と旧新アプリ", ("backend", "database", "infra", "tools")),
     "tests/test_conflict_schedules.py": ("競合順と再送・応答消失", ("backend", "database", "tools")),
@@ -142,6 +143,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_ui_controls.py": ("共通部品の操作目的とデザイン制約", ("tools",)),
     "packages/frontend/tests/test_reader_state.py": ("閲覧資格の変更と回答の表示状態", ("frontend",)),
     "tests/architecture/layout/test_boundaries.py": (
         "業務別受付と認可の境界",

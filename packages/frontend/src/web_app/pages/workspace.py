@@ -14,6 +14,7 @@ from actions.markdown_import import (
 from actions.reader_ai import draw_evidence
 from apis.session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
 from components.approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
+from components.controls import edit_button, view_button
 from components.publication_review import render_comparison
 from components.ui import (
     auto_values,
@@ -568,9 +569,8 @@ async def confirm_submission():
 
 def submission_controls(doc):
     plan = doc.get("publication_plan")
-    t.button(
+    view_button(
         "公開申請へ" if plan else "公開へ",
-        type="button",
         classes="primary",
         on_click=open_submission,
     )
@@ -587,7 +587,7 @@ def submission_controls(doc):
             t.p("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。")
         t.p(id="submission-status", role="status", tabindex=-1, data_operation_status=True, hidden=True)
         with t.div(classes="row"):
-            t.button("キャンセル", id="submission-cancel", type="button", on_click=close_submission)
+            view_button("キャンセル", id="submission-cancel", on_click=close_submission)
             button("申請する" if plan else "即時公開する", confirm_submission, style="primary")
 
 
@@ -867,16 +867,11 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False, rend
         show("started", "ダウンロードを開始しました。")
 
     attrs = {
-        "type": "button",
         "classes": "attachment-link" if inline_label else "",
         "on_click": click,
         **({"data_reader_quote": True} if quoted else {}),
     }
-    if render_label:
-        with t.button(**attrs):
-            render_label()
-    else:
-        t.button(inline_label or "添付 · " + name, **attrs)
+    edit_button(inline_label or "添付 · " + name, render_label=render_label, **attrs)
     t.small(
         classes="reader-file-status",
         data_reader_attachment=name,
@@ -1017,7 +1012,7 @@ def approval_preview_controls():
             disabled=not state["me"]["admin"],
         )
         t.p("現在の設定と未保存の条件を比べます。申請者本人または管理者が試行できます。")
-        t.button("保存せず承認経路を試行", type="button", on_click=try_route)
+        view_button("保存せず承認経路を試行", on_click=try_route)
         t.div(id="approval-preview-result", role="status")
 
 
@@ -1169,7 +1164,7 @@ def edit_page():
             )
             choices("doc-metadata", "文書のメタデータ", tags, metadata, multi=True)
             if tags:
-                t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
+                edit_button("本文から分類候補を選択", on_click=suggest_metadata)
                 t.p(id="suggestion-result", role="status")
             with t.details(on_toggle=preview):
                 t.summary("保存前のプレビュー", id="preview")

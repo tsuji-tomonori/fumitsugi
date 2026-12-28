@@ -19,6 +19,7 @@ from apis.session import (
     request,
     store,
 )
+from components.controls import edit_button
 from components.shell import banner, close_search, header, location, sidebar
 from components.ui import (
     allow_leave,
@@ -71,11 +72,8 @@ def guides():
                             prefix = f"/guide-images/{key}-{mode}"
                             with t.div(classes="guide-shot guide-" + mode):
                                 with t.a(href=prefix + "-original.png", target="_blank", rel="noopener"):
-                                    t.img(
-                                        src=prefix + "-original.png",
-                                        alt=page + "の実画面を原寸表示",
-                                        loading="lazy",
-                                    )
+                                    original = prefix + "-original.png"
+                                    t.img(src=original, alt=page + "の実画面を原寸表示", loading="lazy")
                                 with t.details():
                                     t.summary("赤枠で操作箇所を見る")
                                     t.img(src=prefix + "-marked.png", alt=page + "の操作箇所", loading="lazy")
@@ -493,7 +491,7 @@ def dashboard():
     t.p("期間を指定し、文書ごとの集計または閲覧明細を開きます。")
     with t.div(classes="row"):
         for days in (7, 30):
-            t.button(f"直近{days}日", type="button", on_click=lambda _, d=days: period_preset(d))
+            edit_button(f"直近{days}日", on_click=lambda _, d=days: period_preset(d))
     with t.div(id="usage-filters"):
         with t.div(classes="row", id="period-fields"):
             for key, label in (("start", "開始日"), ("end", "終了日")):

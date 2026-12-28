@@ -3,6 +3,7 @@
 import json
 import re
 
+from components.controls import dom_button, edit_button, remove_button, view_button
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document
 from puepy import t
@@ -151,10 +152,9 @@ def graph_cards(target, stages, labels, *, editable=False, group_names=None):
             target.appendChild(caption)
         target.appendChild(lane)
         for stage in layer:
-            card = document.createElement("button" if editable else "div")
+            card = dom_button("view") if editable else document.createElement("div")
             card.className = "approval-graph-node"
             if editable:
-                card.type = "button"
                 card.dataset.stageId = stage["id"]
             card.textContent = (
                 aliases[stage["id"]]
@@ -331,9 +331,8 @@ def editor(key, title, entries, roles, groups, sequential, state):
     with t.div(id=key + "-graph-editor", hidden=not graph, data_converted="yes" if graph else "no"):
         t.p("同じ先行段階を持つ担当は並列に判断できます。合流する段階には先行IDをすべて指定します。")
         before = "既知の担当：" + "、".join(name + " (" + identifier + ")" for identifier, name in roles.items())
-        t.button(
+        view_button(
             "担当・条件に指定できるID",
-            type="button",
             on_click=reveal_ids,
             aria_expanded="false",
             aria_controls=key + "-known-ids",
@@ -345,7 +344,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
             for name, label, _initial in FIELDS:
                 graph_label(name, label)
                 t.input(data_graph_field=name, disabled=True, **graph_attrs(name))
-            t.button("この段階を削除", type="button", data_remove_graph="true", disabled=True)
+            remove_button("この段階を削除", data_remove_graph="true", disabled=True)
         with t.div(id=key + "-graph-rows", on_input=refresh, on_click=remove, data_next_row=str(len(stages))):
             for index, stage in enumerate(stages):
                 with t.fieldset():
@@ -358,8 +357,8 @@ def editor(key, title, entries, roles, groups, sequential, state):
                             value=stage[name] if name in ("id", "assignee") else " ".join(stage[name]),
                             **graph_attrs(name),
                         )
-                    t.button("この段階を削除", type="button", data_remove_graph="true")
-        t.button("承認段階を追加", id=key + "-add-stage", on_click=add, type="button")
+                    remove_button("この段階を削除", data_remove_graph="true")
+        edit_button("承認段階を追加", id=key + "-add-stage", on_click=add)
         t.p("", id=key + "-graph-error", role="status", classes="error")
         # PuePy の初期表示では同じ図を宣言的に描き、編集時は DOM に反映する。
         with t.div(id=key + "-diagram", on_click=select_card, classes="approval-graph", aria_label=title + "の図"):
@@ -370,7 +369,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
                     t.p(f"並列：{len(layer)}段階", classes="approval-graph-caption")
                 with t.div(classes="approval-graph-lane", role="group", aria_label="承認段階"):
                     for stage in layer:
-                        t.button(
+                        view_button(
                             stage["id"]
                             + "　"
                             + roles.get(stage["assignee"], stage["assignee"])
@@ -387,7 +386,6 @@ def editor(key, title, entries, roles, groups, sequential, state):
                             ),
                             data_stage_id=stage["id"],
                             classes="approval-graph-node",
-                            type="button",
                         )
 
 

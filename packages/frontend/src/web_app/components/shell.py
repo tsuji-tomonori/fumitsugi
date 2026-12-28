@@ -1,6 +1,7 @@
 import asyncio
 
 from apis.session import store
+from components.controls import view_button
 from components.ui import (
     allow_leave,
     button,
@@ -227,10 +228,9 @@ def header(signed, guides, signout):
 
 
 def sidebar():
-    t.button(
+    view_button(
         "メニュー",
         id="nav-toggle",
-        type="button",
         aria_controls="purpose",
         aria_expanded="false",
         on_click=toggle,
@@ -296,7 +296,7 @@ def banner():
 
     with t.div(classes="notice error" if state["error"] else "notice", hidden=not state["message"]):
         t.span(state["message"], id="operation-status", role="alert" if state["error"] else "status")
-        t.button("閉じる", type="button", classes="notice-close", on_click=dismiss)
+        view_button("閉じる", classes="notice-close", on_click=dismiss)
 
     def return_to_field(e):
         key = e.target.getAttribute("data-field")

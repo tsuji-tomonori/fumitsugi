@@ -77,3 +77,19 @@ step = "全パッケージの配置・依存・生成規約を検査"
 command = "pytest -q tests/architecture"
 basis = "project"
 threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-062"
+name = "表示名と操作意図を共有し、キーボードで開閉できる部品を使う"
+targets = ["packages/frontend/src/web_app/**/*.py", "packages/frontend/public/ui.css", "packages/tools/ci/ui_controls.py", "tests/e2e/flows/controls431.cjs"]
+risk = "閲覧と破壊操作を取り違えたり許可外の機能を案内する"
+reason = "表示名と目的を検査し実効権限、Escapeでの復帰、一覧と明暗の強調表示を実画面で照合する"
+exception = "編集とグリッドの専用操作は呼出式を明示し文書中の利用者指定色は区別する"
+positive = "閲覧、実行と危険な変更の分類"
+negative = "空の名前、未登録部品、色・余白・重ね順の直接指定"
+conditions = ["QA-572", "QA-573", "QA-574", "UI-003"]
+job = "distribution-capture"
+step = "ブラウザーで公開・引用・閲覧集計を確認"
+command = "packages.tools.ci.browser_runs"
+basis = "wcag"
+threshold = "数値による判定は設けない"
