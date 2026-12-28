@@ -6,7 +6,7 @@ import os
 import re
 import sqlite3
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from packages.database.src import store
@@ -17,7 +17,7 @@ def snapshot():
     if os.getenv("DSQL_HOST") or os.getenv("BODY_BUCKET"):
         raise ValueError("合成SQLite専用の検査です。")
     path = Path(os.environ["WIKI_DB"]).resolve(strict=True)
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         rows = db.execute("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
     return {(kind, key): (version, json.loads(data)) for kind, key, version, data in rows}
 

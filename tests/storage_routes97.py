@@ -16,7 +16,7 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def http_storage(client, monkeypatch, properties):
+def http_storage(client, monkeypatch, properties, contract):
     import boto3
 
     for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
@@ -55,6 +55,7 @@ def http_storage(client, monkeypatch, properties):
     with store.transaction(write=True):
         pass
     observer = Observer(monkeypatch, record_sites=True)
+    contract.install(monkeypatch, observer)
     receipts, sites, calls = {}, set(), set()
     actor = ["owner", False, True]
     app.dependency_overrides[principal] = lambda: tuple(actor)
@@ -155,6 +156,7 @@ def http_storage(client, monkeypatch, properties):
         else:
             assert current == objects, label
         receipts[label] = {"route": route, **receipt}
+        contract.verify(label, before, after, result, receipts[label])
         sites.update(observer.sites)
         calls.update(observer.calls)
         return result
@@ -902,6 +904,7 @@ def http_storage(client, monkeypatch, properties):
         assert outcome == {"batchItemFailures": []}
         after = snapshot()
         receipts[label] = {"route": ["WORKER", "consume", 200], **observer.receipt(before, after, keys)}
+        contract.verify(label, before, after, outcome, receipts[label])
         sites.update(observer.sites)
         calls.update(observer.calls)
         assert objects == object_snapshot()
@@ -1009,6 +1012,7 @@ def http_storage(client, monkeypatch, properties):
     assert removed == (["cleanup-old", "cleanup-rev"] if native_cleanup else ["cleanup-rev"])
     assert objects == object_snapshot()
     receipts["cleanup"] = {"route": ["WORKER", "cleanup", 200], **observer.receipt(before, snapshot(), targets)}
+    contract.verify("cleanup", before, snapshot(), None, receipts["cleanup"])
     sites.update(observer.sites)
     calls.update(observer.calls)
     assert ("doc", other_doc["id"]) in snapshot()

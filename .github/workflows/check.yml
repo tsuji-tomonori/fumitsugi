@@ -233,7 +233,7 @@ jobs:
           mkdir -p build/evidence
           uv run --locked --all-groups python -m pytest --collect-only -q --write-test-plan=build/evidence/test-plan.json
           status=0
-          uv run --locked --all-groups python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml || status=$?
+          uv run --locked --all-groups python -m pytest -p packages.tools.testing.obligation_runtime --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml || status=$?
           uv run --locked python -m packages.tools.ci.sanitize_evidence build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.condition_results
           test "$status" -eq 0

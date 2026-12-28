@@ -481,10 +481,14 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     write("evidence.md", {"fixture": "evidence"})
     bind("packages.tools.ci.assurance.write", "assurance", (out,))
     bind("packages.tools.ci.history.history", "history", (out,))
+    bind("packages.tools.ci.obligations.write", "obligations", (out, infrastructure), {"case": 1})
+    bind("packages.tools.ci.decision_report.write", "decisions", (out, {"case": 1}))
     bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
     bind((generator, "contract_docs"), "http-contracts", (out, spec))
 
     encoder = {"fixture": "encoder"}
+    encoder_metrics = {"line": (94, 100, 90), "branch": (90, 100, 85)}
+    bind("packages.tools.ci.operation_report.write", "operation-contract", (out, {"case": 1}, encoder_metrics))
     probe = {"fixture": "probe"}
     encoder_tools = {"fixture": "encoder-tools"}
     synthetic = {"attempt": 7, "fixture": "synthetic"}
@@ -540,7 +544,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         "packages.tools.testing.encoder_unit.check_report",
         "encoder",
         (tmp_path, encoder, probe, source),
-        {"line": (94, 100, 90), "branch": (90, 100, 85)},
+        encoder_metrics,
     )
     bind(
         "packages.tools.testing.coverage_gate.verify_encoder_tools",
@@ -621,9 +625,20 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     generator.generate(True, out)
     seen = calls[start:]
     assert seen.index("synthetic") < seen.index("synthetic-tools") < seen.index("encoder")
-    assert seen.index("encoder") < seen.index("encoder-tools") < seen.index("compat")
+    assert (
+        seen.index("encoder")
+        < seen.index("operation-contract")
+        < seen.index("encoder-tools")
+        < seen.index("compat")
+    )
     assert seen.index("lambda") < seen.index("lambda-summary")
     assert seen.index("strict-full-coverage") < seen.index("unit-coverage")
+    assert (
+        seen.index("history")
+        < seen.index("obligations")
+        < seen.index("decisions")
+        < seen.index("browser-contract")
+    )
     assert seen.index("guide-verify") > seen.index("wasm-summary")
     report = (out / "coverage.md").read_text()
     assert all(
