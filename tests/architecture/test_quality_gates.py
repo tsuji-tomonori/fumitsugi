@@ -1719,6 +1719,7 @@ def test_mutation_judgement(expected_error, tmp_path):
     from packages.tools.testing.mutation import copy_package_inputs, copy_tool_inputs, validate
 
     copy_package_inputs(tmp_path)
+    assert (tmp_path / "conftest.py").read_bytes() == Path("conftest.py").read_bytes()
     for relative in (
         "backend/src/wiki.py",
         "model/src/spreadsheet_workbook.py",
