@@ -142,6 +142,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.conflict_schedule import write as conflict_schedule
         from packages.tools.ci.decision_report import write as decision_report
         from packages.tools.ci.history import history
+        from packages.tools.ci.migration_report import write as migration_report
         from packages.tools.ci.obligations import write as obligation_report
         from packages.tools.ci.operation_report import write as operation_report
         from packages.tools.ci.spec_coverage import write as spec_coverage
@@ -151,6 +152,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
         graph = obligation_report(out, infrastructure)
         spec_coverage(out, graph)
         conflict_schedule(out, graph)
+        migration_report(out, graph)
+        links.append(("移行停止と旧新アプリの相互運用", "migration-resumption.md"))
         links.append(("競合順と再送・応答消失", "conflicts.md"))
         links.append(("仕様網羅と生成した回帰", "spec-coverage.md"))
         decision_report(out, graph)

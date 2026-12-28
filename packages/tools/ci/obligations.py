@@ -50,6 +50,10 @@ def evidence(junit, source, attempt):
             "regression_run": props["regression_run"],
             "conflict_case": props["conflict_case"],
             "external_boundary": props["external_boundary"],
+            "ddl_stops": props["ddl_stops"],
+            "format_stops": props["format_stops"],
+            "double_migration": props["double_migration"],
+            "migration_matrix": props["migration_matrix"],
             **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {

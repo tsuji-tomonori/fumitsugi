@@ -228,6 +228,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
+      - name: 配備済みの共同読取床を取得
+        run: |
+          reader=$(python -c 'import json;print(json.load(open("deploy/approval-graph.json"))["floor"]["source_sha"])')
+          [[ "$reader" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$reader"
       - name: 受入テストと分岐カバレッジを検査
         run: |
           mkdir -p build/evidence
