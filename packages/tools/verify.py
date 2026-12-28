@@ -139,6 +139,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         if not (out / "evidence.md").is_file():
             raise ValueError("受入条件別の証跡を生成してください。")
         from packages.tools.ci.assurance import write
+        from packages.tools.ci.conflict_schedule import write as conflict_schedule
         from packages.tools.ci.decision_report import write as decision_report
         from packages.tools.ci.history import history
         from packages.tools.ci.obligations import write as obligation_report
@@ -149,6 +150,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
         history(out)
         graph = obligation_report(out, infrastructure)
         spec_coverage(out, graph)
+        conflict_schedule(out, graph)
+        links.append(("競合順と再送・応答消失", "conflicts.md"))
         links.append(("仕様網羅と生成した回帰", "spec-coverage.md"))
         decision_report(out, graph)
         links.append(("判定表と独立した業務例", "decision-space.md"))
