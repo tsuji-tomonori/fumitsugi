@@ -9,6 +9,9 @@ from pathlib import Path
 WEB = Path("packages/frontend/src/web_app")
 FACTORY = "components/controls.py"
 OPERATIONS = {"view_button": "view", "edit_button": "execute", "remove_button": "danger"}
+ORIGINS = {"button": "components.ui", "link": "components.ui"} | dict.fromkeys(
+    (*OPERATIONS, "dom_button"), "components.controls"
+)
 GROUPS = {"VIEW", "EXECUTE", "DANGER", "CONDITIONAL"}
 SPECIAL = {
     "native_chart_ui.py",
@@ -30,8 +33,28 @@ def raw(node):
     return (
         isinstance(node, ast.Call)
         and ast.unparse(node.func).split(".")[-1] in {"createElement", "getattr"}
-        and any(isinstance(n, ast.Constant) and n.value == "button" for arg in node.args for n in ast.walk(arg))
+        and any(
+            isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.lower() == "button"
+            for arg in node.args
+            for n in ast.walk(arg)
+        )
     )
+
+
+def unregistered(node, imported, calls):
+    if isinstance(node, ast.ImportFrom):
+        return any(
+            item.name in ORIGINS
+            and (item.asname is not None or node.module != ORIGINS[item.name])
+            or item.asname is not None
+            and item.asname in ORIGINS
+            for item in node.names
+        )
+    if isinstance(node, ast.Attribute):
+        return node.attr in ORIGINS and node.attr != "link"
+    if isinstance(node, ast.Name):
+        return node.id in imported and node not in calls
+    return isinstance(node, ast.Call) and raw(node)
 
 
 def exceptions(trees):
@@ -65,7 +88,13 @@ def register(tree):
 def classified(call, names):
     fn = ast.unparse(call.func)
     if fn == "dom_button":
-        return ast.literal_eval(call.args[0]), "DOM"
+        if (
+            not call.args
+            or not isinstance(call.args[0], ast.Constant)
+            or call.args[0].value not in ("view", "danger")
+        ):
+            raise ValueError("動的な操作の目的が未登録です。")
+        return call.args[0].value, "DOM"
     if fn not in {"button", "link", *OPERATIONS}:
         return None
     attrs = {kw.arg: kw.value for kw in call.keywords}
@@ -77,6 +106,8 @@ def classified(call, names):
     ):
         raise ValueError("操作名が空です。")
     label = call.args[0]
+    if fn == "button" and len(call.args) < 2:
+        raise ValueError("操作の処理が未登録です。")
     handler = ast.unparse(call.args[1]) if fn == "button" else fn
     intent = names.get(handler) if fn == "button" else OPERATIONS.get(fn, "view")
     if not intent:
@@ -85,8 +116,7 @@ def classified(call, names):
         isinstance(label, ast.Constant)
         and isinstance(label.value, str)
         and RISK.search(label.value)
-        or "style" in attrs
-        and "danger" in ast.unparse(attrs["style"])
+        or any("danger" in ast.unparse(attrs[key]) for key in ("style", "classes") if key in attrs)
     ):
         raise ValueError("危険操作の意図と表示が一致しません。")
     return intent, handler
@@ -102,12 +132,16 @@ def inspect(trees):
     for path, tree in sorted(trees.items()):
         if path == FACTORY:
             continue
+        imported = {
+            item.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            for item in node.names
+            if item.name in ORIGINS
+        }
+        calls = {node.func for node in ast.walk(tree) if isinstance(node, ast.Call)}
         for node in ast.walk(tree):
-            if (
-                path not in SPECIAL
-                and isinstance(node, (ast.alias, ast.Call, ast.Attribute))
-                and (raw(node) or isinstance(node, ast.alias) and node.name == "button" and node.asname)
-            ):
+            if path not in SPECIAL and unregistered(node, imported, calls):
                 raise ValueError(f"汎用ボタンの直接生成です。{path}:{node.lineno}")
             if isinstance(node, ast.Call) and (found := classified(node, names)):
                 rows.append([path, node.lineno, *found])
@@ -116,8 +150,50 @@ def inspect(trees):
     return {"sites": sorted(rows), "editors": {p: len(items) for p, items in special.items()}}
 
 
+def check_paint(key, value, shared):
+    if re.search(r"#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch)|color)\(", value, re.I):
+        raise ValueError("共通定義外の固定色です。")
+    if not re.fullmatch(
+        r"(?:[\w-]+-)?color|background(?:-image)?|fill|stroke|(?:box|text)-shadow|outline"
+        r"|border(?:-(?:top|bottom|left|right|inline|block|start|end))*",
+        key,
+    ):
+        return
+    if set(re.findall(r"var\(\s*(--[\w-]+)", value)) - shared:
+        raise ValueError("共通定義外の色変数です。")
+    stripped = re.sub(
+        r"var\(\s*--[\w-]+\s*\)|-?(?:\d*\.)?\d+(?:px|rem|em|deg)?|(?:linear|radial)-gradient\(",
+        " ",
+        value,
+    )
+    if set(re.findall("[a-z]+", stripped.lower())) - {
+        "inherit",
+        "currentcolor",
+        "none",
+        "solid",
+        "dashed",
+        "dotted",
+        "double",
+        "inset",
+        "outset",
+        "auto",
+        "to",
+        "top",
+        "right",
+        "bottom",
+        "left",
+    }:
+        raise ValueError("共通定義外の固定色です。")
+
+
 def stylesheet(css):
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    defined = set(re.findall(r"(--[\w-]+)\s*:", css))
+    if missing := set(re.findall(r"var\(\s*(--[\w-]+)", css)) - defined:
+        raise ValueError(f"未定義のCSS変数です。{sorted(missing)}")
+    shared = {
+        name for block in re.findall(r":root\s*\{([^{}]+)\}", css) for name in re.findall(r"(--[\w-]+)\s*:", block)
+    }
     declarations = {
         ".entry": {"display": "flex", "flex-wrap": "wrap", "gap": "var(--gap)"},
         ".row": {"display": "flex", "gap": "var(--gap-controls)"},
@@ -126,23 +202,29 @@ def stylesheet(css):
         "button.danger": {"color": "var(--error)"},
         "button.danger:focus-visible": {"outline-color": "var(--error)"},
     }
+    remaining = {(target, key) for target, values in declarations.items() for key in values}
     for selectors, properties in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         targets = {s.strip() for s in selectors.split(",")}
         for item in properties.split(";"):
             key, _, value = item.partition(":")
             key, value = key.strip().lower(), value.strip()
+            if targets != {":root"} and (key in shared or key.startswith(("--gap", "--layer-"))):
+                raise ValueError("共通のCSS変数を個別に定義または上書きしています。")
             if key == "z-index" and not re.fullmatch(r"var\(--layer-[a-z-]+\)", value):
                 raise ValueError("重ね順の直接指定です。")
-            if targets != {":root"} and re.search(r"#[\da-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(", value):
-                raise ValueError("共通定義外の固定色です。")
+            if targets != {":root"} or not key.startswith("--"):
+                check_paint(key, value, shared)
             if key in {"gap", "row-gap", "column-gap"} and not re.fullmatch(
                 r"var\(--(?:gap(?:-[a-z-]+)?|space)\)", value
             ):
                 raise ValueError("部品の余白が未登録です。")
             for select in targets & declarations.keys():
-                if key in declarations[select] and declarations[select][key] == value:
-                    del declarations[select][key]
-    if any(declarations.values()):
+                if key in declarations[select]:
+                    if declarations[select][key] == value:
+                        remaining.discard((select, key))
+                    elif key != "gap":
+                        raise ValueError(f"共通部品の指定が不足しています。{select} {key}")
+    if remaining:
         raise ValueError("一覧・余白・フォーカスまたは危険操作の指定が不足しています。")
 
 
