@@ -18,14 +18,44 @@ def test_obligation_scope(tmp_path, expected_error, monkeypatch):
     from packages.backend.src.api import app
     from packages.tools.ci.registry import catalog
     from packages.tools.testing.storage_inventory import physical_schema, sources
+    from tests.architecture.test_infrastructure import synthesize
 
     plan = scope.collect()
-    infrastructure = {
-        "Resources": {
-            name: {"Type": "AWS::Lambda::Function", "Properties": {"Handler": name}} for name in scope.HANDLERS
-        }
-    }
+    infrastructure = synthesize(tmp_path / "cdk").to_json()
     data = scope.discover(plan, infrastructure)
+    generated = data["deployment"]["generated"]
+    application = data["deployment"]["application"]
+    [helper] = generated
+    [identity] = [name for name, row in application.items() if row["handler"] == "index.handler"]
+    assert application[identity]["path"] == "Fumitsugi/TestIdentity/Resource"
+    assert generated[helper]["handler"] == "index.handler"
+    assert "CDK" in generated[helper]["reason"]
+    assert {
+        name for name, row in infrastructure["Resources"].items() if row["Type"] == "AWS::Lambda::Function"
+    } == application.keys() | generated.keys()
+    assert [row["handler"] for row in application.values()].count("index.handler") == 1
+    publisher = generated[helper]["publisher"]
+    for name in (helper, identity):
+        broken = deepcopy(infrastructure)
+        del broken["Resources"][name]
+        with expected_error(ValueError, match="合成と入口"):
+            scope.deployed_entries(broken, scope.handlers())
+    broken = deepcopy(infrastructure)
+    broken["Resources"]["duplicate"] = broken["Resources"][identity]
+    with expected_error(ValueError, match="合成と入口"):
+        scope.deployed_entries(broken, scope.handlers())
+    broken = deepcopy(infrastructure)
+    broken["Resources"][publisher]["Properties"]["ServiceToken"] = {"Fn::GetAtt": [identity, "Arn"]}
+    with expected_error(ValueError, match="補助関数"):
+        scope.deployed_entries(broken, scope.handlers())
+    broken = deepcopy(infrastructure)
+    broken["Resources"][helper]["Properties"]["Handler"] = "external.invoke"
+    with expected_error(ValueError, match="補助関数"):
+        scope.deployed_entries(broken, scope.handlers())
+    broken = deepcopy(infrastructure)
+    broken["Resources"][publisher]["Metadata"]["FumitsugiConstruct"] = "Fumitsugi/PublishSite/Resource"
+    with expected_error(ValueError, match="構築位置"):
+        scope.deployed_entries(broken, scope.handlers())
     expected = scope.load(scope.LOCK)
     assert scope.render(expected) + "\n" == scope.LOCK.read_text()
     assert scope.validate(data, expected) is data
