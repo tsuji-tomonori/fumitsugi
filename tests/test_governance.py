@@ -1063,7 +1063,7 @@ def test_inquiry_thread(checked_response):
         assert not includes_question
 
 
-def test_access_withdrawal(client, checked_response):
+def test_access_withdrawal(client, checked_response, monkeypatch):
     """閲覧申請の取下げと差戻しの後に本人だけが理由を読め、前回の決裁を次の申請に使えない。"""
     from packages.database.src.store import transaction
     from tests.test_model_authorization import setup_lifecycle
@@ -1080,11 +1080,40 @@ def test_access_withdrawal(client, checked_response):
         pending = response.json()
         assert (pending["id"], pending["generation"], pending["status"]) == (key, generation, "承認待ち")
     login("approver")
-    with checked_response("access-feed-approval", "/api/messages") as response:
-        feed = response.json()
-        [notice] = feed["items"]
-        seen = notice["kind"], notice["target"], notice["title"], notice["read"], feed["unread"], feed["pending"]
-        assert seen == ("閲覧承認依頼", key, "運用手順", False, 1, 1)
+    from packages.database.src.store import Store
+
+    scans, stamps = [], []
+    original_sql, original_stamp = Store.sql, Store.read_stamp
+
+    def sql(db, query, args=()):
+        if query == "SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id" and args == ("doc",):
+            scans.append(db.conn)
+        return original_sql(db, query, args)
+
+    def stamp(db):
+        observed = original_stamp(db)
+        stamps.append((db.conn, observed))
+        return observed
+
+    with monkeypatch.context() as observed:
+        observed.setattr(Store, "sql", sql)
+        observed.setattr(Store, "read_stamp", stamp)
+        with checked_response("access-feed-approval", "/api/messages") as response:
+            feed = response.json()
+            [notice] = feed["items"]
+            seen = (
+                notice["kind"],
+                notice["target"],
+                notice["title"],
+                notice["read"],
+                feed["unread"],
+                feed["pending"],
+            )
+            assert seen == ("閲覧承認依頼", key, "運用手順", False, 1, 1)
+    # 共有原本は1回だけ取得し、同じ取引の物理版を再照合する。
+    [connection] = scans
+    [(stamp_connection, physical)] = stamps
+    assert connection is stamp_connection and physical[("doc", path.rsplit("/", 1)[-1])] > 0
     with checked_response("access-feed-approval-read", "/api/messages/" + notice["id"] + "/read") as response:
         feed = response.json()
         [notice] = feed["items"]
@@ -1185,7 +1214,7 @@ def test_access_withdrawal(client, checked_response):
         assert reject["reason"] not in str(event)
 
 
-def test_publication_withdrawal(client, checked_response):
+def test_publication_withdrawal(client, checked_response, monkeypatch, tmp_path, request):
     """本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。"""
     from packages.backend.src import worker
     from tests.test_model_authorization import setup_lifecycle
@@ -1269,6 +1298,15 @@ def test_publication_withdrawal(client, checked_response):
         assert event["decision"]["id"] == "publication/" + reject["revision"]
         assert event["decision"]["reason_recorded"] and event["decision"]["actor"] == "approver"
         assert reject["reason"] not in str(event)
+
+    import json
+
+    from tests.notice_coherence125 import check_coherence
+
+    # 別の合成DBで公開版と承認待ち版が共存する通知を同時更新から保護する。
+    with monkeypatch.context() as isolated:
+        measured = check_coherence(isolated, tmp_path)
+    request.node.user_properties.append(("notification_coherence125", json.dumps(measured, ensure_ascii=False)))
 
 
 def test_dictionary_scope(wiki, expected_error):

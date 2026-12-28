@@ -103,8 +103,18 @@ def test_obligation_scope(tmp_path, expected_error, monkeypatch):
 
 def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
     """検証担当者はテスト本体の関数・SQL発行と保存操作をケース単位で観測し、引数や別ケースの混入を防げる。"""
+    import subprocess
+    import sys
+
     from packages.backend.src import worker
     from packages.database.src.store import transaction
+    from packages.tools.ci import provenance
+
+    script = (
+        "import sys,packages.tools.testing.obligation_runtime;"
+        "print(*[m for m in sys.modules if m.startswith(('packages.database.', 'packages.backend.', 'packages.frontend.'))])"
+    )
+    assert subprocess.check_output([sys.executable, "-c", script], text=True).strip() == ""
 
     config = Mock()
     config.getoption.return_value = None
@@ -112,7 +122,7 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
         runtime.pytest_configure(config)
     config.getoption.return_value = "result.xml"
     source = {"sha": "a" * 40, "run": "27"}
-    monkeypatch.setattr(runtime, "identity", lambda: source)
+    monkeypatch.setattr(provenance, "identity", lambda: source)
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
     runtime.pytest_configure(config)
     plugin = config.pluginmanager.register.call_args.args[0]
@@ -149,8 +159,6 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
     )
     assert not json.loads(follow.user_properties[0][1])["sql"]
     assert runtime.sql_point(SimpleNamespace(f_back=None)) is None
-    import sys
-
     from packages.database.src.store import Store
 
     # CPython は監視コールバック内部を再計測しないので通常呼出しでも境界を検査する。
