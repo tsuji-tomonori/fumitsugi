@@ -1,13 +1,24 @@
 """画面ソース・API・認可・保存先の対応を欠落させない。"""
 
+import ast
 import copy
 import shutil
 
 from packages.backend.src.api import app
-from packages.tools.testing.screen_routes import DETAIL, DETAIL_TRIGGER, NON_SCREEN, ROOT, inventory, report_rows
+from packages.tools.testing.screen_routes import (
+    DETAIL,
+    DETAIL_TRIGGER,
+    NON_SCREEN,
+    ROOT,
+    SourceContracts,
+    control_context,
+    inventory,
+    local_request_bindings,
+    report_rows,
+)
 
 
-def test_screen_route_inventory(tmp_path, expected_error):
+def test_screen_route_inventory(tmp_path, expected_error, monkeypatch):
     """OpenAPIの経路を画面起点または明示された非画面用途に分類し、実通信未観測を区別する。"""
     spec = app.openapi()
     routes = {
@@ -112,6 +123,394 @@ def test_screen_route_inventory(tmp_path, expected_error):
     )
     with expected_error(ValueError):
         inventory(spec, root)
+    source.write_text(original)
+    # 直接のAST呼出しでも、正常側・例外側とローカル引数代入を独立した期待値と照合する。
+    # 実ソース全体を走査する試験とは別に、collector自身の入力/出力境界を確認する。
+    fixture = ast.parse(
+        "async def sample():\n"
+        '    body = {"kind": "before"}\n'
+        '    body["kind"] = "after"\n'
+        "    try:\n"
+        '        result = await request("profile?contact=true", "PUT", body)\n'
+        "    except ValueError as failure:\n"
+        '        result = await request("profile?contact=false")\n'
+    )
+    function = fixture.body[0]
+    attempt = function.body[2]
+    passed, failed = attempt.body[0], attempt.handlers[0].body[0]
+    for statement, branch, expected_guard, expected_bindings, expected_args in (
+        (
+            passed,
+            [attempt],
+            [["Try", "body"]],
+            ["body = {'kind': 'before'}", "body['kind'] = 'after'"],
+            ["'profile?contact=true'", "'PUT'", "body", "False", "None", "False"],
+        ),
+        (
+            failed,
+            [attempt, attempt.handlers[0]],
+            [["Try", "handlers"], ["except", "ValueError", "failure"]],
+            [],
+            ["'profile?contact=false'", "'GET'", "None", "False", "None", "False"],
+        ),
+    ):
+        request = statement.value.value
+        parents = [fixture, function, *branch, statement, statement.value]
+        assert control_context(parents, request) == expected_guard
+        assert local_request_bindings(parents, request) == expected_bindings
+        collector = SourceContracts("sample.py", "sample", fixture)
+        collector.parents = parents
+        collector.stack = ["sample"]
+        SourceContracts.visit_Call(collector, request)
+        assert collector.contracts == [[expected_args, expected_guard, expected_bindings]]
+        assert len(collector.raw_requests) == 1
+    _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error, monkeypatch)
+
+
+def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error, monkeypatch):
+    from collections import Counter
+    from pathlib import Path
+
+    from packages.tools.ci import guide_traceability as guide
+    from packages.tools.testing import inquiry_actions99 as inquiry
+    from packages.tools.testing import screen_routes as screen
+
+    legacy_rows = rows
+    rows = inventory(spec, source_contract=True)
+    assert [row[:10] for row in rows] == legacy_rows
+    declared = guide.load(screen.MANUAL_MAP)
+    checked = screen.validate_manual_operations(rows)
+    assert checked == declared
+    assert len(rows) == 81 and len(declared) == 71
+    assert Counter(entry["status"] for entry in declared.values()) == {
+        "dedicated": 8,
+        "shared": 3,
+        "support": 3,
+        "pending": 40,
+        "automatic": 17,
+    }
+    assert sum(len(row["calls"]) for row in declared.values()) == len(rows)
+    assert len(screen.MANUAL_BASELINE) == 54
+    report = "\n".join(screen.manual_report_rows(rows))
+    assert "手動操作に伴う通信起点：54種類" in report
+    assert "未確認 40" in report and "無通信操作" in report
+    assert "独立手順対象外（補助通信）" in report and "独立手順対象外（自動読込）" in report
+    assert "100-inquiry-reader-complete" in report and "（共通元：app.audit_download" in report
+    assert "[manual-citation-version-read]" in report and "（共通元：ui.public_document" in report
+    assert "[manual-question-fallback-shown]" in report and "[structured-quote-attachment]" in report
+    assert "全役割・全分岐・実行合格を意味しない" in report
+    assert "全データフロー" in report and "PRベース" in report
+
+    # 行番号に依存しない。同一操作に新たな実API呼出を足すと未登録を拒否する。
+    path = root / "app.py"
+    original = path.read_text()
+    path.write_text("\n" + original)
+    assert screen.manual_operations(inventory(spec, root, source_contract=True)) == screen.manual_operations(rows)
+    path.write_text(
+        original.replace(
+            "async def ask():", 'async def ask():\n    await request("answers", "POST", {"query": "合成"})'
+        )
+    )
+    with expected_error(ValueError, match="通信起点・分岐・案内区分"):
+        screen.validate_manual_operations(inventory(spec, root, source_contract=True), declared)
+    path.write_text(original.replace("async def ask():", 'async def ask():\n    await request("groups")'))
+    augmented = inventory(spec, root, source_contract=True)
+    with expected_error(ValueError, match="app.ask GET /api/groups"):
+        screen.validate_manual_operations(augmented, declared)
+
+    def register(actual):
+        # 新起点を明示的に未確認登録することは許可する。合格扱いには昇格しない。
+        return {
+            key: {"calls": calls, "status": screen.manual_status(key)}
+            for key, calls in screen.manual_operations(actual).items()
+        }
+
+    augmented_map = register(augmented)
+    assert (
+        screen.validate_manual_operations(augmented, augmented_map)["app.ask GET /api/groups"]["status"]
+        == "pending"
+    )
+    # 古い起点を消し、同時に台帳も更新し、新起点を登録しても独立保持基準で拒否する。
+    workspace = root / "workspace.py"
+    old_workspace = workspace.read_text()
+    old = 'state["change_preview"] = (command, await request("organization-changes/preview", "POST", command))'
+    assert old in old_workspace
+    workspace.write_text(old_workspace.replace(old, 'state["change_preview"] = None'))
+    replaced = inventory(spec, root, source_contract=True)
+    assert len(replaced) == len(rows)
+    assert len(register(replaced)) == len(declared)
+    with expected_error(ValueError, match="既存の手動通信起点または分岐.*workspace.commit_admin_change"):
+        screen.validate_manual_operations(replaced, register(replaced))
+    workspace.write_text(old_workspace)
+    path.write_text(original)
+
+    # 同一pathのraw query・body・追加引数・実操作guard・例外文脈を固定する。
+    def rejects_contract(path, original_text, changed):
+        path.write_text(changed)
+
+        def without_line(values):
+            return sorted((*r[:2], r[2].rsplit(":", 1)[0], *r[3:]) for r in values)
+
+        assert without_line(inventory(spec, root)) == without_line(legacy_rows)  # 旧API在庫では同じ意味に見える
+        enriched = inventory(spec, root, source_contract=True)
+        with expected_error(ValueError, match="通信引数・操作起点・制御文脈"):
+            screen.validate_manual_operations(enriched, register(enriched))
+        path.write_text(original_text)
+
+    contact = 'request("profile?contact=true")'
+    assert contact in old_workspace
+    for changed in (
+        'request("profile?contact=false")',
+        'request("profile?contact=true&other=1")',
+        'request("profile?contact=true", fresh=True)',
+    ):
+        rejects_contract(workspace, old_workspace, old_workspace.replace(contact, changed))
+    equivalent = 'request(path="profile?contact=true", method="GET", data=None, binary=False, answer_proof=None, fresh=False)'
+    workspace.write_text(old_workspace.replace(contact, equivalent))
+    assert screen.validate_manual_operations(inventory(spec, root, source_contract=True), declared) == declared
+    workspace.write_text(old_workspace)
+    button = 'button("確認済みの連絡先を確認", load_profile_contact, element_id="profile-contact")'
+    assert button in old_workspace
+    workspace.write_text(
+        old_workspace.replace(button, button.replace("element_id=", 'style="primary", element_id='))
+    )
+    assert screen.validate_manual_operations(inventory(spec, root, source_contract=True), declared) == declared
+    workspace.write_text(old_workspace)
+    rejects_contract(
+        workspace,
+        old_workspace,
+        old_workspace.replace(
+            'if profile := state.get("profile"):', 'if (profile := state.get("profile")) and state["me"]["admin"]:'
+        ),
+    )
+    rejects_contract(
+        path,
+        original,
+        original.replace(
+            'request("answers", "POST", {"query": query})', 'request("answers", "POST", {"query": "改変"})', 1
+        ),
+    )
+    old = 'state["inquiries"] = await request("inquiry-threads")'
+    assert original.count(old) >= 2
+    # GETを正常後の同じ分岐に二度置く。旧の同一fingerprint×2を保っても例外側が消えたことを拒否。
+    moved = original.replace(old, 'state["inquiries"] = []', 1).replace(
+        "        " + old + "\n    except Exception:",
+        "        " + old + "\n        " + old + "\n    except Exception:",
+        1,
+    )
+    # 行変更だけを正規化して古い在庫の意味の一致を確かめる。
+    path.write_text(moved)
+    assert (
+        screen.manual_operations(inventory(spec, root, source_contract=True))[
+            "app.update_ticket GET /api/inquiry-threads"
+        ][0][:6]
+        == declared["app.update_ticket GET /api/inquiry-threads"]["calls"][0][:6]
+    )
+    altered = inventory(spec, root, source_contract=True)
+    assert len(altered) == len(rows)
+    assert [
+        call[:6] for call in screen.manual_operations(altered)["app.update_ticket GET /api/inquiry-threads"]
+    ] == [call[:6] for call in declared["app.update_ticket GET /api/inquiry-threads"]["calls"]]
+    with expected_error(ValueError, match="制御文脈が変化"):
+        screen.validate_manual_operations(altered, register(altered))
+    path.write_text(original)
+    # 旧routes_forに現れない別名・名前の再束縛を、直接呼出しとは扱わない。
+    path.write_text(
+        original.replace("async def ask():", 'async def ask():\n    alias=request\n    await alias("groups")')
+    )
+    assert screen.manual_operations(rows)  # 旧在庫と別の検査
+    assert len(inventory(spec, root)) == len(legacy_rows)
+    with expected_error(ValueError, match="別名・非呼出し参照"):
+        inventory(spec, root, source_contract=True)
+    path.write_text(original)
+
+    # raw bodyが変数でも、直接ローカル代入の意味差は静的候補として保持する。
+    rejects_contract(
+        path,
+        original,
+        original.replace(
+            'command = {"action": action, "expected": row["generation"]}',
+            'command = {"action": "確認", "expected": row["generation"]}',
+        ),
+    )
+    session_file = root / "session.py"
+    old_session = session_file.read_text()
+    session_file.write_text(old_session.replace("fresh=False):", "fresh=True):", 1))
+    assert inventory(spec, root) == legacy_rows
+    with expected_error(ValueError, match="実シグネチャ"):
+        inventory(spec, root, source_contract=True)
+    session_file.write_text(old_session)
+    # 星・重複・パスなし、別名の明示再束縛はfail closed。
+    import ast
+
+    for expression in (
+        "request(*args)",
+        'request("profile", unknown=True)',
+        'request("profile", data=None, data={})',
+        "request()",
+    ):
+        with expected_error(ValueError, match="request の"):
+            screen.request_binding(ast.parse(expression, mode="eval").body)
+    for extra in (
+        "import session as alias",
+        "from session import request as alias",
+        "def another(request): pass",
+        "def request(): pass",
+        "class request: pass",
+        "request = None",
+        "def another():\n    global request",
+        "from unrelated.session import request",
+        "if True:\n    from session import request",
+        "def another():\n    from session import request",
+        "from session import request",
+        "from session import *",
+        "import unrelated as request",
+        "try: pass\nexcept Exception as request: pass",
+        "match obj:\n    case request:\n        pass",
+        "match obj:\n    case [*request]:\n        pass",
+        "match obj:\n    case {**request}:\n        pass",
+    ):
+        path.write_text(original + "\n" + extra + "\n")
+        with expected_error(ValueError, match="request"):
+            inventory(spec, root, source_contract=True)
+    path.write_text(original)
+
+    # 同じ起点の複数箇所も、一方の分岐を台帳ごと消せない。
+    old = 'state["inquiries"] = await request("inquiry-threads")'
+    assert original.count(old) >= 2
+    path.write_text(original.replace(old, 'state["inquiries"] = []', 1))
+    reduced = inventory(spec, root, source_contract=True)
+    with expected_error(ValueError, match="既存の手動通信起点または分岐.*app.update_ticket"):
+        screen.validate_manual_operations(reduced, register(reduced))
+    path.write_text(original)
+
+    bad = copy.deepcopy(declared)
+    bad.pop("app.ask POST /api/answers")
+    bad["unused.fake GET /api/groups"] = declared["app.ask POST /api/answers"]
+    with expected_error(ValueError, match="欠落・余剰"):
+        screen.validate_manual_operations(rows, bad)
+    for status in ("dedicated", "shared", "support", "automatic"):
+        bad = copy.deepcopy(declared)
+        bad["app.open_messages GET /api/messages"]["status"] = status
+        with expected_error(ValueError, match="案内区分"):
+            screen.validate_manual_operations(rows, bad)
+    bad = copy.deepcopy(declared)
+    bad["app.ask POST /api/answers"]["calls"].append(bad["app.ask POST /api/answers"]["calls"][0])
+    with expected_error(ValueError, match="案内区分"):
+        screen.validate_manual_operations(rows, bad)
+    duplicate = tmp_path / "manual-duplicate.json"
+    duplicate.write_text('{"same": {}, "same": {}}')
+    with monkeypatch.context() as context:
+        context.setattr(screen, "MANUAL_MAP", duplicate)
+        with expected_error(ValueError, match="重複"):
+            screen.validate_manual_operations(rows)
+
+    manifest = guide.load(guide.MAP)
+    steps_path = Path("tests/e2e/guide_followups.json")
+    steps = guide.load(steps_path)
+    sources = guide.browser_sources()
+    old_load = guide.load
+
+    def try_maps(bad_manifest, bad_steps, bad_sources):
+        with monkeypatch.context() as context:
+
+            def load(path):
+                if path == guide.MAP:
+                    return bad_manifest
+                if path == steps_path:
+                    return bad_steps
+                return old_load(path)
+
+            context.setattr(guide, "load", load)
+            context.setattr(guide, "browser_sources", lambda: bad_sources)
+            with expected_error(ValueError, match="操作・役割・案内・実追試"):
+                screen.validate_manual_operations(rows, declared)
+
+    # 同じ画面でも実権限・条件・操作が異なる案内、markerだけの付替えを拒否する。
+    guide_id = "100-profile-contact-open"
+    for value in (
+        ["閲覧する人"],
+        ["管理者", "組織", "#/organization", "ACCESS-053"],
+        ["閲覧する人", "組織", "#/organization", "UI-069"],
+        ["閲覧する人", "文書", "#/documents", "ACCESS-053"],
+    ):
+        broken = copy.deepcopy(steps)
+        broken[guide_id] = value
+        try_maps(manifest, broken, sources)
+    for field in ("guide", "screens", "locations", "followups"):
+        broken = copy.deepcopy(manifest)
+        broken["user"]["ACCESS-053"][field] = []
+        try_maps(broken, steps, sources)
+    proof = screen.MANUAL_GUIDE_LINKS["workspace.load_profile_contact GET /api/profile"]
+    for text in (proof[3], proof[5]):
+        broken = copy.deepcopy(sources)
+        source = Path("tests/e2e/flows/profile_conflict111.cjs")
+        broken["portal"][source] = broken["portal"][source].replace(text, "代替")
+        try_maps(manifest, steps, broken)
+
+    import json
+
+    source = Path("tests/e2e/flows/profile_conflict111.cjs")
+    for fake in ("/* " + proof[5] + " */", "const sample = " + json.dumps(proof[5]) + ";"):
+        broken = copy.deepcopy(sources)
+        original_source = broken["portal"][source]
+        broken["portal"][source] = (
+            original_source.replace(
+                'searchParams.get("contact")==="true"', 'searchParams.get("contact")==="false"'
+            )
+            + "\n"
+            + fake
+        )
+        try_maps(manifest, steps, broken)
+    broken = copy.deepcopy(sources)
+    broken["portal"][source] = broken["portal"][source].replace(proof[3], "別の確認") + "\n/* " + proof[3] + " */"
+    try_maps(manifest, steps, broken)
+    assert screen.js_anchor('read( "value" );', "read('value')")
+    assert not screen.js_anchor('/* read("value") */', 'read("value")')
+    assert not screen.js_anchor("const text = 'read(\"value\")';", 'read("value")')
+    assert not screen.js_assertion_marker('const marker = "[proof]";', "[proof]")
+    assert not screen.js_guide_capture('// guideCapture(page,"id", button);', "id")
+    assert screen.js_guide_capture('await guideCapture(page,"id", button);', "id")
+
+    for key, replacement in (
+        (
+            "app.audit_search GET /api/audit-records",
+            screen.MANUAL_GUIDE_LINKS["app.audit_download POST /api/audit-export"][5],
+        ),
+        ("app.read_notice PUT /api/messages/{key}/read", 'wait(reporter,"GET","messages",200)'),
+        (
+            "ui.public_document GET /api/documents/{key}",
+            screen.MANUAL_GUIDE_LINKS["reader_ai.ask_reader POST /api/answers"][5],
+        ),
+        (
+            "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}",
+            screen.MANUAL_GUIDE_LINKS["ui.public_document GET /api/documents/{key}"][5],
+        ),
+    ):
+        with monkeypatch.context() as context:
+            current = screen.MANUAL_GUIDE_LINKS[key]
+            context.setitem(screen.MANUAL_GUIDE_LINKS, key, (*current[:5], replacement, current[-1]))
+            with expected_error(ValueError, match="実API操作が不一致"):
+                screen.validate_manual_operations(rows, declared)
+
+    shared = "app.audit_search GET /api/audit-records"
+    for target in ("missing", "workspace.load_profile_contact GET /api/profile", shared):
+        with monkeypatch.context() as context:
+            context.setitem(screen.MANUAL_GUIDE_LINKS, shared, (*screen.MANUAL_GUIDE_LINKS[shared][:-1], target))
+            with expected_error(ValueError, match="共通案内の元操作"):
+                screen.validate_manual_operations(rows, declared)
+    with monkeypatch.context() as context:
+        context.setitem(screen.SUPPORT_OPERATIONS, "missing GET /api/profile", "不明な操作")
+        with expected_error(ValueError, match="既存起点が失われました"):
+            screen.validate_manual_operations(rows, declared)
+    with monkeypatch.context() as context:
+        context.setitem(inquiry.SCREENS, "inquiry-confirm332", "workspace")
+        with expected_error(ValueError, match="通信区間が一致しません"):
+            screen.validate_manual_operations(rows, declared)
+    with monkeypatch.context() as context:
+        context.setitem(inquiry.ACTIONS, "inquiry-confirm332", Counter())
+        with expected_error(ValueError, match="通信区間が一致しません"):
+            screen.validate_manual_operations(rows, declared)
 
 
 def test_reader_action_receipt(expected_error):
@@ -593,6 +992,7 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
     from packages.tools.testing.settings_actions99 import (
         ACTIONS,
         READS,
+        ROLLBACK_WRITES,
         SCREENS,
         WRITES,
         check_browser_file,
@@ -620,7 +1020,8 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
         )
         for method, path, status, query in reqs:
             queries = (
-                READS.get(action, set()) | WRITES.get(action, set())
+                READS.get(action, set())
+                | ROLLBACK_WRITES.get((action, method, path, status), WRITES.get(action, set()))
                 if method != "GET" or action.startswith("roster-") or path == "/api/profile"
                 else set()
             )
@@ -652,10 +1053,10 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
     def write(rows, observations):
         receipt.write_text("".join(json.dumps(row) + "\n" for row in [*rows, *observations]), encoding="utf-8")
 
-    # 旧CIのようにprofile計測を全て省略しても、設定9区間だけでは封印前の判定を通さない。
+    # 旧CIのようにprofile計測を全て省略しても、設定11区間だけでは封印前の判定を通さない。
     other_events = [row for row in events if not row[5].startswith("profile-")]
     other_checks = [row for row in checks if not row["action"].startswith("profile-")]
-    assert len(other_checks) == 9 and len(checks) == 16
+    assert len(other_checks) == 11 and len(checks) == 18
     write(other_events, other_checks)
     with expected_error(ValueError, match="欠落.*profile-open-first.*profile-contact"):
         check_browser_file(receipt)
@@ -686,6 +1087,21 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
         lambda rows: next(row for row in rows if row[5] == "org-confirm" and row[1] == "POST")[4].remove(
             "INSERT org-audit"
         ),
+        lambda rows: next(row for row in rows if row[5] == "org-stale-confirm" and row[3] == 409)[4].remove(
+            "UPDATE governance"
+        ),
+        lambda rows: next(row for row in rows if row[5] == "org-stale-confirm" and row[3] == 200)[4].append(
+            "UPDATE governance"
+        ),
+        lambda rows: next(row for row in rows if row[5] == "org-stale-confirm" and row[3] == 200)[4].remove(
+            "SELECT governance"
+        ),
+        lambda rows: next(row for row in rows if row[5] == "org-denied-confirm" and row[1] == "POST")[4].append(
+            "DELETE group"
+        ),
+        lambda rows: next(row for row in rows if row[5] == "org-denied-confirm" and row[1] == "POST").__setitem__(
+            3, 200
+        ),
         lambda rows: next(row for row in rows if row[5] == "roster-next")[4].remove("SELECT profile"),
         lambda rows: rows[0].__setitem__(0, "initial"),
         lambda rows: next(row for row in rows if row[1] == "GET" and row[2] == "/api/me")[4].append(
@@ -700,6 +1116,11 @@ def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
         altered = copy.deepcopy(checks)
         next(row for row in altered if row["action"] == "org-cancel")[field] = value
         with expected_error(ValueError):
+            checked_settings_actions(events, altered)
+    for action in ("org-stale-confirm", "org-denied-confirm"):
+        altered = copy.deepcopy(checks)
+        next(row for row in altered if row["action"] == action)["delta"] = ["U governance"]
+        with expected_error(ValueError, match="確定行"):
             checked_settings_actions(events, altered)
 
 

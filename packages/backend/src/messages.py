@@ -37,10 +37,12 @@ def items(w):
         if row["target"] in groups and w.me in row["people"]:
             yield "周知", row["id"], row["title"], False, None
     notices = {n["id"] for n in w.db.rows("notice")}
-    for row in w.listing():
+    # 公開・作業一覧は同じ取引で観測した文書原本を使い、認可・版判定はそれぞれ実行する。
+    documents = w.db.rows("doc")
+    for row in w.listing(source=documents):
         if row["revision"] in notices:
             yield "公開", row["revision"], row["title"], False, row["id"]
-    for row in w.listing(True):
+    for row in w.listing(True, source=documents):
         task = row.get("progress")
         if task and task["can_vote"]:
             yield "公開承認依頼", stamp(row["id"], row["sequence"]), row["title"], True, row["id"]
