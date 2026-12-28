@@ -59,7 +59,8 @@ def test_generated_contracts(tmp_path, monkeypatch, expected_error):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes((ROOT / path).read_bytes())
     case = Path("tests/test_generated_example.py")
-    shutil.copytree(ROOT / "tests", "tests", ignore=shutil.ignore_patterns("__pycache__"))
+    for source in [ROOT / "tests", *ROOT.glob("packages/*/tests")]:
+        shutil.copytree(source, source.relative_to(ROOT), ignore=shutil.ignore_patterns("__pycache__"))
     claim = "追加した受入条件を仕様に反映する。"
     case.write_text(f'def test_example():\n    """{claim}"""\n    assert 1 + 1 == 2\n', encoding="utf-8")
     with expected_error(ValueError, match="登録されていない受入テスト"):
@@ -73,6 +74,7 @@ def test_generated_contracts(tmp_path, monkeypatch, expected_error):
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements["tests/architecture/test_verification.py::test_generated_contracts"]
+    assert requirements["packages/frontend/tests/test_reader_state.py::test_reader_state_scope"]
     assert not any(key.startswith(case.as_posix()) for key in requirements)
     assert "[全受入条件と操作ガイド・画面追試](guide-traceability.md)" in (evidence / "README.md").read_text()
     assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
@@ -346,7 +348,7 @@ def test_objective_mapping(tmp_path, expected_error):
     from packages.tools.ci.requirements import acceptance
 
     conditions = {}
-    for path in Path("tests").rglob("test_*.py"):
+    for path in [*Path("tests").rglob("test_*.py"), *Path("packages").glob("*/tests/**/test_*.py")]:
         conditions.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
     trace(tmp_path, conditions, verify=True)
     assert "閲覧承認" in (tmp_path / "objectives.md").read_text(encoding="utf-8")
