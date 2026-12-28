@@ -13,6 +13,19 @@ module.exports = async (page, guideCapture) => {
     await page.locator("#name").fill(title);
     const leaders = page.locator("#leaders");
     const save = page.getByRole("button",{name:"保存",exact:true});
+    const nameInput=page.locator("#name");
+    const requiredName=await nameInput.evaluate(el=>el.required&&el.labels[0].querySelector(".required")?.textContent.trim()==="*");
+    assert.equal(requiredName,true,"[group-name-required]");
+    await leaders.fill("browser-user");
+    await nameInput.fill("");
+    await save.press("Enter");
+    const nameHint=page.locator("#validation-for-name");
+    await nameHint.waitFor();
+    assert.equal(await nameInput.getAttribute("aria-invalid"),"true","[group-name-empty-invalid]");
+    assert.equal(await leaders.inputValue(),"browser-user");
+    assert.deepEqual(mutations,[],"[group-name-empty-no-write]");
+    await nameInput.fill(title);
+    await nameHint.waitFor({state:"hidden"});
     const ids = ["browser-user",...Array.from({length:63},(_,i)=>"synthetic-leader-"+i)];
     const invalid = ids.concat("one-extra-leader").join("\n");
     await leaders.fill(invalid);
@@ -34,6 +47,7 @@ module.exports = async (page, guideCapture) => {
     const saved = await response;
     assert.equal(saved.status(),201);
     assert.deepEqual(mutations.map(row=>row.leaders),[ids]);
+    assert.deepEqual(mutations.map(row=>row.name),[title],"[group-name-corrected-once]");
     const result = await saved.json();
     const persisted = await page.request.get(new URL(groupEndpoint, page.url()).href,{
       headers:{Authorization:"Bearer browser-fixture"},

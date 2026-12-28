@@ -400,6 +400,26 @@
           "portal",
           "tests/e2e/flows/authorization_gap100.cjs",
           "await call(\"lead\",path(conditional),404)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/authorization_gap100.cjs",
+          "[conditional-settings-put]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/authorization_gap100.cjs",
+          "[conditional-settings-payload]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/authorization_gap100.cjs",
+          "[conditional-settings-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/authorization_gap100.cjs",
+          "[conditional-settings-readback]"
         ]
       ]
     },
@@ -1564,6 +1584,56 @@
           "portal",
           "tests/e2e/flows/knowledge_gap100.cjs",
           "assert.equal(await picker.locator(\"option[value='\"+second.id+\"']\").count(),0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-publish-status]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-publish-metadata]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-publish-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-publish-readback]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-filter-hidden-option]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-filter-result]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-filter-selection]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[dictionary-filter-control-absent]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/dictionary_edit115.cjs",
+          "[dictionary-edit-corrected-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/dictionary_edit115.cjs",
+          "[dictionary-edit-saved-readback]"
         ]
       ]
     },
@@ -3130,6 +3200,46 @@
           "portal",
           "tests/e2e/portal.cjs",
           "[publish-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-required]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-empty-invalid]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-empty-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-name-corrected-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[rule-required]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[rule-no-mutation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-required-before-request]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-corrected-write-once]"
         ]
       ]
     },
