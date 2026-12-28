@@ -54,6 +54,7 @@ def evidence(junit, source, attempt):
             "format_stops": props["format_stops"],
             "double_migration": props["double_migration"],
             "migration_matrix": props["migration_matrix"],
+            "finite_replay": props["finite_replay"],
             **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {

@@ -134,6 +134,13 @@ jobs:
           uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96 tests/test_model_authorization.py::test_archive96 tests/test_model_authorization.py::test_parallel_cedar96 tests/test_model_authorization.py::test_native_cedar96
       - name: 保存種別の形式対応を同じSHAの実HTTP・確定行と照合
         run: uv run --locked python -m packages.tools.ci.quint_checks --implementation-only >> "$GITHUB_STEP_SUMMARY"
+      - name: 有限モデルをTLCで探索し固定seedのITFを実装で再生
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          npm install --prefix "$RUNNER_TEMP/finite" --ignore-scripts @informalsystems/quint@0.34.0
+          uv run --locked python -m packages.tools.ci.finite_check build/finite-models.json --binary "$RUNNER_TEMP/finite/node_modules/.bin/quint"
+          FUMITSUGI_FINITE_INPUT=build/finite-models.json uv run --locked pytest -q --junitxml=build/model-finite.xml tests/test_finite_replay.py
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
         run: uv run --locked pytest -q --junitxml=build/model-joint-graph-native.xml tests/test_approval_graph.py::test_joint_graph_native_off_transition
       - name: HTTPの実測をCedar候補と照合
@@ -158,6 +165,7 @@ jobs:
             build/cedar-native96.json
             build/cedar-differences.json
             build/approval-graph-compatibility.json
+            build/finite-models.json
             build/native-spreadsheet-compatibility.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: upload
@@ -169,6 +177,7 @@ jobs:
             build/compatibility-tools-coverage.json
             build/native-spreadsheet-compatibility.json
             build/approval-graph-compatibility.json
+            build/finite-models.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -952,7 +961,8 @@ jobs:
           base="${BASE:-$(git rev-parse HEAD^1)}"
           python -m packages.tools.testing.tools_cli_coverage --report "$source/tools-cli-coverage.json" --check-attempt "$PRODUCER_ATTEMPT"
           uv run --locked python tests/compatibility_tools_runner.py --base "$base" --verify "$source" --check-attempt "$PRODUCER_ATTEMPT"
-          cp -- "$source/tools-cli-coverage.json" "$source/compatibility-tools-coverage.json" "$source/native-spreadsheet-compatibility.json" "$source/approval-graph-compatibility.json" build/evidence/
+          uv run --locked python -m packages.tools.ci.finite_check "$source/finite-models.json" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source/tools-cli-coverage.json" "$source/compatibility-tools-coverage.json" "$source/native-spreadsheet-compatibility.json" "$source/approval-graph-compatibility.json" "$source/finite-models.json" build/evidence/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.references.outputs.artifact }}
