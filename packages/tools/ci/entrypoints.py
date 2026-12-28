@@ -23,7 +23,8 @@ ACTIONS = {
 }
 COMMAND = re.compile(
     r'(?<![\w-])(?:python3?|"\$interpreter"|coverage run [^|\n]*?)\s+-m\s+([\w.]+)'
-    r"|(?<![\w-])(?:python3?|node)\s+([\w./-]+\.(?:py|cjs))\b"
+    r"""|(?<![\w-])(?:python3?|node|bash|uv\s+run(?:\s+--(?:locked|all-groups))*)\s+["']?"""
+    r"""([\w./-]+\.(?:py|cjs|sh)|\$\w+)\b"""
     r"|(?<![\w.])(?:pytest)\s+(?=-|tests/)"
 )
 NAME = re.compile(r"[A-Za-z_][\w-]*")
@@ -68,6 +69,8 @@ def options(root, path):
     if path == "pytest":
         return PYTEST
     source = (root / path).read_text()
+    if path.endswith(".sh"):
+        return set()
     if path.endswith(".cjs"):
         return set(re.findall(r"""["'](--[\w-]+)["']""", source))
     tree = ast.parse(source)
@@ -88,15 +91,39 @@ def options(root, path):
     return args
 
 
+def check_pytest(root, files, tail):
+    for plugin in re.findall(r"(?:^|\s)-p\s+([\w.]+)", tail):
+        if plugin.replace(".", "/") + ".py" not in files:
+            raise ValueError("pytest の拡張がありません。")
+    for target in re.findall(r"""(?:^|\s)["']?(tests/[\w./:-]+)""", tail):
+        path, _, name = target.partition("::")
+        if path not in files and not any(item.startswith(path + "/") for item in files):
+            raise ValueError("pytest の検証先がありません。")
+        if name and not any(
+            isinstance(node, ast.FunctionDef) and node.name == name
+            for node in ast.parse((root / path).read_text()).body
+        ):
+            raise ValueError("pytest のテスト名がありません。")
+
+
 def commands(root, files, source):
     result = []
+    scripts = {}
     for line in source.replace("\\\n", " ").splitlines():
+        assignment = re.fullmatch(r"""\s*(\w+)=["']?\$PWD/verified-source/([\w./-]+\.py)["']?\s*""", line)
+        if assignment:
+            scripts["$" + assignment[1]] = assignment[2]
         for match in COMMAND.finditer(line):
             module, script = match.groups()
-            path = script or (module.replace(".", "/") + ".py" if module and module != "pytest" else "pytest")
+            if script:
+                path = scripts.get(script, script).removeprefix("../verified-source/")
+            else:
+                path = module.replace(".", "/") + ".py" if module and module != "pytest" else "pytest"
             if path != "pytest" and path not in files:
                 raise ValueError("呼出先が追跡対象にありません。")
             tail = re.split(r"[|;&><]", line[match.end() :], maxsplit=1)[0]
+            if path == "pytest":
+                check_pytest(root, files, tail)
             if path == "packages/infra/app.py":
                 tail = tail.split('"', 1)[0]
             flags = sorted(set(OPTION.findall(" " + tail)))
