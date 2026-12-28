@@ -1123,12 +1123,11 @@ jobs:
         run: |
           source="$RUNNER_TEMP/verified-provenance-coverage"
           uv run --locked python -m packages.tools.ci.architecture_matrix check "$source"
-          cp -- "$source/architecture-matrix.json" build/evidence/
           python -m packages.tools.testing.provenance_coverage \
             "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" \
             --check-attempt "$PRODUCER_ATTEMPT"
           mkdir -p build/evidence
-          cp -- "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" build/evidence/
+          cp -- "$source/architecture-matrix.json" "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" build/evidence/
           python -m packages.tools.testing.synthetic_lifecycle \
             "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" \
             --check-attempt "$PRODUCER_ATTEMPT" --distribution cdk.out/Fumitsugi.template.json
