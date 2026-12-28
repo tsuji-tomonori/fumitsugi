@@ -8344,7 +8344,7 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
     import sys
     from pathlib import Path
     from xml.etree import ElementTree as ET
-    from zipfile import ZipFile
+    from zipfile import ZipFile, ZipInfo
 
     from packages.tools.testing import lambda_build_coverage as build
 
@@ -8444,9 +8444,10 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
             (payload / "packages/agent/src/extra.py").write_text("unexpected")
         layer = stage / "build/dsql-layer.zip"
         with ZipFile(layer, "w") as archive:
-            archive.writestr("python/certifi/cacert.pem" if mode != "no-ca" else "invalid.txt", "fixture-ca")
+            name = "python/certifi/cacert.pem" if mode != "no-ca" else "invalid.txt"
+            archive.writestr(ZipInfo(name), "fixture-ca")
             if mode == "changed" and "--check-rebuild" in args:
-                archive.writestr("other", "changed")
+                archive.writestr(ZipInfo("other"), "changed")
         digest = build.sha(layer.read_bytes())
         stdout = f"DSQL Layer SHA-256: {digest}\n" if "--check-rebuild" in args or mode == "early-result" else ""
         if mode == "missing-result":
@@ -8463,6 +8464,8 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
     mode = "normal"
     details, outputs = build.actual(stage, work, inventory)
     assert details == coverage and outputs["layer_members"] == 1 and outputs["modules"] == 4
+    with ZipFile(stage / "build/dsql-layer.zip") as archive:
+        assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
     for mode, match in [
         ("extra-module", "配布在庫"),
         ("no-ca", "Layerの内容"),
