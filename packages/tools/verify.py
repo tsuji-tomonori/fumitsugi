@@ -29,6 +29,7 @@ from packages.tools.testing.http_contracts import contract_docs
 
 def generate(require_infra=False, out=Path("build/evidence")):
     from packages.backend.src.api import app
+    from packages.tools.ci.developer_guide import materialize
     from packages.tools.ci.requirements import main as requirements
 
     requirements(out)
@@ -91,7 +92,9 @@ def generate(require_infra=False, out=Path("build/evidence")):
             rows.extend(f"- {step['name']}" for step in job["steps"] if step.get("name"))
     save(out / "completion.md", rows)
     template = Path("cdk.out/Fumitsugi.template.json")
+    materialize(out=out, infra=require_infra or template.exists())
     links = [
+        ("開発環境・検証・配備と個別テスト", "developer-guide.md"),
         ("業務パッケージ間の依存", "architecture.md"),
         ("公開モジュールの責務", "boundaries.md"),
         ("リポジトリの責務と実配置", "repository-layout.md"),
