@@ -4,6 +4,12 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "QA-552": ("tests/formal/proofs/SqlSpec.lean", "packages/tools/testing/sql_replay.py"),
+    "QA-553": ("tests/formal/proofs/SqlSpec.lean", "packages/tools/testing/sql_meaning.py"),
+    "QA-554": ("tests/formal/proofs/SqlSpec.lean", "packages/tools/ci/sql_proofs.py"),
+    "QA-549": ("tests/formal/proofs/Contracts.lean", "tests/formal/proofs/SqlSpec.lean"),
+    "QA-550": ("tests/formal/proofs/Audit.lean", "tests/formal/proofs/Proofs.lean"),
+    "QA-551": ("packages/tools/ci/lean_proofs.py",),
     "QA-545": (
         "tests/formal/access.qnt",
         "tests/formal/admin.qnt",

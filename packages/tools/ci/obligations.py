@@ -55,6 +55,7 @@ def evidence(junit, source, attempt):
             "double_migration": props["double_migration"],
             "migration_matrix": props["migration_matrix"],
             "finite_replay": props["finite_replay"],
+            "sql_projection": props["sql_projection"],
             **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {

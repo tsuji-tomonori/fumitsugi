@@ -141,6 +141,30 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/finite" --ignore-scripts @informalsystems/quint@0.34.0
           uv run --locked python -m packages.tools.ci.finite_check build/finite-models.json --binary "$RUNNER_TEMP/finite/node_modules/.bin/quint"
           FUMITSUGI_FINITE_INPUT=build/finite-models.json uv run --locked pytest -q --junitxml=build/model-finite.xml tests/test_finite_replay.py
+      - name: 比較元の業務命題をLeanと独立カーネルで再検査
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="${BASE:-$(git rev-parse HEAD^1)}"
+          directory="$RUNNER_TEMP/lean-4.30.0-linux"
+          curl -fsSL --retry 3 --max-time 300 -o "$directory.tar.zst" https://github.com/leanprover/lean4/releases/download/v4.30.0/lean-4.30.0-linux.tar.zst
+          echo "4dad74141c2c119ca1aa626656be83b8e14238afba97271fd7bf1eb3f081b319  $directory.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$directory.tar.zst" -C "$RUNNER_TEMP"
+          export LEAN_SYSROOT="$directory" LEAN4LEAN="$RUNNER_TEMP/lean4lean" LEAN_NUM_THREADS=2 PATH="$directory/bin:$PATH"
+          git init -q "$LEAN4LEAN"
+          git -C "$LEAN4LEAN" fetch --depth 1 https://github.com/digama0/lean4lean.git 54a532a1e33e2de95efae8f24f4523df697e6880
+          git -C "$LEAN4LEAN" checkout --detach FETCH_HEAD
+          (cd "$LEAN4LEAN" && lake build Main)
+          uv run --locked python -m packages.tools.ci.lean_proofs build/lean-proofs.json --base "$base"
+          postgres=""
+          if command -v pg_config >/dev/null; then postgres=$(pg_config --bindir); fi
+          if [[ ! -x "$postgres/initdb" ]]; then
+            postgres=$(find /usr/lib/postgresql -type f -path '*/bin/initdb' -executable -printf '%h\n' | sort -V | tail -n 1)
+          fi
+          test -n "$postgres"
+          test -x "$postgres/initdb"
+          test -x "$postgres/pg_ctl"
+          uv run --locked python -m packages.tools.ci.sql_proofs build/sql-meaning.json --postgres "$postgres"
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
         run: uv run --locked pytest -q --junitxml=build/model-joint-graph-native.xml tests/test_approval_graph.py::test_joint_graph_native_off_transition
       - name: HTTPの実測をCedar候補と照合
@@ -178,6 +202,8 @@ jobs:
             build/native-spreadsheet-compatibility.json
             build/approval-graph-compatibility.json
             build/finite-models.json
+            build/lean-proofs.json
+            build/sql-meaning.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -965,7 +991,9 @@ jobs:
           python -m packages.tools.testing.tools_cli_coverage --report "$source/tools-cli-coverage.json" --check-attempt "$PRODUCER_ATTEMPT"
           uv run --locked python tests/compatibility_tools_runner.py --base "$base" --verify "$source" --check-attempt "$PRODUCER_ATTEMPT"
           uv run --locked python -m packages.tools.ci.finite_check "$source/finite-models.json" --check-attempt "$PRODUCER_ATTEMPT"
-          cp -- "$source/tools-cli-coverage.json" "$source/compatibility-tools-coverage.json" "$source/native-spreadsheet-compatibility.json" "$source/approval-graph-compatibility.json" "$source/finite-models.json" build/evidence/
+          uv run --locked python -m packages.tools.ci.lean_proofs "$source/lean-proofs.json" --base "$base" --check-attempt "$PRODUCER_ATTEMPT"
+          uv run --locked python -m packages.tools.ci.sql_proofs "$source/sql-meaning.json" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source/tools-cli-coverage.json" "$source/compatibility-tools-coverage.json" "$source/native-spreadsheet-compatibility.json" "$source/approval-graph-compatibility.json" "$source/finite-models.json" "$source/lean-proofs.json" "$source/sql-meaning.json" build/evidence/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.references.outputs.artifact }}
