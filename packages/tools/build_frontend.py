@@ -265,7 +265,14 @@ def python_sources(checkout=Path(".")):
     files = {path.relative_to(root).as_posix(): path for path in paths if path.is_file() and path.suffix == ".py"}
     if "app.py" not in files or len(files) < 2:
         raise ValueError("画面Pythonの正本が不足しています。")
-    reserved = {"vendor", "guide-images", "editor_contract.py", "_coverage_boot.py"}
+    reserved = {
+        "vendor",
+        "guide-images",
+        "guide-pages",
+        "guide-vocabulary.json",
+        "editor_contract.py",
+        "_coverage_boot.py",
+    }
     if any(name.split("/", 1)[0] in reserved for name in files):
         raise ValueError("画面Pythonの正本が生成物または依存資材と重複しています。")
     if "native_formula.py" in files:
@@ -290,7 +297,7 @@ def copy_python_sources(dist, checkout=Path(".")):
 
 
 def build(dist, cache):
-    from packages.tools.ci import manual_catalog
+    from packages.tools.ci import guide_pages, manual_catalog
 
     public = Path("packages/frontend/public")
     if {p.name for p in public.iterdir()} != {"index.html", "ui.css"} or 'href="/ui.css"' not in (
@@ -333,6 +340,7 @@ def build(dist, cache):
     )
     files["/editor_contract.py"] = "./editor_contract.py"
     (dist / "manual.json").write_bytes(manual_catalog.serialize(manual_catalog.build()))
+    (dist / "guide-vocabulary.json").write_bytes(manual_catalog.serialize(guide_pages.vocabulary()))
     files["/manual.json"] = "./manual.json"
     (dist / "pyscript.json").write_text(
         json.dumps({"interpreter": "/vendor/pyodide/pyodide.mjs", "files": files}, sort_keys=True)
@@ -355,6 +363,7 @@ def compare(before, after):
 
 def reproduce(cache, sha, images):
     from packages.tools.ci.guide_images import manifest
+    from packages.tools.ci.guide_pages import install
     from packages.tools.ci.release import marker
 
     manifest(images)
@@ -367,6 +376,7 @@ def reproduce(cache, sha, images):
             target = work / "site"
             build(target, work / "vendor")
             shutil.copytree(images, target / "guide-images")
+            install(target, images, sha)
             (target / "release.json").write_text(json.dumps(marker(sha)))
             compare(browser, inventory(target))
             samples.append(inventory(target))

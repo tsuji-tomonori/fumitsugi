@@ -452,6 +452,7 @@ jobs:
           RECORD_BROWSER=1 FUMITSUGI_PORTAL_WORKERS=2 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --guide-ranges --part capture
           .venv/bin/python -m packages.tools.testing.settings_actions99
           cp -a build/evidence/screenshots/guide-images packages/frontend/dist/guide-images
+          .venv/bin/python -m packages.tools.ci.guide_pages packages/frontend/dist --sha "$VERIFIED_COMMIT"
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage reproduce "$RUNNER_TEMP/frontend-build-coverage"
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage finalize "$RUNNER_TEMP/frontend-build-coverage" >> "$GITHUB_STEP_SUMMARY"
       - name: 画面操作の中間原本を同じ版で封印

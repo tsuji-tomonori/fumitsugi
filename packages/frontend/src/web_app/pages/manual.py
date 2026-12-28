@@ -17,6 +17,23 @@ from runtime.guide import PUBLIC_GUIDES
 CATALOG = json.loads(Path("manual.json").read_text(encoding="utf-8"))
 
 
+def preview(t, page, key, mode):
+    path = f"/guide-pages/{key}-{mode}.html"
+    with t.figure(classes="guide-preview"):
+        t.iframe(
+            title=page + "の操作例（閲覧専用）",
+            src=path + "#preview",
+            sandbox="",
+            inert=True,
+            tabindex="-1",
+            loading="lazy",
+            referrerpolicy="no-referrer",
+        )
+        with t.figcaption():
+            t.span("赤枠が操作する箇所です。")
+            t.a("画面全体を見る", href=path, target="_blank", rel="noopener noreferrer")
+
+
 def login_help(t):
     with t.details(classes="login-guide"):
         t.summary("ログイン前の操作ガイド")
@@ -25,12 +42,17 @@ def login_help(t):
                 t.h2("ログインする" if key == "100-login" else "ログインが必要なとき")
                 t.p(text)
                 t.small(cid)
+                for mode in ("light", "dark"):
+                    with t.div(classes="guide-" + mode):
+                        preview(t, "ログイン", key, mode)
 
 
-def originals(t, page, key):
+def originals(t, page, key, *, example=False):
     for mode in ("light", "dark"):
         prefix = f"/guide-images/{key}-{mode}"
         with t.div(classes="guide-shot guide-" + mode):
+            if example:
+                preview(t, page, key, mode)
             with t.a(href=prefix + "-original.png", target="_blank", rel="noopener"):
                 t.img(src=prefix + "-original.png", alt=page + "の実画面を原寸表示", loading="lazy")
             with t.details():
@@ -60,7 +82,7 @@ def article(t, rows, cid, term):
                 t.p(step["role"] + "として「" + page + "」を開けることを確認します。")
                 t.strong("操作")
                 t.p(step["instruction"])
-                originals(t, page, step["key"])
+                originals(t, page, step["key"], example=True)
                 link(page + "で操作する", address(page), style="actionlink", data_manual_target=page)
         t.strong("操作後の確認")
         t.p(row["result"], classes="manual-result")

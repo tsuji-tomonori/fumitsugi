@@ -62,6 +62,18 @@ module.exports=async function verifyArticles(page,role) {
     for (const mode of ["light","dark"]) {
       await page.getByLabel("表示モード").selectOption(mode);
       await article.locator(".guide-"+mode).waitFor();
+      const preview=article.locator(".guide-"+mode+" .guide-preview");
+      const path422="/guide-pages/"+key+"-"+mode+".html";
+      assert.equal(await preview.locator("a").getAttribute("href"),path422);
+      const frame=preview.locator("iframe");
+      assert.equal(await frame.getAttribute("src"),path422+"#preview");
+      assert.ok(await frame.evaluate(el=>el.inert&&el.tabIndex===-1&&el.getAttribute("sandbox")===""&&getComputedStyle(el).pointerEvents==="none"));
+      await frame.scrollIntoViewIfNeeded();
+      await frame.contentFrame().locator("main[inert][data-mode="+mode+"] .active").waitFor();
+      assert.ok(await frame.contentFrame().locator(".active").evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        return rect.x>=-1&&rect.y>=-1&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1;
+      }));
       assert.equal(await article.evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,id+" "+width+" "+mode);
       assert.equal(await article.locator("[data-manual-target]").getAttribute("href"),path);
     }
@@ -83,6 +95,7 @@ module.exports=async function verifyArticles(page,role) {
       }else{
         await page.getByText(/この記事を表示できません/).waitFor();
         assert.equal(await page.locator("[data-manual-target]").count(),0);
+        assert.equal(await page.locator(".guide-preview, [href^=\"/guide-pages/\"]").count(),0);
         await page.getByRole("link",{name:"記事の一覧に戻る",exact:true}).click();
         await field.waitFor();
       }

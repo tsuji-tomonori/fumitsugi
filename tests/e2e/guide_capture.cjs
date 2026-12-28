@@ -336,6 +336,7 @@ function createCapture(stage,captured=new Set()) {
             fs.writeFileSync(prefix+"-original.png",original,{flag:"wx"});
             fs.writeFileSync(prefix+"-marked.png",marked,{flag:"wx"});
           }
+          await require("./guide_scene.cjs").record(page,target,id,mode,prefix);
         }
         if(modeSelect){
           await modeSelect.selectOption(previous);
