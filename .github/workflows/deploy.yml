@@ -247,6 +247,7 @@ jobs:
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
           uv run --locked python -m packages.tools.ci.release check "$portal" "$GITHUB_SHA"
           uv run --locked python -m packages.tools.ci.guide_images packages/frontend/dist/guide-images --portal "$portal" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/verified-guide-images.json"
+          uv run --locked python -m packages.tools.ci.manual_catalog packages/frontend/dist --portal "$portal" --sha "$GITHUB_SHA"
           curl -fsS --retry 5 --retry-all-errors "$portal" | grep -F '文継'
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401

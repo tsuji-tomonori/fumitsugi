@@ -32,6 +32,9 @@ FRAMEWORK_OWNERS = {
 }
 BROWSER = Path("packages/frontend/src/web_app")
 BROWSER_EDGES = {
+    ("manual", "guide"),
+    ("manual", "articles"),
+    ("manual", "controls"),
     ("approval_ui", "controls"),
     ("intake_ui", "controls"),
     ("reader", "controls"),
@@ -253,6 +256,8 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/components/controls.py", "from pages.reader import reader", True),
         ("frontend/src/web_app/components/controls.py", "from packages.database.src import store", True),
         ("frontend/src/web_app/components/ui.py", "from pages.workspace import content", True),
+        ("frontend/src/web_app/runtime/articles.py", "from pages.manual import guides", True),
+        ("frontend/src/web_app/pages/manual.py", "from runtime.articles import matches", False),
         ("frontend/src/web_app/pages/workspace.py", "from rich_editor import rich_controls", False),
         (
             "frontend/src/web_app/pages/workspace.py",

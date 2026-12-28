@@ -40,7 +40,7 @@ LEGACY = {
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
     ),
     (WEB + "app.py", "", "module"): (
-        935,
+        914,
         "ログイン復帰と画面の起動順序を保つ。役割ごとに画面を分割するまでの範囲。",
     ),
     (WEB + "native_grid.py", "", "module"): (1014, "セル範囲の編集と元に戻す操作で同じ境界・選択規則を使う。"),
@@ -268,7 +268,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "22488786aa0e78249b514cb01d6227ffd111ec47663020d522fb9829c0f681c4":
+    if signature != "14ac8703e7c79dc9455cf82ba4f29589eef91a27d242bdee2443b97ac3008729":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

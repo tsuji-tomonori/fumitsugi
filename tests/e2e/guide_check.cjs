@@ -244,6 +244,7 @@ if(require.main===module) (async()=>{
       checkedImages.add(id);
     }
     async function roleGuideLinks(role) {
+      await require("./flows/articles421.cjs")(page,role);
       for (const [id,[expected,heading,route]] of Object.entries(guideFollowups)) {
         if (role !== expected) continue;
         const step=page.locator('li[data-step="'+id+'"]');

@@ -290,6 +290,8 @@ def copy_python_sources(dist, checkout=Path(".")):
 
 
 def build(dist, cache):
+    from packages.tools.ci import manual_catalog
+
     public = Path("packages/frontend/public")
     if {p.name for p in public.iterdir()} != {"index.html", "ui.css"} or 'href="/ui.css"' not in (
         public / "index.html"
@@ -330,6 +332,8 @@ def build(dist, cache):
         "".join(f"{key} = {value!r}\n" for key, value in editor_contract().items())
     )
     files["/editor_contract.py"] = "./editor_contract.py"
+    (dist / "manual.json").write_bytes(manual_catalog.serialize(manual_catalog.build()))
+    files["/manual.json"] = "./manual.json"
     (dist / "pyscript.json").write_text(
         json.dumps({"interpreter": "/vendor/pyodide/pyodide.mjs", "files": files}, sort_keys=True)
     )

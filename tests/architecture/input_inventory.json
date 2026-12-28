@@ -2,6 +2,24 @@
   "scope": "配布するPython画面の入力宣言。ホスト認証画面は対象外。静的台帳の一致を実試験の合格と混同せず、remainingの項目を未検証として残す。",
   "entries": [
     {
+      "screens": "操作ガイドの条件別記事",
+      "sites": [
+        "pages.manual:directory:input:'manual-search'"
+      ],
+      "inputs": [
+        "manual-search"
+      ],
+      "form_fields": [],
+      "contract": "条件IDと操作の語句を80文字まで受け付け、検索後のURLから絞り込みを復元する。",
+      "non_form_reason": "許可された記事を端末内で絞り込む。業務データの保存を伴わない。",
+      "evidence": [
+        "tests/e2e/flows/articles421.cjs#[manual-screen-permissions]",
+        "tests/e2e/flows/articles421.cjs#[manual-search-restored]"
+      ],
+      "remaining": [],
+      "operations": []
+    },
+    {
       "screens": "タスク・問い合わせ",
       "sites": [
         "app:task_board:field:'reply-' + row['id'] | (kind, row) in cards"
