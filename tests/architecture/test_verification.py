@@ -144,7 +144,7 @@ def test_evidence_fan_in():
         assert "fonts-noto-cjk" in commands and "fc-list :lang=ja" in commands
     assert jobs["native-pyodide-unit"]["needs"] == ["distribution-core"]
     assert all(
-        jobs[name]["needs"] == ["distribution-core"] and jobs[name]["timeout-minutes"] == 25 for name in parts
+        jobs[name]["needs"] == ["distribution-capture"] and jobs[name]["timeout-minutes"] == 25 for name in parts
     )
     assert jobs["native-coverage"]["needs"] == ["distribution-core", *parts]
     assert jobs["native-coverage"]["timeout-minutes"] == 10

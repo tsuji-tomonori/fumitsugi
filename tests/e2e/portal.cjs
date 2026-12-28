@@ -23,6 +23,20 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       return;
     }
     const {captureOn,captured,complete}=require("./guide_capture.cjs").createCapture("portal");
+    const part=process.env.FUMITSUGI_PORTAL_PART;
+    const selected=part?.split(",");
+    const measured=[];
+    async function scenario(name,run) {
+      if(selected&&!selected.includes(name)) return;
+      const before=new Set(captured),started=Date.now();
+      console.log("Portal scenario",name,"start");
+      await run();
+      measured.push({name,images:[...captured].filter(id=>!before.has(id)),elapsed_ms:Date.now()-started});
+      console.log("Portal scenario",name,"complete",measured.at(-1).elapsed_ms);
+    }
+    const operationPython = process.env.FUMITSUGI_BROWSER_PYTHON
+      || path.resolve(process.env.VIRTUAL_ENV || ".venv", "bin/python");
+    await scenario("journey", async()=>{
     await require("./privacy_control.cjs")(browser);
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
@@ -65,8 +79,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await loginPage.getByRole("heading",{name:"文継にログイン"}).waitFor();
     assert.equal(await loginPage.evaluate(() => localStorage.getItem("access")),null);
     await loginContext.close();
+    });
     const context = await browser.newContext({locale:"ja-JP"});
-    const portal = "http://127.0.0.1:8042/";
+    const portal = "http://127.0.0.1:"+(process.env.FUMITSUGI_TEST_PORT||"8042")+"/";
     await context.addInitScript(() => {
       const original = window.fetch.bind(window);
       // 実APIへの保存を一時停止し、応答待ちの間の再操作を確認する。
@@ -100,7 +115,6 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       await page.goto(url);
       await page.locator(".workspace").waitFor();
     }
-    await switchActor("browser-fixture");
     async function capture(id,target) { return captureOn(page,id,target); }
     const take = (id, selector) => comparison.take(page,id,page.locator(selector).first());
     const groups = {"文書":"文書を探す","質問":"文書を探す","操作ガイド":"文書を探す",
@@ -121,6 +135,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     }
     const docLink = name => page.locator("article").getByRole("link",{name,exact:true});
     const button = name => page.getByRole("button", {name, exact:true});
+    await scenario("publication", async()=>{
+    await switchActor("browser-fixture");
     await page.getByRole("heading", {name:"文書",exact:true}).waitFor();
     await capture("search", page.locator("#search"));
     await page.setViewportSize({width:1280,height:720});
@@ -1231,6 +1247,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#my-display").waitFor();
     assert.equal(await page.locator("#my-display").inputValue(),"編集担当");
     await capture("94-profile-saved", page.locator("#my-display"));
+    });
+    await scenario("editor", async()=>{
     for (const scene of await require("./rich_editor.cjs")(browser, portal, undefined, captureOn)) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
@@ -1257,6 +1275,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       captured.add(id);
     }
     await require("./flows/list_return112.cjs")(browser, portal,captureOn);
+    });
+    await scenario("attachments", async()=>{
     const files = await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined, "build/evidence/screenshots", captureOn);
     for (const scene of files.screenshots) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
@@ -1267,8 +1287,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/markdown_bounds115.cjs")(browser, portal);
     await require("./flows/legacy_route_bounds115.cjs")(browser, portal);
     await require("./flows/draft_feedback145.cjs")(browser, portal,captureOn);
-    await require("./flows/navigation116.cjs").accountRoles(browser,portal,captureOn);
-    await require("./flows/navigation116.cjs").accountWorkRoles(browser,portal,captureOn);
+    });
+    await scenario("audit", async()=>{
     const overview = await require("./flows/usage126.cjs")(browser, portal, "build/evidence/screenshots",{
       checkpoint:async (stage,auditorPage,document)=> {
         if(stage==="after-membership-move") {
@@ -1283,6 +1303,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
+    await require("./flows/navigation116.cjs").accountRoles(browser,portal,captureOn);
+    await require("./flows/navigation116.cjs").accountWorkRoles(browser,portal,captureOn);
     const auditScreens = await require("./flows/audit114.cjs")(browser, portal, "build/evidence/screenshots",captureOn);
     for (const scene of auditScreens) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
@@ -1303,9 +1325,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
+    });
+    await scenario("operations", async()=>{
     await require("./flows/operation_evidence94.cjs")({portal,context,switchActor,currentPage:()=>page,go,capture});
-    const operationPython = process.env.FUMITSUGI_BROWSER_PYTHON
-      || path.resolve(process.env.VIRTUAL_ENV || ".venv", "bin/python");
     const operationContext = {portal,context,switchActor,currentPage:()=>page,capture,python:operationPython};
     await require("./flows/operation_edges94.cjs")(operationContext);
     await require("./flows/operation_reader94.cjs")(operationContext);
@@ -1316,7 +1338,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal, captureOn);
     await require("./flows/bulletin115.cjs")(browser, portal, captureOn);
     await require("./flows/profile_input115.cjs")(browser, portal, captureOn);
+    });
+    await scenario("trace", async()=>{
     await require("./flows/trace99_policy.cjs")(browser, portal, captureOn);
+    });
+    await scenario("forms", async()=>{
     await require("./flows/approval_preview105.cjs")(browser, portal, captureOn);
     await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);
     await require("./flows/editor_limits115.cjs")(browser, portal, captureOn);
@@ -1331,6 +1357,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     }
     await require("./flows/form_retry115.cjs")(browser, portal, captureOn);
     await require("./flows/review_authority115.cjs")(browser, portal, captureOn);
+    });
+    await scenario("knowledge", async()=>{
     await require("./flows/publication_integrity100.cjs")(browser,portal,captureOn,operationPython);
     await require("./flows/authorization_gap100.cjs")(browser,portal,captureOn);
     await require("./flows/knowledge_gap100.cjs")(browser,portal,captureOn);
@@ -1345,7 +1373,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const formattedLinks=await require("./flows/formatted_link196.cjs")(browser,portal,captureOn);
     assert.deepEqual(formattedLinks,[1280,390]);
     await require("./flows/share_task100.cjs")(browser,portal,captureOn,operationPython);
-    complete();
+    });
+    if (!selected) complete();
+    else {
+      assert.deepEqual(measured.map(row=>row.name),selected);
+      const {source,port}=JSON.parse(process.env.FUMITSUGI_E2E_TRACE);
+      const attempt=Number(process.env.GITHUB_RUN_ATTEMPT);
+      fs.writeFileSync(process.env.FUMITSUGI_PORTAL_REPORT,JSON.stringify({source,port,attempt,nodes:measured}),{flag:"wx"});
+    }
   } finally {
     await browser.close();
   }

@@ -51,6 +51,15 @@ def execute(stage, *, trace=None, guide_ranges=None):
         env = trace.environment(stage, env)
     if guide_ranges is not None:
         env = guide_ranges.environment(stage, env)
+    if stage == "portal" and "FUMITSUGI_PORTAL_WORKERS" in env:
+        from packages.tools.ci.portal_shards import capture
+
+        if trace is None or guide_ranges is None:
+            raise ValueError("分割撮影にはPythonとNodeの同時計測が必要です。")
+        elapsed, guide_ranges.stages[stage] = capture(
+            env, guide_ranges.expected, int(env["FUMITSUGI_PORTAL_WORKERS"])
+        )
+        return elapsed
     started = monotonic()
     subprocess.run(["node", *COMMANDS[stage]], env=env, check=True)
     elapsed = round((monotonic() - started) * 1000)
@@ -71,9 +80,11 @@ def run(source, workers, report=RUN_RECEIPT, runner=execute, *, stages=tuple(COM
         rows = []
         for stage in stages:
             print(f"Browser stage {stage} start", flush=True)
-            elapsed = runner(stage)
+            observation = runner(stage)
+            record = observation if isinstance(observation, dict) else {"elapsed_ms": observation}
+            elapsed = record["elapsed_ms"]
             print(f"Browser stage {stage} complete ({elapsed} ms)", flush=True)
-            rows.append({"id": stage, "result": "成功", "elapsed_ms": elapsed})
+            rows.append({"id": stage, "result": "成功", **record})
         return rows
 
     if stages == GUIDE_STAGES:

@@ -9,10 +9,14 @@ git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 helper="$RUNNER_TEMP/archive_storage.py"
 cp -- packages/tools/ci/archive_storage.py "$helper"
 git switch --orphan verification-archive
+git config --local remote.origin.promisor true
+git config --local remote.origin.partialclonefilter blob:none
+git sparse-checkout init --cone
+git sparse-checkout set "commits/$GITHUB_SHA"
 for attempt in 1 2 3 4 5; do
   remote=$(git ls-remote --heads origin refs/heads/evidence)
   if [[ -n "$remote" ]]; then
-    git fetch --depth=1 origin refs/heads/evidence
+    git fetch --filter=blob:none --depth=1 origin refs/heads/evidence
     git reset --hard FETCH_HEAD
   fi
   dest="commits/$GITHUB_SHA"

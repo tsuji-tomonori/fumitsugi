@@ -69,7 +69,18 @@ def check_native_parts(jobs):
         job = jobs[name]
         expected = f"{ROOT}native-spreadsheet-coverage-part-{part}.json"
         if (
-            job.get("needs") != ["distribution-core"]
+            job.get("needs") != ["distribution-capture"]
+            or not any(
+                step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-capture.outputs.artifact }}"
+                and step["with"].get("digest-mismatch") == "error"
+                for step in job["steps"]
+            )
+            or not any(
+                "core_capture native-input" in step.get("run", "")
+                and step.get("env", {}).get("CAPTURE_PRODUCER")
+                == "${{ toJSON(needs.distribution-capture.outputs) }}"
+                for step in job["steps"]
+            )
             or artifact_paths(jobs, name) != [expected]
             or not any(f"--collect-part {part}" in step.get("run", "") for step in job["steps"])
         ):

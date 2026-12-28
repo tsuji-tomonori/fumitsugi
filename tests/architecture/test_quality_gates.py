@@ -1033,6 +1033,29 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "-b", "main", str(checkout)], check=True)
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    older = tmp_path / "older"
+    subprocess.run(["git", "init", "-q", "-b", "evidence", str(older)], check=True)
+    (older / "commits/earlier").mkdir(parents=True)
+    (older / "commits/earlier/item").write_text("保管済み")
+    (older / "README.md").write_text("- 以前の記録\n")
+    subprocess.run(["git", "-C", str(older), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(older),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "earlier",
+        ],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(older), "push", str(bare), "evidence"], check=True)
+    subprocess.run(["git", "-C", str(bare), "config", "uploadpack.allowFilter", "true"], check=True)
     shell_dir = checkout / "packages/tools/ci"
     shell_dir.mkdir(parents=True)
     (shell_dir / "archive_storage.py").write_text(helper)
@@ -1067,6 +1090,12 @@ def test_archive_recovery(tmp_path, expected_error, monkeypatch):
         "GITHUB_STEP_SUMMARY": str(runner / "summary"),
     }
     subprocess.run(["bash", str(shell_dir / "publish_evidence.sh")], cwd=checkout, env=env, check=True)
+    assert not (checkout / "commits/earlier").exists()
+    assert "- 以前の記録" in (checkout / "README.md").read_text()
+    assert (
+        subprocess.check_output(["git", "-C", str(bare), "show", "evidence:commits/earlier/item"], text=True)
+        == "保管済み"
+    )
     copied = checkout / "commits" / source["sha"]
     assert storage.verify(copied, limit=limit) == pointers
     assert not (shell_dir / "archive_storage.py").exists()

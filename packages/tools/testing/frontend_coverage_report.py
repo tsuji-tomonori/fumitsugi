@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+from io import BytesIO
 from pathlib import Path
 
 from packages.tools.build_frontend import SHARED_MODELS, SOURCE
@@ -330,11 +331,20 @@ def verify_checkout(result, checkout=None):
     sources = {entry["source"] for entry in inventory.values()}
     if not actual or actual != sources:
         raise ValueError("計測対象が確定コミットの配布Pythonと一致しません。")
+    requests = "".join(f"{commit}:{entry['source']}\n" for entry in inventory.values())
+    stream = BytesIO(
+        subprocess.check_output([*git, "cat-file", "--batch=%(objecttype) %(objectsize)"], input=requests.encode())
+    )
     for entry in inventory.values():
         path = entry["source"]
-        content = subprocess.check_output([*git, "cat-file", "blob", commit + ":" + path])
-        if hashlib.sha256(content).hexdigest() != entry["sha256"]:
+        header = re.fullmatch(rb"blob ([0-9]+)\n", stream.readline())
+        if not header:
+            raise ValueError(f"確定コミットのファイルを取得できません: {path}")
+        content = stream.read(int(header[1]))
+        if stream.read(1) != b"\n" or hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise ValueError(f"確定コミットと計測対象のハッシュが不一致です: {path}")
+    if stream.read():
+        raise ValueError("確定コミットの一括取得に余分なデータがあります。")
 
 
 if __name__ == "__main__":
