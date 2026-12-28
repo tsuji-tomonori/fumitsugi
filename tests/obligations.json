@@ -456,7 +456,7 @@
     "QA-416": ["tests/test_storage.py::test_cleanup_preflight_and_restart", 1, 30, 10, "fe037e85b9dec5fa02cefab6aa9e0d47bb4fd31df6384c2b71436598581a3489"],
     "QA-428": ["tests/architecture/test_portal_shards.py::test_portal_shards", 1, 13, 20, "c8c438e063b55c2515598eab05f7193b0069470bef080f4e3d9f4dda19e89deb"],
     "QA-511": ["tests/architecture/test_obligations.py::test_obligation_graph", 1, 18, 11, "cb0a0e9e6cb54bcc773ce93ba3b57a73252cd31aca832e4211ff9dfbb96a28e0"],
-    "QA-512": ["tests/architecture/test_obligations.py::test_obligation_runtime", 1, 22, 2, "01bcbdaaaea21712306138cf7c8487ed7241eeef553f11b048c85a6242c0823d"],
+    "QA-512": ["tests/architecture/test_obligations.py::test_obligation_runtime", 1, 26, 2, "e2a2d0df2e25e58860068c61c51235deae27650c310835f4aa19e12e90c890a2"],
     "QA-513": ["tests/architecture/test_obligations.py::test_obligation_scope", 1, 12, 14, "5b1709e695250a488980e09100aff57491b87129f73d292748d755e87155191b"],
     "QA-514": ["tests/architecture/test_decision_space.py::test_decision_space", 1, 12, 3, "62b3199e1dd2364c5fa65aabed93a4a42f92dfb4b4b5704525bb296526d21c77"],
     "QA-515": ["tests/architecture/test_decision_space.py::test_decision_examples", 1, 11, 6, "63fbde4560a091f95626d2e47cda44f9235a0bf82853b4a29ef11266d927cafc"],
