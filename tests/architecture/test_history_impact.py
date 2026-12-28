@@ -900,9 +900,21 @@ def test_pr_impact_declaration(expected_error, tmp_path, monkeypatch):
     import yaml
 
     workflow = Path(".github/workflows/check.yml").read_text()
-    assert "edited" in workflow.split("pull_request:", 1)[1].split("branches:", 1)[0]
-    # 本文編集で起動する実CLIと、同一関数内の3検査の接続を静的に照合する。
-    # CLI実行結果とは別であり、単にワークフローに文字列があるだけでは足りない。
+    review = yaml.safe_load(Path(".github/workflows/review.yml").read_text())
+    assert review[True]["pull_request"] == {"types": ["edited"], "branches": ["main"]}
+    assert "edited" not in yaml.safe_load(workflow)[True]["pull_request"]["types"]
+    assert any(
+        step.get("run") == "uv run --locked python -m packages.tools.ci.review_check"
+        for step in review["jobs"]["review"]["steps"]
+    )
+    checker = ast.parse(Path("packages/tools/ci/review_check.py").read_text())
+    [main] = [node for node in checker.body if isinstance(node, ast.FunctionDef) and node.name == "main"]
+    assert any(
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Call)
+        and ast.unparse(statement.value.func) == "gates.references"
+        for statement in main.body
+    )
     jobs = yaml.safe_load(workflow)["jobs"]
     assert any(
         step.get("run") == "uv run --locked python -m packages.tools.ci.gates references"

@@ -239,7 +239,7 @@
     "QA-100": ["tests/architecture/test_reachability.py::test_asset_entry_references", 1, 4, 0, "fb50dac18b99af8f795fd1ece86a524202422f56e75577ceefacd337d6fedc55"],
     "QA-101": ["tests/architecture/test_reachability.py::test_reachability_same_source_report", 1, 7, 4, "158e56911fa6f8919a21eb5de0060c88537bd05a39363120b2c88921400651a9"],
     "QA-102": ["tests/architecture/test_history_impact.py::test_implementation_requirement_reverse_history", 1, 20, 0, "67595a036c672cd3bd09bc1174a6b66ed1438cc71a42290923998ab19ba7955e"],
-    "QA-103": ["tests/architecture/test_history_impact.py::test_pr_impact_declaration", 1, 10, 4, "376f9c23c35aae808aae5e456974642c4c87fe0e4bdebf51c71aacd572a045f1"],
+    "QA-103": ["tests/architecture/test_history_impact.py::test_pr_impact_declaration", 1, 13, 4, "fc5814f3c0d4d08df8d1578d836ed698eb75dcffc6275d882a34f46486b7ffae"],
     "QA-104": ["tests/architecture/test_frontend_coverage_report.py::test_extended_browser_fixtures_are_isolated", 1, 3, 0, "79a31d35c373191b65d9936585febeaa15ccf8d0543d62daf1c2abab52d73eb9"],
     "QA-110": ["tests/architecture/test_screen_routes99.py::test_screen_route_inventory", 1, 25, 6, "2a6fe88532bd22ba40b0ed098236ef0385e4de06411a2e172ffa67a31c6aa5d8"],
     "QA-111": ["tests/architecture/test_screen_routes99.py::test_reader_action_receipt", 1, 2, 3, "914a088434412d22433c8faf2908f55be5a02dc784b203255b4dd0f8ba6fa486"],
