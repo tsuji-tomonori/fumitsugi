@@ -36,14 +36,22 @@ def test_ui_control_contract(expected_error):
         ('t.button("閉じる")', "直接生成"),
         ("b = t.button", "直接生成"),
         ('document.createElement("button")', "直接生成"),
+        ('document.createElement("BUTTON")', "直接生成"),
         ('getattr(t, "button")("削除")', "直接生成"),
         ("from puepy import button as raw", "直接生成"),
+        ('from puepy import button\nbutton("一覧", visit)', "直接生成"),
+        ('from components.controls import view_button as action\naction("削除", t)', "直接生成"),
+        ('from components.ui import button\nact = button\nact("停止", save_group)', "直接生成"),
+        ('controls.view_button("失効", t)', "直接生成"),
+        ('dom_button("edit", document)', "未登録"),
+        ('button("表示")', "未登録"),
         ('button("   ", save_group)', "空"),
         ("view_button()", "空"),
         ('edit_button("変更", aria_label="")', "空"),
         ('view_button("文書", role="menu")', "上書き"),
         ('button("変更",unknown)', "未登録"),
         ('view_button("利用停止")', "危険操作"),
+        ('view_button("表示", t, classes="danger")', "危険操作"),
         ('button("保存",save_group,style="danger")', "危険操作"),
     ):
         with expected_error(ValueError, match=message):
@@ -71,11 +79,26 @@ def test_ui_control_styles(expected_error):
         (".entry{gap:6px}", "余白"),
         ("@media screen{.row{z-index:300}}", "重ね順"),
         ("button{color:#abc}", "固定色"),
+        ("button{color:RED}", "固定色"),
+        ("a{border-bottom:1px solid salmon}", "固定色"),
+        ("button{background:lab(60% 40 0)}", "固定色"),
+        ("button{background-image:linear-gradient(var(--page),blue)}", "固定色"),
+        ("button{color:var(--error,red)}", "固定色"),
+        ("button{background:var(--no-such-color)}", "未定義"),
+        (".row{gap:var(--gap-missing)}", "未定義"),
+        (".entry{z-index:var(--layer-missing)}", "未定義"),
+        (".entry{--layer-sticky:200}", "上書き"),
+        (".row{--error:salmon}", "上書き"),
+        (".row{--tone:red;color:var(--tone)}", "色変数"),
+        ("button.danger{color:inherit}", "不足"),
+        (":focus-visible{outline:none}", "不足"),
         ("@keyframes paint { to { background: rgb(2 3 5); }}", "固定色"),
         ("button{column-gap:var(--gap,3px)}", "余白"),
     ):
         with expected_error(ValueError, match=message):
             ui.stylesheet(css + fault)
+    ui.stylesheet(css + ".chip{border:2px solid currentColor;color:var(--ink);z-index:var(--layer-sticky)}")
+    ui.stylesheet(css + ".banner{background:linear-gradient(90deg, var(--ink), var(--surface))}")
     for declaration in ("var(--action-padding)", "outline: 3px solid var(--focus)", "button.danger:", ".entry {"):
         with expected_error(ValueError, match="不足"):
             ui.stylesheet(css.replace(declaration, "unused"))
