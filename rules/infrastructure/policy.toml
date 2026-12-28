@@ -1,0 +1,31 @@
+[[rule]]
+id = "DEV-042"
+name = "合成した資源と管理主体・タグ・容量の由来を記録する"
+targets = ["packages/infra/*.py", "packages/tools/ci/capacity*.py"]
+risk = "自動生成された資源の目的や割当余力を見誤る"
+reason = "構成の参照を追いサービス上限と取得できた割当を分ける"
+exception = "タグ非対応と取得不能を余裕ありにしない"
+positive = "元の構成から同じ資源と上限を引く"
+negative = "不明な依存先と上限超過"
+conditions = ["OPS-070", "OPS-071", "OPS-072", "QA-151", "QA-282", "QA-050", "OPS-001", "ACCESS-019", "ACCESS-018", "OPS-011", "OPS-010", "ACCESS-020", "ACCESS-021", "ACCESS-022", "OPS-040", "OPS-044", "OPS-049", "OPS-054", "OPS-050", "QA-220", "OPS-064", "QA-146", "QA-206", "QA-208", "QA-253", "QA-266", "QA-376"]
+job = "distribution-core"
+step = "LambdaをビルドしCDKを合成"
+command = "packages.tools.ci.capacity"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-043"
+name = "配布する関数を空の展開先から再構築する"
+targets = ["packages/tools/build_lambda.py", "packages/tools/testing/lambda_build_coverage.py", "packages/model/encoder/*"]
+risk = "開発環境だけで補った依存が本番で不足する"
+reason = "アーカイブの内容と配布単位の指紋を検査する"
+exception = "ローカルの計測用ライブラリは配布対象外"
+positive = "同じ入力で一致するレイヤー"
+negative = "証明書やモジュールの欠落と再生成差分"
+conditions = ["OPS-012", "QA-221", "QA-057", "QA-243"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"

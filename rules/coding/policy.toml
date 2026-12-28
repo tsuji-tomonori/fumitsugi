@@ -1,0 +1,31 @@
+[[rule]]
+id = "DEV-017"
+name = "Pythonの書式と対象バージョンを統一する"
+targets = ["packages/**/*.py", "tests/**/*.py", "pyproject.toml"]
+risk = "再現不能な構文や機械的な差分が混入する"
+reason = "固定版のRuffで書式と構文を再検査する"
+exception = "同梱した第三者資材とビルド出力は書き換えない"
+positive = "整形済みのロック版"
+negative = "構文違反または整形差分"
+conditions = ["QA-008", "QA-558"]
+job = "quality"
+step = "書式と型を検査"
+command = "ruff check ."
+basis = "pep8"
+threshold = "行幅115は既存の画面定義や日本語条件を読みやすくするための設定。PEP 8の指定値ではなく直接の実証はない。"
+
+[[rule]]
+id = "DEV-018"
+name = "型検査は正常なSDK利用と型の誤りを区別する"
+targets = ["packages/model/src/decision.py", "packages/tools/testing/type_detection.py"]
+risk = "検査器の設定ミスで誤った呼出しが通過する"
+reason = "厳密な型と固定したスタブの対照例を使う"
+exception = "動的な画面APIは専用の検査範囲で確認する"
+positive = "正しい引数の呼出し"
+negative = "異なる引数型と戻り値"
+conditions = ["QA-028", "QA-008"]
+job = "quality"
+step = "書式と型を検査"
+command = "packages.tools.testing.type_detection"
+basis = "project"
+threshold = "数値による判定は設けない"

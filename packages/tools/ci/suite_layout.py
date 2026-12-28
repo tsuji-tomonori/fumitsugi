@@ -142,6 +142,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_development.py": ("開発規則の適用範囲・実行・採否", ("tools",)),
     "tests/architecture/test_tutorial.py": ("合成動画の素材・版と配布原本", ("tools",)),
     "tests/architecture/test_sql_meaning.py": ("SQLの抽象意味と実DB", ("tools",)),
     "tests/architecture/test_lean_proofs.py": ("業務定理の信頼基点と独立再検査", ("tools",)),

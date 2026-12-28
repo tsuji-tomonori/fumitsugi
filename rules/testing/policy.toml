@@ -1,0 +1,143 @@
+[[rule]]
+id = "DEV-004"
+name = "指定の検査式が検出した変異だけを合格にする"
+targets = ["packages/tools/testing/mutation.py", "tests/**/*.py"]
+risk = "起動失敗を欠陥検出と誤認する"
+reason = "正常実行と対象JUnitの失敗箇所を突き合わせる"
+exception = "等価または判定不能の変異を検出に数えない"
+positive = "指定したテストの該当失敗"
+negative = "別のテストで発生した失敗"
+conditions = ["QA-033", "QA-530", "QA-235", "QA-360"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "packages.tools.testing.mutation"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-007"
+name = "配布ごとに行と分岐の単体下限を判定する"
+targets = ["packages/*/**/*.py", "pyproject.toml"]
+risk = "集約値が未計測ファイルや一領域の不足を隠す"
+reason = "独立した対象と実測値を分けて比較する"
+exception = "別実行環境は専用計測とその除外理由を照合する"
+positive = "独立した各領域が下限に一致"
+negative = "一領域の未達と未収録"
+conditions = ["QA-040", "QA-012", "QA-025", "QA-076", "QA-189", "QA-241", "QA-116", "QA-117", "QA-123", "QA-126", "QA-128", "QA-130", "QA-175", "QA-181", "QA-183", "QA-180", "QA-186", "QA-188", "QA-191", "QA-193", "QA-195", "QA-197", "QA-199", "QA-201", "QA-205", "QA-207", "QA-209", "QA-211", "QA-213", "QA-215", "QA-217", "QA-219", "QA-223", "QA-225", "QA-227", "QA-229", "QA-231", "QA-233", "QA-222", "QA-236", "QA-264", "QA-268", "QA-346", "QA-064", "QA-061", "QA-062", "QA-063", "QA-065", "QA-067", "QA-066", "QA-104", "QA-132", "QA-144", "QA-239", "QA-272", "QA-362"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "packages.tools.testing.coverage_gate --unit"
+basis = "coverage"
+threshold = "行90％・分岐85％は既存の品質契約を維持するための値。計測方法の資料は当該数値の有効性を直接裏付けない。"
+
+[[rule]]
+id = "DEV-008"
+name = "欠陥の負例と既存の正常操作を対で再生する"
+targets = ["tests/**/*.py", "packages/tools/testing/*.py"]
+risk = "誤った入力を一律拒否する実装が通る"
+reason = "同一の業務条件で既存の成功を残す"
+exception = "個別の外部配送は再生する合成操作に含めない"
+positive = "正常データで処理が継続する"
+negative = "意図した障害経路を通らない"
+conditions = ["QA-038"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-049"
+name = "実際に到達した検査式だけを条件別に記録する"
+targets = ["packages/tools/testing/condition_results.py", "packages/tools/testing/obligation_runtime.py", "tests/**/*.py"]
+risk = "真の定数や未実行の検査式で合格になる"
+reason = "収集した項目、意味のある検査、例外の観測結果を突き合わせる"
+exception = "補助関数の失敗を別条件の成功に流用しない"
+positive = "観測した値または指定した例外の照合"
+negative = "自己比較、未到達と試験のスキップ"
+conditions = ["QA-022", "QA-058", "QA-248", "QA-512", "QA-004"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "packages.tools.testing.condition_results"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-050"
+name = "同じ先端の全ブラウザー区間を重複なく集約する"
+targets = ["packages/tools/ci/portal_shards.py", "packages/tools/ci/browser_runs.py", "tests/e2e/*.cjs"]
+risk = "欠測した区間や別の原画で撮影済みになる"
+reason = "独立した分母、役割、実行元と画像・通信を照合する"
+exception = "表計算は専用の隔離原本を別に検査する"
+positive = "全区間と原画の同版集計"
+negative = "空の分割と重複したシナリオ"
+conditions = ["QA-428", "QA-054", "QA-059", "QA-060", "QA-096", "QA-055", "QA-056", "QA-071", "UI-205", "QA-288", "QA-276"]
+job = "distribution-capture"
+step = "ブラウザーで公開・引用・閲覧集計を確認"
+command = "packages.tools.ci.browser_runs"
+basis = "project"
+threshold = "同時2工程は同じCIでの実測と失敗状況から選ぶ。全環境で最速になることを示す研究上の値ではない。"
+
+[[rule]]
+id = "DEV-051"
+name = "変更の有無にかかわらず必須の検査結果を全て照合する"
+targets = [".github/workflows/*.yml", "packages/tools/ci/gates.py", "packages/tools/ci/acceptance_verdict.py"]
+risk = "未実行の検査を合格と誤って扱う"
+reason = "同一先端で必須の集約と配備前判定を通す"
+exception = "部分再試行でも別SHAの結果は流用しない"
+positive = "全ての必須工程の成功"
+negative = "未実行、失敗、別版の測定値"
+conditions = ["QA-008", "QA-010", "QA-014", "QA-020", "QA-025", "QA-015"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-052"
+name = "入力と出力を全HTTP操作の受入結果に結び付ける"
+targets = ["packages/tools/testing/http_contracts.py", "packages/backend/src/api.py", "tests/test_http_contracts.py"]
+risk = "例示した通信と実際の応答や検査が異なる"
+reason = "登録したHTTP操作を実際の要求と判定箇所に対応させる"
+exception = "非同期の待ち行列は別の処理経路で観測する"
+positive = "実通信の列と応答の検査が一致"
+negative = "余分な要求と検査式の欠落"
+conditions = ["QA-011", "QA-251", "QA-092", "QA-068", "QA-070"]
+job = "acceptance"
+step = "受入テストと分岐カバレッジを検査"
+command = "--junitxml=build/evidence/tests.xml"
+basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-053"
+name = "各画面の単体検査に実装由来の入出力を使う"
+targets = ["tests/architecture/test_portal.py", "packages/frontend/src/web_app/*.py"]
+risk = "部品を置き換えた際に編集中の値を失う"
+reason = "境界値・再試行と表示内容を実部品から確認する"
+exception = "実サーバーへの通信はブラウザー検査で確認する"
+positive = "編集中の長い入力を保持する"
+negative = "入力訂正中の値の消失と保存先の取り違え"
+conditions = ["UI-087", "UI-092", "UI-001", "UI-068", "UI-069", "UI-077", "UI-076", "UI-072", "UI-080", "UI-081", "UI-082", "UI-083", "UI-075", "UI-074", "UI-073", "UI-070", "UI-079", "UI-078", "UI-071", "UI-063", "UI-066", "UI-067", "QA-312", "QA-342", "QA-356", "UI-059", "UI-002", "UI-060", "UI-056", "UI-003", "ACCESS-035", "UI-037", "PUB-033", "UI-035", "UI-036", "UI-053", "UI-061", "UI-062", "PUB-048", "QA-133", "QA-157", "QA-160", "QA-196", "QA-166", "QA-384", "QA-368"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "wcag"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-054"
+name = "検証と配布の全原本を同じ実行と対象版に拘束する"
+targets = ["packages/tools/ci/*.py", "tests/architecture/test_distribution.py"]
+risk = "別の版の計測を混ぜて未検証の修正を配布する"
+reason = "経路別の生成元を対象版、試行、担当検査で突き合わせる"
+exception = "独立した旧版読取試験の比較元は別識別子として明記する"
+positive = "同じ入力からの再生成"
+negative = "古い版と欠落した区間"
+conditions = ["QA-021", "QA-026", "QA-249", "OPS-015", "QA-052", "QA-069", "KNOW-042", "QA-145", "QA-261", "QA-413", "QA-023", "QA-027", "QA-032", "QA-178", "QA-074", "QA-075", "QA-077", "QA-177", "QA-097", "QA-098", "QA-408", "QA-255", "QA-073", "OPS-057"]
+job = "reports"
+step = "設計資料・項目別証跡を生成し、本文と実行結果を照合"
+command = "packages.tools.ci.provenance stamp verification"
+basis = "project"
+threshold = "数値による判定は設けない"

@@ -1,0 +1,31 @@
+[[rule]]
+id = "DEV-005"
+name = "Gitで機密値と共有履歴を保護する"
+targets = [".githooks/*", ".github/workflows/check.yml"]
+risk = "機密値や履歴の破壊が共有先に伝播する"
+reason = "ローカルのフックとCIの再検査を併用する"
+exception = "試験内のダミーは許可した配置と形式に限る"
+positive = "安全な差分と通常の送信"
+negative = "禁止した秘密値と強制送信"
+conditions = ["QA-035"]
+job = "quality"
+step = "Gitフックのテキストと機密情報を検査"
+command = "secrets --scan"
+basis = "ssdf"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-016"
+name = "全追跡ファイルと受入試験を責務ごとに配置する"
+targets = ["packages/**/*", "tests/**/*", ".github/workflows/*.yml", ".githooks/*", ".agents/**/*", ".github/*", "*", "deploy/*", "demo/*", "rules/**/*.toml"]
+risk = "新しいパッケージやテストが計測対象から漏れる"
+reason = "追跡ファイルと配布責務・テスト収集を照合する"
+exception = "エンコーダーは専用の依存とビルドを維持する"
+positive = "登録済みパスと担当領域"
+negative = "未知のパッケージと誤ったテスト配置"
+conditions = ["QA-018", "QA-051", "QA-189"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "project"
+threshold = "数値による判定は設けない"
