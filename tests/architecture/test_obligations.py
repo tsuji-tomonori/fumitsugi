@@ -128,6 +128,7 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
                 db.put("profile", {"id": "secret-id", "name": "private-value"})
                 assert db.get("profile", "secret-id")["name"] == "private-value"
                 db.sql("SELECT 1")
+                list(db.document_audit("missing"))
             worker.process("missing")
         follow = SimpleNamespace(nodeid="test::second", user_properties=[])
         with contextmanager(plugin.pytest_runtest_call)(follow):
@@ -137,9 +138,15 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
     assert key == "obligation" and result["source"] == source and result["attempt"] == 3
     assert result["node"] == "test::first" and "secret-id" not in raw and "private-value" not in raw
     assert any(file == runtime.STORE for file, _ in result["calls"])
-    assert any(verb == "INSERT" and kind == "profile" for _, _, verb, kind in result["sql"])
+    assert all(type(column) is int and column > 0 for _, _, column, _, _ in result["sql"])
+    assert any(verb == "INSERT" and kind == "profile" for _, _, _, verb, kind in result["sql"])
     assert any(kind == "outbox" for _, _, _, kind in result["sites"])
     assert ["process", "SELECT", "outbox"] in result["entry_sql"]
+    audit = [(line, col) for _, line, col, _, kind in result["sql"] if kind == "audit"]
+    assert len(audit) == 3 and len({line for line, _ in audit}) == 2
+    assert all(
+        [runtime.STORE, line, col] in [s["entry"] for s in scope.statements().values()] for line, col in audit
+    )
     assert not json.loads(follow.user_properties[0][1])["sql"]
     assert runtime.sql_point(SimpleNamespace(f_back=None)) is None
     import sys
@@ -163,7 +170,7 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
         patch.setattr(runtime, "location", lambda code: (runtime.STORE, 1))
         observer.observe(Store.sql.__code__, 0)
         observer.observe(Store.get.__code__, 0)
-        assert next(iter(observer.sql))[2:] == ("SELECT", kind)
+        assert next(iter(observer.sql))[3:] == ("SELECT", kind)
         assert next(iter(observer.sites))[2:] == ("get", kind)
         assert query and args == (kind,)
     assert (
@@ -192,7 +199,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
         "entry_sql": [["process", "INSERT", "outbox"]],
         "sites": [[str(path), 2, "put", "doc"]],
         "sql": [
-            [str(path), 2, verb, kind]
+            [str(path), 2, 0, verb, kind]
             for verb, kind in (("INSERT", "outbox"), ("INSERT", "rev"), ("UPDATE", "doc"))
         ],
     }
@@ -216,7 +223,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
         "kinds": dict.fromkeys(["doc", "outbox", "rev"]),
         "tables": {"entries": []},
         "handlers": {"worker": {"entry": entry, "condition": cid}},
-        "sql": {"key": {"entry": [str(path), 2], "syntax": ["put", "UPDATE"]}},
+        "sql": {"key": {"entry": [str(path), 2, 0], "syntax": ["put", "UPDATE"]}},
         "ddl": "entries",
         "sites": [],
         "retired": {},
@@ -293,7 +300,8 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
         ("http", []),
         ("sites", [[str(path), 2, "put", "x"]]),
         ("http", [["POST", "/doc", 200]]),
-        ("sql", [[str(path), 2, "DELETE", "x"]]),
+        ("sql", [[str(path), 2, 0, "DELETE", "x"]]),
+        ("sql", [[str(path), 2, None, "INSERT", "outbox"]]),
     ):
         with expected_error(ValueError):
             build({node: events[node] | {label: rows}})

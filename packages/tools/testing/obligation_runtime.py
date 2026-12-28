@@ -42,6 +42,11 @@ def location(code):
     return path.as_posix(), code.co_firstlineno
 
 
+@lru_cache(maxsize=256)
+def columns(code):
+    return tuple(column for _, _, column, _ in code.co_positions())
+
+
 def sql_point(frame):
     previous = frame.f_back
     if not previous or location(previous.f_code) is None:
@@ -51,7 +56,8 @@ def sql_point(frame):
         verb, kind, _ = operation(args["query"], args["args"])
     except ValueError, IndexError, TypeError, KeyError:
         return None
-    return location(previous.f_code)[0], previous.f_lineno, verb, kind
+    column = columns(previous.f_code)[previous.f_lasti // 2]
+    return location(previous.f_code)[0], previous.f_lineno, column, verb, kind
 
 
 def stack_entries(frame):
@@ -93,7 +99,7 @@ class Recorder:
             if code.co_name == "sql":
                 if point := sql_point(frame):
                     self.sql.add(point)
-                    self.entry_sql.update((name, *point[2:]) for name in stack_entries(frame.f_back))
+                    self.entry_sql.update((name, *point[3:]) for name in stack_entries(frame.f_back))
             elif (kind := frame.f_locals.get("kind")) in INVARIANTS:
                 caller = frame.f_back
                 if caller and (site := location(caller.f_code)):

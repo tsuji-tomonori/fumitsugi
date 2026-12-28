@@ -88,21 +88,27 @@ def source_point(cache, path, line):
     return f"{path}#L{line}"
 
 
+def sql_position(cache, file, line, column):
+    if type(column) is not int or column < 0:
+        raise ValueError("SQLの列番号がありません。")
+    return f"{source_point(cache, file, line)}C{column + 1}"
+
+
 def observations(row, data, cache):
     for key in ("calls", "sql", "sites", "entry_sql"):
         if row[key] != list(map(list, sorted(set(map(tuple, row[key]))))):
             raise ValueError("実行位置の重複または順序違いです。")
     links = defaultdict(set)
     for name, verb, kind in row["entry_sql"]:
-        if not any(op == verb and target == kind for _, _, op, target in row["sql"]):
+        if not any(op == verb and target == kind for _, _, _, op, target in row["sql"]):
             raise ValueError("非HTTP経路のSQLと発行位置の対応が欠落しています。")
         links["entry_sql"].add(f"{name} {verb} {kind}")
     for file, line in row["calls"]:
         links["calls"].add(source_point(cache, file, line))
-    for file, line, verb, kind in row["sql"]:
+    for file, line, column, verb, kind in row["sql"]:
         if kind not in data["kinds"] or verb not in {"INSERT", "SELECT", "UPDATE", "DELETE"}:
             raise ValueError("未登録の発行SQLです。")
-        links["sql"].add(f"{verb} {kind} {source_point(cache, file, line)}")
+        links["sql"].add(f"{verb} {kind} {sql_position(cache, file, line, column)}")
         links["kind"].add(kind)
         links["table"].add("entries")
         links["migration"].add("packages.backend.src.worker.migrate")
@@ -135,7 +141,7 @@ def connect(data, events, mutations, source, attempt):
     if Counter(planned) != Counter(events.keys()):
         raise ValueError("収集済み検査と実行観測に過不足があります。")
     cache = {}
-    definitions = {source_point(cache, *sql["entry"]): key for key, sql in data["sql"].items()}
+    definitions = {sql_position(cache, *sql["entry"]): key for key, sql in data["sql"].items()}
     if len(definitions) != len(data["sql"]):
         raise ValueError("発行元の重複したSQL定義があります。")
     links = {}

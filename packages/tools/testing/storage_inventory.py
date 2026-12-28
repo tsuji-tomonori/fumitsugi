@@ -4,6 +4,7 @@ import ast
 import re
 import sqlite3
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 
 from packages.database.src.store import SCHEMA
@@ -493,7 +494,7 @@ FORMAL_UNREGISTERED = {}
 
 
 def physical_schema(schema=None):
-    with sqlite3.connect(":memory:") as db:
+    with closing(sqlite3.connect(":memory:")) as db:
         db.execute(SCHEMA if schema is None else schema)
         tables = db.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall()
         columns = db.execute("PRAGMA table_info(entries)").fetchall()

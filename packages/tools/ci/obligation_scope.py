@@ -195,7 +195,7 @@ class Statements(storage.Calls):
 
     def register_sql(self, target, entry, node):
         super().register_sql(target, entry, node)
-        self.locations[entry] = [self.path.as_posix(), node.lineno]
+        self.locations[entry] = [self.path.as_posix(), node.lineno, node.col_offset]
 
 
 def statements():
