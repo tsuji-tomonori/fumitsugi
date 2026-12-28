@@ -226,6 +226,12 @@ def literal_comparison(expr):
         try:
             if isinstance(op, (ast.In, ast.NotIn)):
                 matches = (left in right) != isinstance(op, ast.NotIn)
+            elif (
+                isinstance(op, (ast.Is, ast.IsNot))
+                and type(left) in (type(None), bool)
+                and type(right) in (type(None), bool)
+            ):
+                matches = (left is right) != isinstance(op, ast.IsNot)
             elif compare := LITERAL_COMPARISONS.get(type(op)):
                 matches = compare(left, right)
             else:
@@ -237,6 +243,25 @@ def literal_comparison(expr):
     return True
 
 
+def simple_operand(expr):
+    forms = (
+        ast.Name,
+        ast.Load,
+        ast.Constant,
+        ast.BoolOp,
+        ast.boolop,
+        ast.UnaryOp,
+        ast.Not,
+        ast.Compare,
+        ast.cmpop,
+        ast.List,
+        ast.Tuple,
+        ast.Set,
+        ast.Dict,
+    )
+    return all(isinstance(part, forms) for part in ast.walk(expr))
+
+
 def static_truth(expr):
     """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
     if isinstance(expr, ast.Constant):
@@ -244,7 +269,9 @@ def static_truth(expr):
     if isinstance(expr, ast.IfExp):
         selected = static_truth(expr.test)
         return None if selected is None else static_truth(expr.body if selected else expr.orelse)
-    if isinstance(expr, (ast.Tuple, ast.List)) and all(isinstance(n, (ast.Constant, ast.Name)) for n in expr.elts):
+    if isinstance(expr, ast.JoinedStr) and all(isinstance(n, ast.Constant) for n in expr.values):
+        return any(n.value for n in expr.values)
+    if isinstance(expr, (ast.Tuple, ast.List)) and simple_operand(expr):
         return bool(expr.elts)
     if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)) or (
         isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub))
@@ -267,27 +294,7 @@ def static_truth(expr):
                 return value
             if value is None:
                 # 変数だけの検査を後段のTrue/Falseで無効にする式と、実呼出しの例外検査を区別する。
-                if not all(
-                    isinstance(
-                        part,
-                        (
-                            ast.Name,
-                            ast.Load,
-                            ast.Constant,
-                            ast.BoolOp,
-                            ast.boolop,
-                            ast.UnaryOp,
-                            ast.Not,
-                            ast.Compare,
-                            ast.cmpop,
-                            ast.List,
-                            ast.Tuple,
-                            ast.Set,
-                            ast.Dict,
-                        ),
-                    )
-                    for part in ast.walk(operand)
-                ):
+                if not simple_operand(operand):
                     return None
                 unknown = True
         return None if unknown else not stop
@@ -310,7 +317,11 @@ def check_reachable_assertions(tree):
     """真偽が確定する分岐と無条件の制御移動の後にある検査式を拒む。"""
     for node in ast.walk(tree):
         condition = static_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
-        if isinstance(node, ast.For) and isinstance(node.iter, (ast.List, ast.Tuple, ast.Dict)):
+        if isinstance(node, ast.For) and (
+            isinstance(node.iter, (ast.List, ast.Tuple, ast.Dict))
+            or isinstance(node.iter, ast.Constant)
+            and isinstance(node.iter.value, (str, bytes))
+        ):
             if static_truth(node.iter) is False:
                 condition = False
         for field, statements in ast.iter_fields(node):
@@ -327,8 +338,12 @@ def check_reachable_assertions(tree):
 
 
 def self_comparison(expr):
-    if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.And):
-        checks = [term for term in expr.values if static_truth(term) is not True]
+    if isinstance(expr, ast.IfExp):
+        selected = static_truth(expr.test)
+        return selected is not None and self_comparison(expr.body if selected else expr.orelse)
+    if isinstance(expr, ast.BoolOp):
+        neutral = isinstance(expr.op, ast.And)
+        checks = [term for term in expr.values if static_truth(term) is not neutral]
         return bool(checks) and all(self_comparison(term) for term in checks)
     return (
         isinstance(expr, ast.Compare)
