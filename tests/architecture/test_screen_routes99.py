@@ -521,6 +521,10 @@ def test_writer_journey_receipt(expected_error):
             )
     checked_actions(events, checks)
     assert "最終承認と新版切替" in "\n".join(report_rows(events, checks))
+    assert "確認中に執筆所属を失った本人の公開申請を拒否" in "\n".join(report_rows(events, checks))
+    assert list(ACTIONS["writer-publication-revoked"].elements()) == [
+        ("POST", "/api/documents/{key}/revisions", 403, "")
+    ]
     assert "旧版の公開履歴を選択復元するUI/APIは未実装" in "\n".join(report_rows(events, checks))
     for change in (
         lambda rows: rows.pop(),
@@ -541,6 +545,9 @@ def test_writer_journey_receipt(expected_error):
         lambda rows: next(row for row in rows if row[5] == "writer-publication-approve" and row[1] == "POST")[
             4
         ].remove("INSERT outbox"),
+        lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked")[4].remove("SELECT group"),
+        lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked")[4].append("INSERT outbox"),
+        lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked").__setitem__(3, 201),
     ):
         altered = copy.deepcopy(events)
         change(altered)
@@ -551,6 +558,9 @@ def test_writer_journey_receipt(expected_error):
         ("writer-publication-approve", "publication_unchanged", True),
         ("writer-intake-reopen", "storage_checked", False),
         ("writer-publication-reject", "delta", ["U doc"]),
+        ("writer-publication-revoked", "new_objects", 1),
+        ("writer-publication-revoked", "delta", ["C audit"]),
+        ("writer-publication-revoked", "publication_unchanged", False),
     ):
         altered = copy.deepcopy(checks)
         next(row for row in altered if row["action"] == action)[field] = value

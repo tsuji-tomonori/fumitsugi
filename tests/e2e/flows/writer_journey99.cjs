@@ -185,6 +185,64 @@ module.exports=async function writerJourney99(browser,origin){
       assert.deepEqual(selected(b,"access",grant.id),selected(a,"access",grant.id));assert.deepEqual(a.objects,b.objects);assert.deepEqual(a.bodies,b.bodies);
     });
     await api(resource,rd,"GET",undefined,404);const visible=await api(resource,wr);assert.equal(visible.id,ready.draft);assert.equal(visible.sections[0].text,"承認される合成本文。");
+    // A previously authorized writer loses project membership while the same confirmation is open.
+    await opened();
+    const revokedTitle="照合129所属失効後の未保存",revokedText="## 概要\n所属を失った後の送信は確定しない。";
+    await page.locator("#title").fill(revokedTitle);await page.locator("#body").fill(revokedText);
+    await button("公開申請へ").click();
+    const confirmation=page.locator("#publication-submit");assert.equal(await confirmation.isVisible(),true);
+    const beforeRevocation=snapshot(),membership=payload(beforeRevocation,"group",group.id);
+    assert.ok(membership.leaders.includes("writer"));
+    const revokedMembership=await api("groups/"+group.id,adm,"PUT",{
+      kind:membership.kind,name:membership.name,parent:membership.parent,viewers:membership.viewers,
+      steps:membership.steps,access_steps:membership.access_steps,auto_values:membership.auto_values,
+      aliases:membership.aliases,keywords:membership.keywords,exclusions:membership.exclusions,
+      leaders:membership.leaders.filter(subject=>subject!=="writer"),members:membership.members.filter(subject=>subject!=="writer"),
+      expected:membership.generation,
+    });
+    assert.equal(revokedMembership.generation,membership.generation+1);
+    assert.ok(!revokedMembership.leaders.includes("writer")&&!revokedMembership.members.includes("writer"));
+    const afterRevocation=snapshot(),membershipDelta=deltaOf(beforeRevocation,afterRevocation);
+    assert.deepEqual(membershipDelta.map(row=>[row.key,row.op]).sort(),[["group/"+group.id,"U"],["group/"+audience.id,"U"]].sort());
+    assert.deepEqual(payload(afterRevocation,"group",group.id).leaders,["reviewer"]);
+    assert.deepEqual(payload(afterRevocation,"group",audience.id),payload(beforeRevocation,"group",audience.id));
+    assert.deepEqual(afterRevocation.selected,beforeRevocation.selected);
+    assert.deepEqual(afterRevocation.objects,beforeRevocation.objects);
+    assert.deepEqual(afterRevocation.bodies,beforeRevocation.bodies);
+    assert.deepEqual(afterRevocation.invocations,beforeRevocation.invocations);
+    assert.deepEqual(document(afterRevocation),document(beforeRevocation));
+    assert.equal(document(afterRevocation).published,ready.draft);
+    await action("writer-publication-revoked",page,async()=>{
+      const got=response(page,"/revisions");
+      await button("申請する").click();const reply=await got;
+      assert.equal(reply.status(),403,"[writer-revoked-submit-403]");
+      assert.equal(reply.request().postDataJSON().expected,document(afterRevocation).sequence);
+      assert.deepEqual([reply.request().postDataJSON().title,reply.request().postDataJSON().sections],
+        [revokedTitle,[{heading:"概要",text:"所属を失った後の送信は確定しない。"}]]);
+      const denied=await reply.json();assert.deepEqual(denied,{detail:"この操作を行う権限がありません。"});
+      await page.getByText(denied.detail,{exact:true}).waitFor();
+      assert.equal(await confirmation.isVisible(),false);
+      assert.deepEqual([await page.locator("#title").inputValue(),await page.locator("#body").inputValue()],[revokedTitle,revokedText]);
+      assert.equal(await page.getByText("公開申請しました。",{exact:true}).count(),0);
+      return denied;
+    },(a,b,d)=>{
+      assert.deepEqual(a,afterRevocation);
+      unchanged(a,b,d);
+      assert.deepEqual(a.bodies,b.bodies);
+      assert.deepEqual(b,a,"[writer-revoked-submit-no-side-effects]");
+    });
+    const beforeDeniedRead=snapshot();
+    const deniedRead=await api(resource+"?workspace=true",wr,"GET",undefined,403);
+    assert.deepEqual(deniedRead,{detail:"この操作を行う権限がありません。"});
+    assert.deepEqual(snapshot(),beforeDeniedRead,"[writer-revoked-read-no-side-effects]");
+    await page.reload();
+    await page.getByText("この作業版を開く権限がありません。",{exact:true}).waitFor();
+    assert.equal(await page.locator("#title").count(),0);
+    assert.equal(await page.getByRole("button",{name:"公開申請へ",exact:true}).count(),0);
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(snapshot(),beforeDeniedRead,"[writer-revoked-reopen-no-side-effects]");
+    const stillVisible=await api(resource,rv);
+    assert.deepEqual([stillVisible.id,stillVisible.sections],[visible.id,visible.sections],"[writer-revoked-original-public]");
     return Object.keys(expected).length;
   }finally{await fixture.close();await writer.close();await reviewer.close()}
 };
