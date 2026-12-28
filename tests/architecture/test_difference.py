@@ -247,6 +247,28 @@ def test_difference_execution(monkeypatch, tmp_path, expected_error):
     with expected_error(ValueError, match="分割結果"):
         runner.verify(data | dict(rows={}), expected, nodes, template)
     folder = root / "architecture-2-impact"
+    summary = folder / "result.json"
+    row = json.loads(summary.read_bytes())
+    summary.write_bytes(encode(row | {"junit": "9" * 64}))
+    with expected_error(ValueError, match="JUnit"):
+        runner.main(["combine", str(root)])
+    summary.write_bytes(encode(row))
+    source = folder / "junit.xml"
+    xml = source.read_bytes()
+    assert sha256(xml).hexdigest() == row["junit"]
+    source.unlink()
+    with expected_error(ValueError, match="構成"):
+        runner.main(["combine", str(root)])
+    source.write_bytes(xml.replace(b"::test_case", b"::test_old"))
+    summary.write_bytes(encode(row | {"junit": sha256(source.read_bytes()).hexdigest()}))
+    with expected_error(ValueError, match="JUnit"):
+        runner.main(["combine", str(root)])
+    source.write_bytes(xml.replace(b"</testcase>", b"<skipped/></testcase>"))
+    summary.write_bytes(encode(row | {"junit": sha256(source.read_bytes()).hexdigest()}))
+    with expected_error(ValueError, match="未実行"):
+        runner.main(["combine", str(root)])
+    source.write_bytes(xml)
+    summary.write_bytes(encode(row))
     (folder / "coverage").write_text("変更")
     with expected_error(ValueError, match="計測原本"):
         runner.main(["combine", str(root)])
