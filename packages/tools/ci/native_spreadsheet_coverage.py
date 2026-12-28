@@ -140,8 +140,6 @@ PARTS = {
     "a": {
         "base",
         "bounds",
-        "pivot",
-        "chart",
         "rules-1280",
         "review-1280",
         "evidence-1280",
@@ -155,10 +153,7 @@ PARTS = {
         "border",
         "merge",
         "format",
-        "batch",
         "formula",
-        "functions",
-        "data",
         "rules-320",
         "review-320",
         "evidence-320",
@@ -168,7 +163,8 @@ PARTS = {
         "travel-independent-before",
         "travel-independent-after",
     },
-    "c": {
+    "c": {"batch", "functions", "data", "pivot", "chart"}
+    | {
         f"perf-{width}-{operation}"
         for width in native_perf_receipt.WIDTHS
         for operation in ("input", "derived", "recovery")
@@ -928,6 +924,7 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
     all_receipts = []
     journey_documents = set()
     sources = {}
+    check_trace = None
     for stage, row in stages.items():
         desired = COMMON | OBSERVATIONS[stage]
         if (
@@ -966,13 +963,9 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
                 or comparable["perfTraceOperation"] != operation
             ):
                 raise ValueError("表計算性能の計測器付き時間の範囲が不一致です。")
-            native_perf_receipt.check_perf_measurements(
-                comparable["perfTraceMeasurements"], [case], comparable["browser"], checkout, operation=operation
-            )
-            if baseline is not None:
-                # Raw time belongs to the independent observation. Only the same actual fixture,
-                # operation family and browser are compared; no timing proxy or threshold waiver.
-                native_perf_receipt.check(baseline, checkout)
+            if check_trace is None:
+                check_trace = native_perf_receipt.stage_checker(checkout, baseline)
+            check_trace(comparable["perfTraceMeasurements"], case, comparable["browser"], operation)
             comparable = {key: value for key, value in comparable.items() if key not in PERF_RAW_KEYS}
         if baseline is not None and comparable != expected_observations(stage, baseline):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")

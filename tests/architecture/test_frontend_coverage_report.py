@@ -720,6 +720,7 @@ def actual_cross_sheet_chart_trace():
 def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_error):
     """同一の配布版で表計算有効の全局面と無効版を別に記録し、欠落・別実行・水増しを拒む。"""
     from copy import deepcopy
+    from unittest.mock import patch
 
     from packages.tools.build_frontend import SHARED_MODELS, SOURCE, python_sources
     from packages.tools.ci import browser_coverage
@@ -1218,7 +1219,20 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         normal_receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     normal_report = browser_coverage.summarize(normal_receipts, sha, files, tmp_path)
     normal = {"receipts": normal_receipts, "report": normal_report, "timing": timing_fixture(normal_report)}
-    report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
+    with patch.object(perf, "contract", wraps=perf.contract) as read_contract:
+        report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
+        read_contract.assert_called_once_with(tmp_path)
+    traces = {name: row for name, row in stages.items() if name.startswith("perf-")}
+    assert len(traces) == 6
+    incomplete = deepcopy(baseline)
+    incomplete["perfMeasurements"][1]["derived"].pop()
+    with expected_error(ValueError, match="実時間"):
+        measure.stage_receipts(traces, source, files, tmp_path, incomplete, set(traces))
+    contract_file = tmp_path / perf.CONTRACT
+    contract_file.write_text(json.dumps(json.loads(contract_file.read_text()) | {"samples": 0}))
+    with expected_error(ValueError, match="ブラウザー契約"):
+        measure.stage_receipts(traces, source, files, tmp_path, None, set(traces))
+    contract_file.write_bytes(perf.CONTRACT.read_bytes())
     bundle = {"source": source, "stages": stages, "report": report}
     assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
     assert len(report["native"]["stages"]) == 196
@@ -1480,7 +1494,6 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     assert measure.partition("a") | measure.partition("b") | measure.partition("c") == measure.partition()
     with expected_error(ValueError, match="分割工程"):
         measure.partition("unknown")
-    from unittest.mock import patch
 
     with patch.dict(measure.PARTS, {"a": measure.PARTS["a"] | {"border"}}):
         with expected_error(ValueError, match="欠落・重複"):
