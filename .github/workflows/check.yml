@@ -343,6 +343,63 @@ jobs:
           lean -DwarningAsError=true tests/formal/proofs/Contracts.lean
           lean -DwarningAsError=true tests/formal/proofs/SqlSpec.lean
           echo 'c93d257679fea9873b4db48b815882ae3ebc572ff94d25d92fd28a2335698a84  tests/formal/proofs/Audit.lean' | sha256sum --check --strict
+  tutorial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/vendor
+          key: browser-capture-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 合成専用の画面と字幕・検査環境を準備
+        run: |
+          uv sync --locked --all-groups
+          .venv/bin/python -m packages.tools.build_frontend
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-noto-cjk ffmpeg
+      - name: 外部通信を遮断して承認・差戻しの実操作を再生し全フレームを復号
+        run: |
+          network="tutorial-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          sudo ip netns add "$network"
+          trap 'sudo ip netns delete "$network"' EXIT
+          sudo ip -n "$network" link set lo up
+          sudo ip netns exec "$network" sudo -u "$(id -un)" env -i \
+            PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 PR_NUMBER="$PR_NUMBER" VERIFIED_COMMIT="$VERIFIED_COMMIT" \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" \
+            .venv/bin/python -m packages.tools.ci.video "$RUNNER_TEMP/tutorials"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: films
+        with:
+          name: tutorial-mp4-${{ env.VERIFIED_COMMIT }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/tutorials/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.films.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/tutorials-check
+          digest-mismatch: error
+      - name: 独立した配布原本を再取得し動画と目録を照合
+        run: .venv/bin/python -m packages.tools.ci.video "$RUNNER_TEMP/tutorials-check" --readback
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: tutorial-proof-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/tutorial-proof.json
   distribution-capture:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -927,7 +984,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale, architecture, replay, references, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage, native-pyodide-unit]
+    needs: [acceptance, distribution, scale, architecture, replay, references, tutorial, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage, native-pyodide-unit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -935,6 +992,16 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.tutorial.outputs.artifact }}
+          merge-multiple: true
+          path: build/evidence
+          digest-mismatch: error
+      - name: 素材を含まない動画照合記録の実行版・試行を確認
+        env:
+          PRODUCER_ATTEMPT: ${{ needs.tutorial.outputs.attempt }}
+        run: uv run --locked --all-groups python -m packages.tools.ci.video build/evidence/tutorial-proof.json --check-attempt "$PRODUCER_ATTEMPT"
       - name: 配布物の展開先を準備
         run: mkdir "$RUNNER_TEMP/verified-distribution"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1055,6 +1122,7 @@ jobs:
           NATIVE_PART_PRODUCERS_REQUIRED: "1"
           NATIVE_PURE_PRODUCER_REQUIRED: "1"
           PR_IMPACT_PRODUCER_REQUIRED: "1"
+          TUTORIAL_PRODUCER_REQUIRED: "1"
         run: |
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence

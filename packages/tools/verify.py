@@ -149,6 +149,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.operation_report import write as operation_report
         from packages.tools.ci.spec_coverage import write as spec_coverage
         from packages.tools.ci.sql_proofs import write as sql_proofs
+        from packages.tools.ci.video import write as tutorials
 
         write(out)
         history(out)
@@ -159,6 +160,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
         finite_check(out, graph)
         lean_proofs(out, graph)
         sql_proofs(out, graph)
+        tutorials(out, graph)
+        links.append(("操作動画の実操作・復号検査", "tutorial.md"))
         links.append(("発行SQLの抽象意味と実DB", "sql-meaning.md"))
         links.append(("業務定理の独立再検査", "lean-proofs.md"))
         links.append(("有限モデルと操作列の実装照合", "finite-models.md"))
