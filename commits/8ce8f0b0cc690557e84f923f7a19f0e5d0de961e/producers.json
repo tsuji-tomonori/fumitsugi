@@ -1,0 +1,69 @@
+{
+  "attempt": 1,
+  "jobs": {
+    "acceptance": {
+      "artifact": "18019732758",
+      "attempt": "1",
+      "digest": "b4a1b2d7bd976281b8e45a4755345f388cf20481d102e6a8c335205634eda5e6"
+    },
+    "distribution": {
+      "artifact": "18021552328",
+      "attempt": "1",
+      "digest": "9ffc0a4b8a96c184863cdd52dd87d4f59a7da182335005220b4451c4e771c41a"
+    },
+    "scale": {
+      "artifact": "18019017999",
+      "attempt": "1",
+      "digest": "9e003eaddcbbd09d7283be4de79c3718514c13ef487d8d2a9de932f44a47c2d2"
+    }
+  },
+  "native_coverage": {
+    "artifact": "18022282537",
+    "attempt": "1",
+    "digest": "34a50bbd25eae8fe9bbb68e260ea08bd4e9f722523f85a81a0e5d4850b61c928"
+  },
+  "native_coverage_parts": {
+    "a": {
+      "artifact": "18022566725",
+      "attempt": "1",
+      "digest": "ad69d9ac9c6ce3b34cd145d64ef5048ae5ad56509d69397dd1cce566f579afe5"
+    },
+    "b": {
+      "artifact": "18023255577",
+      "attempt": "1",
+      "digest": "a78980601a8a92ad57561c713f8c30f8d96844f15e9ee7d8fa0e22ca04b666e1"
+    },
+    "c": {
+      "artifact": "18021038534",
+      "attempt": "1",
+      "digest": "40502c869f0bdf3556e2cc72b21837aabb2b46b620ea988e407de5493fbf6956"
+    }
+  },
+  "native_pure_unit": {
+    "artifact": "18021009709",
+    "attempt": "1",
+    "digest": "3eb3f02b1a91036e2552d57bbfce53aa6f337a7de61c2d2fc99e2477d5d1d214"
+  },
+  "provenance_coverage": {
+    "artifact": "18018798496",
+    "attempt": "1",
+    "digest": "6fe55e673ccd018d31cc7a71e807e661b140472fa8e4003a18650d2ae5a0c9a3"
+  },
+  "reachability": {
+    "artifact": "18018933276",
+    "attempt": "1",
+    "digest": "1cd41366800be3d888786ba57cc7ed7cf12b4a9478f8a3b1be3e33711e26c313"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "52219222706",
+    "sha": "8ce8f0b0cc690557e84f923f7a19f0e5d0de961e"
+  },
+  "tools_cli_coverage": {
+    "artifact": "18019417136",
+    "attempt": "1",
+    "digest": "a17f1c9525bc3b4cad2b13d4a3bb9e22292533e9756d4f4692753158d94d441e"
+  }
+}
