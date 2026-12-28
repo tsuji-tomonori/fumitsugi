@@ -321,6 +321,7 @@ def write(out, rows, *, active, evidence=None, source=None):
             raise ValueError("表計算の実測結果がありません。")
         receipt = json.loads((out / REPORT.name).read_text(encoding="utf-8"))
         check(receipt, source, out / DIRECTORY.name)
+    registered = {cid for cid, row in native.items() if row["images"]}
     lines = [
         "# 文書内の表計算（#186）",
         "",
@@ -330,7 +331,7 @@ def write(out, rows, *, active, evidence=None, source=None):
         "本番は配備後に同じコミットの本番E2EとG6で確認します。"
         if source is not None
         else "画面と実測結果はCI実行時に照合します。",
-        f"隔離画面の登録 {sum(bool(row['images']) for row in native.values())}/{len(native)}条件、"
+        f"隔離画面の登録 {len(registered)}/{len(native)}条件、"
         f"{len(captures)}画面。条件単位の意味的な全実証を示すものではありません。",
         "画像のない条件や未撮影の組合せは不足として表示し、通常ガイドの合格数に含めません。",
         (
@@ -362,3 +363,4 @@ def write(out, rows, *, active, evidence=None, source=None):
         if row["gap"]:
             lines.append("残存事項：" + row["gap"])
     save(out / INDEX, lines)
+    return registered
