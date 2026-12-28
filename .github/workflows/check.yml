@@ -1116,6 +1116,7 @@ jobs:
           NATIVE_PART_PRODUCERS_REQUIRED: "1"
           NATIVE_PURE_PRODUCER_REQUIRED: "1"
           PR_IMPACT_PRODUCER_REQUIRED: "1"
+          TUTORIAL_PRODUCER_REQUIRED: "1"
         run: |
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence

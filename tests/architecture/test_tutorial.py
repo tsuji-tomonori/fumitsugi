@@ -117,6 +117,26 @@ def test_tutorial_privacy(tmp_path, expected_error, monkeypatch, capsys):
     [proof] = [s["with"] for s in steps if s.get("id") == "upload"]
     assert proof["path"] == "build/evidence/tutorial-proof.json"
     assert "tutorial" not in str(jobs["distribution-capture"])
+    from packages.tools.ci.artifact_source import report_sources
+
+    assert any(s.get("env", {}).get("TUTORIAL_PRODUCER_REQUIRED") == "1" for s in jobs["reports"]["steps"])
+    outputs = {
+        name: {"result": "success", "outputs": {"artifact": str(i), "digest": f"{i:064x}", "attempt": "1"}}
+        for i, name in enumerate(
+            ("architecture", "references", "scale", "acceptance", "distribution", "replay", "tutorial"), 1
+        )
+    }
+    origin = report_sources(outputs, 1, require_tutorial=True)
+    assert set(origin["jobs"]) == {"acceptance", "distribution", "scale"}
+    assert origin["tutorial"] == outputs["tutorial"]["outputs"]
+    with expected_error(ValueError, match="動画の過去試行"):
+        report_sources(outputs, 2, require_tutorial=True)
+    outputs["tutorial"]["outputs"]["artifact"] = "1"
+    with expected_error(ValueError, match="重複"):
+        report_sources(outputs, 1, require_tutorial=True)
+    del outputs["tutorial"]
+    with expected_error(ValueError, match="動画の生成元"):
+        report_sources(outputs, 1, require_tutorial=True)
     monkeypatch.setenv("AWS_SESSION_TOKEN", "boundary-canary")
     monkeypatch.setenv("WIKI_DB", "outside")
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "/local")
