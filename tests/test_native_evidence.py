@@ -8,6 +8,7 @@ from packages.backend.src import native_evidence, worker
 from packages.backend.src.spreadsheet import Workbook
 from packages.backend.src.wiki import Wiki
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 from packages.model.src.spreadsheet_chart import fields
 from packages.model.src.spreadsheet_formula import recalculate
 from tests.test_native_spreadsheets import approve, create, login, managed_workbook, payload, submit
@@ -205,9 +206,9 @@ def test_native_evidence_handoff_and_index_tamper(table_client, monkeypatch, cha
                 rev = other.get("rev", revision)
                 other.put("rev", {**rev, "native_derivation": {**rev["native_derivation"], "digest": "1" * 64}})
             elif change == "replace":
-                Wiki(other, store.Objects(), "lead").vote(doc["id"], pending["draft"], True, pending["sequence"])
+                Wiki(other, RevisionObjects(), "lead").vote(doc["id"], pending["draft"], True, pending["sequence"])
             elif change == "revoke":
-                Wiki(other, store.Objects(), "owner").document(
+                Wiki(other, RevisionObjects(), "owner").document(
                     {
                         "project": doc["project"],
                         "viewers": [viewer["id"]],
@@ -271,7 +272,7 @@ def test_native_evidence_named_merge_missing_and_legacy(table_client, monkeypatc
     rid = doc["published"]
     with store.transaction(write=True) as db:
         rev = db.get("rev", rid)
-        body = store.Objects().read(rid)
+        body = RevisionObjects().read(rid)
         rev.pop("native_derivation")
         body.pop("native_derivation")
         db.put("rev", rev)

@@ -645,6 +645,7 @@ REGISTRY = (
             ["QA-569", "test_indexed_citations"],
             ["QA-570", "test_layout_browser"],
             ["QA-571", "test_reader_state_scope"],
+            ["QA-596", "test_revision_objects"],
             ["QA-564", "test_static_areas"],
             ["QA-565", "test_static_diagnostics"],
             ["QA-566", "test_static_record"],

@@ -1,7 +1,7 @@
 [[rule]]
 id = "DEV-038"
 name = "画面の到達先と実際に送った通信を一致させる"
-targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/**/*.py", "packages/tools/testing/*99*.py"]
+targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/**/*.py", "packages/tools/testing/*99*.py", "packages/tools/testing/manual_actions.py"]
 risk = "未許可の画面と余分な書込みを見逃す"
 reason = "自動取得と手動操作の区間を分けて照合する"
 exception = "非画面の処理は用途を別に示す"

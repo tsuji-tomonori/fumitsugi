@@ -5,6 +5,7 @@ import pytest
 
 from packages.backend.src import worker
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 
 
 def test_store_concurrency(tmp_path, monkeypatch, expected_error):
@@ -36,7 +37,7 @@ def test_aws_adapters(monkeypatch):
     cloud = MagicMock()
     monkeypatch.setattr(boto3, "client", lambda service, **kwargs: cloud)
     monkeypatch.setenv("BODY_BUCKET", "documents")
-    repo = store.Objects()
+    repo = RevisionObjects()
     repo.save("version", {"body": "本文"})
     saved = cloud.put_object.call_args.kwargs
     assert (saved["Key"], saved["IfNoneMatch"]) == ("revisions/version", "*")
@@ -352,7 +353,7 @@ def test_store_records(tmp_path, monkeypatch):
             assert db.get(kind, "one")["edited"]
             db.remove(kind, "one")
             assert db.get(kind, "one") is None
-    objects = store.Objects()
+    objects = RevisionObjects()
     objects.save("one", {"title": "本文"})
     assert objects.read("one") == {"title": "本文"}
 
@@ -871,7 +872,7 @@ def test_committed_outbox(client, monkeypatch, expected_error, tmp_path, request
     queue = Mock()
     monkeypatch.setenv("QUEUE_URL", "queue")
     monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: queue)
-    objects = store.Objects()
+    objects = RevisionObjects()
     with store.transaction(True) as db:
         w = Wiki(db, objects, "owner")
         record = doc(w, group(w))
@@ -933,7 +934,7 @@ def test_publication_interruptions(client, monkeypatch, expected_error):
     from tests.storage_trace97 import unreferenced
     from tests.test_publication import doc, group, update
 
-    objects = store.Objects()
+    objects = RevisionObjects()
     saved = []
     save = objects.save
     put = store.Store.put
@@ -1002,7 +1003,7 @@ def test_document_windows(checked_response):
     from tests.test_publication import doc, group, update
 
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner")
+        w = Wiki(db, RevisionObjects(), "owner")
         scope = group(w, "部署")
         project = group(w, leaders=["owner", "lead"], members=["reader"])
         expected = []
@@ -1747,7 +1748,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     visible, scoped, tags, notice_rows = [], [], [], []
     tag_id = None
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         scope = group(w, "部署", members=["reader"])
         hidden = group(w, "部署", name="非表示範囲")
         project = group(w, members=["reader"])
@@ -2020,7 +2021,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
 
     # 一覧の閲覧申請対象は題名だけ。本文・版・メタデータ・引用資格は混ぜない。
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         w.configure("field", "プロジェクト", {"label": "プロジェクト", "visibility": "全員", "expected": 0})
         restricted = group(w, name="閲覧申請対象")
         locked = update(w, doc(w, restricted, request_access=True, access_steps=["person/owner"]))
@@ -2049,7 +2050,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     from tests.paging125 import equivalent, sql_dialect
 
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         parent = group(w, "部署", name="継承閲覧範囲", viewers=[scope["id"]])
         child = group(w, parent=parent["id"], name="継承公開")
         inherited = update(w, doc(w, child))
@@ -2069,9 +2070,9 @@ def test_catalog_pages(checked_response, monkeypatch, request):
         db.put("doc", {**row, "viewers": [hidden["id"]]})
         row = db.get("doc", inherited["id"])
         db.put("doc", {**row, "paused": True})
-        actor = Wiki(db, store.Objects(), "outsider")
+        actor = Wiki(db, RevisionObjects(), "outsider")
         request_row = actor.request_access(locked["id"])
-        Wiki(db, store.Objects(), "owner", admin=True).access_vote(
+        Wiki(db, RevisionObjects(), "owner", admin=True).access_vote(
             request_row["id"], request_row["generation"], True
         )
     expected_access = {"reader": {chosen}, "outsider": {locked["id"]}}
@@ -2420,7 +2421,7 @@ def test_paged_candidates_remaining(client, monkeypatch, request):
 
     keys = {actor: [] for actor in ("reader", "outsider")}
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         groups = {actor: group(w, "部署", name="合成 " + actor, members=[actor])["id"] for actor in keys}
         project = group(w)
         subjects = [f"person-{i:04}" for i in range(805)] + ["reader"]
@@ -2699,7 +2700,7 @@ def test_workspace_metrics_pages(client, request, checked_response, monkeypatch)
 
     monkeypatch.delenv("QUEUE_URL", raising=False)
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         scope = group(w, "部署", members=["reviewer"])
         hidden = group(w, "部署", name="非表示")
         project = group(w, members=["reviewer"])
@@ -2896,7 +2897,7 @@ def test_archived_document_revoked_during_read(client, monkeypatch, tmp_path, re
     assert after["audit-trace", index][1] == {"id": index, "event": event["id"]}
     assert object_snapshot() == objects
 
-    original_read = store.Objects.read
+    original_read = RevisionObjects.read
     external = []
     external_updates = []
 
@@ -2924,7 +2925,7 @@ def test_archived_document_revoked_during_read(client, monkeypatch, tmp_path, re
                 observer.active = True
         return result
 
-    monkeypatch.setattr(store.Objects, "read", revoke_after_read)
+    monkeypatch.setattr(RevisionObjects, "read", revoke_after_read)
     with observer.capture():
         status, rejected, _ = session111(writer, archive)
     assert status == 403 and rejected == {"detail": "公開履歴の閲覧権限がありません。"}
@@ -2973,7 +2974,7 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
     actor = "reviewer165"
     samples = 11
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         visible_scope = group(w, "部署", members=[actor])
         hidden_scope = group(w, "部署", name="非公開")
         project = group(w, members=[actor])
@@ -3240,7 +3241,7 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
     from tests.test_publication import doc, group, update
 
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         scope = group(w, "部署", name="確認対象", members=["reader"])
         hidden = group(w, "部署", name="非表示")
         project = group(w, members=["reader"])
@@ -3408,7 +3409,7 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
 
     def add_membership():
         with store.transaction(True) as db:
-            owner = Wiki(db, store.Objects(), "owner", admin=True)
+            owner = Wiki(db, RevisionObjects(), "owner", admin=True)
             new_group = group(owner, "部署", name="新規範囲", members=["reader"])
             created_group.append(new_group["id"])
             original = db.get("doc", offpage)
@@ -3654,7 +3655,7 @@ def test_native_storage_replay_boundaries(client, monkeypatch, request):
         }
         assert object_snapshot() == keep
 
-    original_read = store.Objects.read
+    original_read = RevisionObjects.read
 
     def corrupt(objects, key):
         original = original_read(objects, key)
@@ -3664,7 +3665,7 @@ def test_native_storage_replay_boundaries(client, monkeypatch, request):
 
     # 読み取り境界への破損注入は不変の原本を書き換えず、実ワーカーの整合性検査を通す。
     with monkeypatch.context() as patch:
-        patch.setattr(store.Objects, "read", corrupt)
+        patch.setattr(RevisionObjects, "read", corrupt)
         deliver("native-mismatch", True)
     assert snapshot() == prior
 
@@ -4001,7 +4002,7 @@ def test_grant_revocation_paged_and_message_handoff(client, monkeypatch, tmp_pat
     from tests.test_publication import doc, group, update
 
     with store.transaction(True) as db:
-        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w = Wiki(db, RevisionObjects(), "owner", admin=True)
         tag = group(w, "部署", name="合成タグ", members=["reader"])["id"]
         hidden = group(w, "部署", name="合成非公開")["id"]
         project = group(w)
@@ -4372,7 +4373,7 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
         conn = store.connect()
         assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         conn.close()
-        original_read = store.Objects.read
+        original_read = RevisionObjects.read
         for route in ("search", "answers"):
             calls = []
 
@@ -4386,7 +4387,7 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
                 return body
 
             with monkeypatch.context() as patch:
-                patch.setattr(store.Objects, "read", revoke_after_read)
+                patch.setattr(RevisionObjects, "read", revoke_after_read)
                 response = client.post(
                     "/api/" + route, json=query if route == "answers" else {"query": query["query"]}
                 )
@@ -4424,7 +4425,7 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
             return original_read(objects, key)
 
         with monkeypatch.context() as patch:
-            patch.setattr(store.Objects, "read", count_body)
+            patch.setattr(RevisionObjects, "read", count_body)
             multiple = client.post("/api/search", json={"query": "貸与備品管理 旅備品台帳"})
         assert multiple.status_code == 200
         hits = [row for row in multiple.json() if row["revision"] == ref]
@@ -4449,7 +4450,7 @@ def test_group_menu_read_current_authorization(client, monkeypatch, tmp_path, re
     from tests.test_publication import group
 
     with store.transaction(True) as db:
-        wiki = Wiki(db, store.Objects(), "owner", admin=True)
+        wiki = Wiki(db, RevisionObjects(), "owner", admin=True)
         db.put("profile", {"id": "reader", "name": "合成利用者", "display_name": "合成利用者"})
         # 機密のプロジェクトは参加者と管理者以外に見せず、公開部署は残す。
         kind = "プロジェクト"
