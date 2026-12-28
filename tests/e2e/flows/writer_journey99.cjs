@@ -29,7 +29,8 @@ module.exports=async function writerJourney99(browser,origin){
     const privateDraft=await api(resource+"/personal-draft",wr,"PUT",{expected:setup.sequence,generation:0,title:personalTitle,text:personalText,reason:revisionReason,metadata:[tag.id],attachments:[]});
     assert.equal(privateDraft.generation,1);
     const snapshot=()=>JSON.parse(execFileSync(python,["-m","tests.e2e.writer99_snapshot",doc.id],{encoding:"utf8",maxBuffer:32*1024*1024}));
-    for(const [ctx,token] of [[writer,wr],[reviewer,rv]])await ctx.addInitScript(token=>{
+    for(const [ctx,token] of [[writer,wr],[reviewer,rv]])await ctx.addInitScript(({origin,token})=>{
+      if(location.origin!==origin)return;
       localStorage.setItem("access",token);const fetch=window.fetch.bind(window);
       window.fetch=(input,init)=>{
         const url=new URL(input instanceof Request?input.url:input,location.href);
@@ -39,7 +40,7 @@ module.exports=async function writerJourney99(browser,origin){
         if(sessionStorage.getItem("trace99-writer-journey"))headers.set("X-Test-Action",sessionStorage.getItem("trace99-writer-journey"));
         return fetch(input,{...init,headers});
       };
-    },token);
+    },{origin:new URL(origin).origin,token});
     const page=await writer.newPage(), review=await reviewer.newPage();page.setDefaultTimeout(20000);review.setDefaultTimeout(20000);
     const button=(label,target=page)=>target.getByRole("button",{name:label,exact:true});
     const edit=origin+"#/workspace/"+doc.id;
