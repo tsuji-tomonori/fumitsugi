@@ -12,7 +12,8 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     const groupData={kind:"プロジェクト",name:"表承認199 "+width,leaders:["reviewer"],members:["writer"]};
     const group=await api("groups","POST",groupData);
     const doc=await api("documents","POST",{project:group.id,steps:["project_leader"]},writer),resource="documents/"+doc.id,id=doc.id+"/review";
-    const book={format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"帳票",sheets:[{id:"sheet",name:"明細",rows:Array.from({length:6},(_,i)=>({id:"r"+(i+1)})),columns:Array.from({length:6},(_,i)=>({id:"c"+(i+1)})),calculation_version:1,cells:[
+    const details={id:"details",name:"金額明細",range:{first_row:"r1",last_row:"r2",first_column:"c1",last_column:"c2"},filters:[]};
+    const book={format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"帳票",sheets:[{id:"sheet",name:"明細",rows:Array.from({length:6},(_,i)=>({id:"r"+(i+1)})),columns:Array.from({length:6},(_,i)=>({id:"c"+(i+1)})),calculation_version:1,data_tables:[details],cells:[
       {row:"r1",column:"c1",input:{kind:"text",value:"件数"}},
       {row:"r1",column:"c2",input:{kind:"text",value:"金額"}},
       {row:"r2",column:"c1",input:{kind:"number",value:2}},
@@ -23,6 +24,7 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     const published=await api(resource+"/votes","POST",{revision:first.draft,expected:first.sequence,accept:true},reviewer);
     const previous=await api(resource,"GET",undefined,reader);
     assert.equal(previous.id,published.published);
+    assert.deepEqual(previous.spreadsheet.tables[0].sheets[0].data_tables,[details]);
     let page=await actor("editor-fixture","#/workspace/"+doc.id);
     const button=n=>page.getByRole("button",{name:n,exact:true}),body=()=>page.locator("#body");
     await body().waitFor({timeout:60000});
@@ -102,6 +104,11 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     const publishedPage=await actor("reader-fixture","#/documents/"+doc.id);
     const publishedCell=publishedPage.locator('.native-table [data-native-row="1"][data-native-column="1"]');
     await publishedCell.waitFor({timeout:60000});
+    const actions="明細テーブル・並べ替え・絞り込み";
+    const choices='[id$="-view-sort-col-1"],[id$="-view-filter-column"]';
+    assert.deepEqual(finalPublished.spreadsheet.tables[0].sheets[0].data_tables,[details]);
+    assert.equal(await publishedPage.getByText(actions,{exact:true}).count(),1);
+    assert.equal(await publishedPage.locator(choices).count(),2,"[named-table-current-controls]");
     const visibleBorder=()=>publishedCell.evaluate(el=>{const st=getComputedStyle(el);return [st.borderBottomStyle,st.borderBottomWidth,st.borderBottomColor]});
     assert.deepEqual(await visibleBorder(),["dashed","4px","rgb(19, 87, 155)"]);
     await publishedPage.emulateMedia({media:"print"});
@@ -114,6 +121,8 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     const history=button("この公開版の内容を確認");await history.last().waitFor();assert.equal(await history.count(),2);await history.last().click();
     const archive=page.locator('[data-archive-revision="'+previous.id+'"]');await archive.waitFor();assert.equal(await archive.locator('[data-native-row="1"][data-native-column="1"]').innerText(),"2000");
     assert.equal(await archive.locator("[data-formula-clock]").count(),0);
+    assert.equal(await archive.getByText(actions,{exact:true}).count(),0);
+    assert.equal(await archive.locator(choices).count(),0,"[named-table-archive-readonly]");
     if(width===1280) await capture(page,"native-review-archive",archive.locator('[data-native-row="1"][data-native-column="1"]')); else await capture(page,"native-review-archive-320",archive.locator('[data-native-row="1"][data-native-column="1"]'));
     assert.deepEqual((await api(resource+"/versions/"+previous.id,"GET",undefined,writer)).spreadsheet,previous.spreadsheet);
     await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});
