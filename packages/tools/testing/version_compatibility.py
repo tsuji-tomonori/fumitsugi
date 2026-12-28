@@ -89,15 +89,16 @@ def actor_step(folder, action):
             assert client.get(path + "/attachments/手順.txt").content == b"abc"
             from packages.database.src import store
 
-            if hasattr(store, "Objects"):
-                Objects = store.Objects
-            else:
+            reader_type = getattr(store, "Objects", None)
+            if reader_type is None:
                 from packages.database.src.objects import Objects
+
+                reader_type = Objects
 
             with store.transaction() as db:
                 for number, revision in enumerate(state["revisions"], 1):
                     assert db.get("rev", revision)["number"] == state["numbers"][number - 1]
-                    assert Objects().read(revision)["sections"][0]["text"] == f"本文{number}"
+                    assert reader_type().read(revision)["sections"][0]["text"] == f"本文{number}"
     state_path.write_text(json.dumps(state))
 
 
