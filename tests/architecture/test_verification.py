@@ -481,7 +481,8 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     write("evidence.md", {"fixture": "evidence"})
     bind("packages.tools.ci.assurance.write", "assurance", (out,))
     bind("packages.tools.ci.history.history", "history", (out,))
-    bind("packages.tools.ci.obligations.write", "obligations", (out, infrastructure))
+    bind("packages.tools.ci.obligations.write", "obligations", (out, infrastructure), {"case": 1})
+    bind("packages.tools.ci.decision_report.write", "decisions", (out, {"case": 1}))
     bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
     bind((generator, "contract_docs"), "http-contracts", (out, spec))
 
@@ -625,7 +626,12 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     assert seen.index("encoder") < seen.index("encoder-tools") < seen.index("compat")
     assert seen.index("lambda") < seen.index("lambda-summary")
     assert seen.index("strict-full-coverage") < seen.index("unit-coverage")
-    assert seen.index("history") < seen.index("obligations") < seen.index("browser-contract")
+    assert (
+        seen.index("history")
+        < seen.index("obligations")
+        < seen.index("decisions")
+        < seen.index("browser-contract")
+    )
     assert seen.index("guide-verify") > seen.index("wasm-summary")
     report = (out / "coverage.md").read_text()
     assert all(

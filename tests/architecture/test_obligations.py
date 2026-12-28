@@ -27,6 +27,7 @@ def test_obligation_scope(tmp_path, expected_error, monkeypatch):
     }
     data = scope.discover(plan, infrastructure)
     expected = scope.load(scope.LOCK)
+    assert scope.render(expected) + "\n" == scope.LOCK.read_text()
     assert scope.validate(data, expected) is data
     assert data["routes"].keys() == {
         f"{method} {route.path_format}" for route in app.routes for method in route.methods

@@ -139,12 +139,14 @@ def generate(require_infra=False, out=Path("build/evidence")):
         if not (out / "evidence.md").is_file():
             raise ValueError("受入条件別の証跡を生成してください。")
         from packages.tools.ci.assurance import write
+        from packages.tools.ci.decision_report import write as decision_report
         from packages.tools.ci.history import history
         from packages.tools.ci.obligations import write as obligation_report
 
         write(out)
         history(out)
-        obligation_report(out, infrastructure)
+        decision_report(out, obligation_report(out, infrastructure))
+        links.append(("判定表と独立した業務例", "decision-space.md"))
         links.append(("主張・実行箇所・検証義務の逆引き", "obligations.md"))
         links.append(("要件変更の第一親履歴", "history.md"))
         links.append(("受入条件から統合SHAを逆引き", "history-by-condition.md"))

@@ -317,5 +317,18 @@ def compare(before, after, links):
             raise ValueError(f"要件対応または除外理由の付替えです。{key}")
 
 
+def render(record):
+    def encode(value):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+    def section(value):
+        if isinstance(value, dict) and value:
+            rows = [f"    {encode(key)}: {encode(row)}" for key, row in sorted(value.items())]
+            return "{\n" + ",\n".join(rows) + "\n  }"
+        return encode(value)
+
+    return "{\n" + ",\n".join(f"  {encode(k)}: {section(v)}" for k, v in sorted(record.items())) + "\n}"
+
+
 if __name__ == "__main__":
-    print(json.dumps(contract(discover(collect())), sort_keys=True, ensure_ascii=False, indent=2))
+    print(render(contract(discover(collect()))))

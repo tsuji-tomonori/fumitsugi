@@ -43,6 +43,7 @@ def evidence(junit, source, attempt):
             raise ValueError(f"検証義務の実行元・試行・ケースが不一致です。{node}")
         result[node] = {
             "item": "items/" + item_name(node),
+            "decision_cases": props["decision_cases"],
             **{key: data[key] for key in ("calls", "sites", "sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {
@@ -278,3 +279,4 @@ def write(out, infrastructure):
         json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     )
     save(out / "obligations.md", list(markdown(graph)))
+    return graph
