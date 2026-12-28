@@ -1,0 +1,280 @@
+# 公開・個人下書き・認可・監査の実業務をI/OとHTTP配送から独立して再生する。
+
+検査項目 `tests/architecture/test_expanded_unit88.py::test_api_wiki_independent_lifecycle`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L4439 api.jwt_claims(request(claims=claims)) == claims → {'sub': 'owne...'owner-login'} == {'sub': 'owne...'owner-login'}
+L4446 api.principal(request(headers=headers, claims=claims | {"cognito:groups": groups})) == expected → ('owner', True, True) == ('owner', True, True)
+L4446 api.principal(request(headers=headers, claims=claims | {"cognito:groups": groups})) == expected → ('owner', False, True) == ('owner', False, True)
+L4446 api.principal(request(headers=headers, claims=claims | {"cognito:groups": groups})) == expected → ('owner', True, False) == ('owner', True, False)
+L4446 api.principal(request(headers=headers, claims=claims | {"cognito:groups": groups})) == expected → ('owner', False, False) == ('owner', False, False)
+期待した例外 Problem → ログインが必要です。
+期待した例外 Problem → ログインが必要です。
+期待した例外 Problem → ログインが必要です。
+期待した例外 Problem → 再度ログインしてください。
+期待した例外 Problem → 再度ログインしてください。
+期待した例外 Problem → 再度ログインしてください。
+期待した例外 Problem → 再度ログインしてください。
+期待した例外 Problem → 再度ログインしてください。
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (False == False and ('enter', False) == ('enter', False)
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (True == True and ('enter', False) == ('enter', False)
+L4499 context.admin is False → False is False
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (False == False and ('enter', False) == ('enter', False)
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', False) == ('exit', False)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (False == False and ('enter', True) == ('enter', True)
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', True) == ('exit', True)
+L4492 context.me == "admin" and context.admin is True → ('admin' == 'admin'
+L4493 bool(context.refresh) == handoff and transactions[-1] == ("enter", write) → (False == False and ('enter', True) == ('enter', True)
+期待した例外 StopIteration → 
+L4505 transactions[-1] == ("exit", write) → ('exit', True) == ('exit', True)
+L4506 db.renewals == 7 → 7 == 7
+L4507 dispatched == [
+        ("recover", ("exit", False)),
+        ("dispatch", [{"id": "synthetic-revision", "trace": "synthetic-trace"}], ("exit", True)),
+    ] → [('recover', ...exit', True))] == [('recover', ...exit', True))]
+期待した例外 Problem → このアカウントの利用は停止されています。
+期待した例外 Problem → このアカウントの利用は停止されています。
+L4522 api.me(owner)["admin"] is False → False is False
+L4528 (
+        observed["native_spreadsheets"] is True
+        and observed["approval_graph_enabled"] is True
+        and observed["catalog_paging"]
+    ) → (True is True and True is True and True)
+L4536 (
+        api.save_profile(schemas.ProfileUpdate(name="所有者", display_name="所有", expected=0), owner)[
+            "generation"
+        ]
+        == 1
+    ) → 1 == 1
+L4543 api.my_profile(request(claims=claims), response, w=owner)["name"] == "所有者" → '\u6240\u6709\u8005' == '\u6240\u6709\u8005'
+L4544 response.headers["Cache-Control"] == "private, no-store" → 'private, no-store' == 'private, no-store'
+L4547 (wiki.me, username) == ("owner", "owner-login") → ('owner', 'owner-login') == ('owner', 'owner-login')
+L4553 (
+        api.my_profile(request(claims=claims), Response(), True, owner)["verified_contact"] == "[非表示]"
+    ) → '[非表示]' == '[非表示]'
+L4557 api.my_profile(request(claims=claims), Response(), True, owner)["contact_status"] == "未確認" → '\u672a\u78ba\u8a8d' == '\u672a\u78ba\u8a8d'
+L4558 db.renewals == renewals + 4  # 外部照合後と本人情報の返却前にそれぞれ再評価する。 → 12 == (8 + 4)
+L4560 sorted(x["id"] for x in api.metadata(admin)) == ["プロジェクト", "部署"] → ['プロジェクト', '部署'] == ['プロジェクト', '部署']
+L4561 (
+        api.configure_metadata("tag", schemas.MetadataField(label="分類", visibility="全員"), admin)["generation"]
+        == 1
+    ) → 1 == 1
+期待した例外 Problem → 管理者権限が必要です。
+L4567 api.approval_policy(admin)["steps"] == [] → [] == []
+L4568 api.set_policy(schemas.RouteSettings(), admin)["generation"] == 1 → 1 == 1
+L4583 [g["name"] for g in api.groups(owner) if g["id"] == project["id"]] == ["プロジェクト"] → ['プロジェクト'] == ['プロジェクト']
+L4584 [p["subject"] for p in api.group_members(project["id"], admin)] == ["owner", "reviewer", "writer"] → ['owner', 're...er', 'writer'] == ['owner', 're...er', 'writer']
+L4589 api.group_edit(project["id"], updated, admin)["generation"] == 2 → 2 == 2
+期待した例外 Problem → 設定が更新されています。
+期待した例外 Problem → この操作を行う権限がありません。
+L4596 created["sequence"] == 1 and created["publication_plan"] == [] → (1 == 1 and [] == []
+L4597 api.documents(workspace=True, w=owner)[0]["title"] == "未執筆の文書" → '\u672a\u57f7...e\u6587\u66f8' == '\u672a\u57f7...e\u6587\u66f8'
+L4598 api.documents(w=reader) == [] → [] == []
+L4599 api.draft_read(key, owner) == {"draft": None} → {'draft': None} == {'draft': None}
+L4609 stored["generation"] == 1 and stored["attachments"] == [{"name": "手順.txt", "data": "YQ=="}] → (1 == 1 and [{'name': '手順...ata': 'YQ=='}] == [{'name': '手順...ata': 'YQ=='}]
+L4611 api.draft_store(key, draft, owner) == stored and db.writes == writes → ({'title': '作業...cted': 1, ...} == {'title': '作業...cted': 1, ...}
+期待した例外 Problem → 同じ再試行IDで作業内容または版が変わりました。
+期待した例外 Problem → この操作を行う権限がありません。
+L4619 removed["attachments"] == [] and removed["generation"] == 2 → ([] == []
+L4620 api.draft_read(key, owner)["draft"] == removed → {'title': '作業...cted': 1, ...} == {'title': '作業...cted': 1, ...}
+L4396 key not in self.saved → '1d69d5ac5b274e1a8c45d46ba257dd44' not in {}
+L4631 published["draft"] is None and objects.saved[first]["sections"][0]["text"] == "申請締切は8営業日以内。" → (None is None and '\u7533\u8acb...5\u5185\u3002' == '\u7533\u8acb...5\u5185\u3002'
+L4632 api.doc_read(key, w=reader)["id"] == first → '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4634 attachment.body == b"a" and attachment.headers["cache-control"] == "private, no-store" → (b'a' == b'a'
+L4635 attachment.headers["content-disposition"] == "attachment; filename*=UTF-8''%E6%89%8B%E9%A0%86.txt" → "attachment; ...%E9%A0%86.txt" == "attachment; ...%E9%A0%86.txt"
+期待した例外 Problem → 添付が見つかりません。
+期待した例外 Problem → カバーが見つかりません。
+L4640 api.documents(metadata=tag["id"], w=reader)[0]["metadata"] == {tag["id"]: "分類"} → {'98a716d3992...ead7fa': '分類'} == {'98a716d3992...ead7fa': '分類'}
+L4641 api.documents(document=key, w=reader)[0]["id"] == key → '78195338c618...89ce5def212c6' == '78195338c618...89ce5def212c6'
+L4642 api.documents(document="b" * 32, w=reader) == [] → [] == []
+L4643 api.documents(limit=1, w=reader)[0]["id"] == key → '78195338c618...89ce5def212c6' == '78195338c618...89ce5def212c6'
+L4644 api.documents(after=key, w=reader) == [] → [] == []
+L4339 kind == "doc" → 'doc' == 'doc'
+L4355 kind == "doc" → 'doc' == 'doc'
+L4645 api.catalog_page(w=reader, number=1)["total"] == 1 → 1 == 1
+L4647 api.notices(w=reader)[0]["revision"] == first → '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4648 api.change_shelf(key, schemas.ShelfChange(action="追加", revision=first), reader) == {"favorite": True} → {'favorite': True} == {'favorite': True}
+L4649 api.personal_shelf("お気に入り", reader)[0]["id"] == key → '78195338c618...89ce5def212c6' == '78195338c618...89ce5def212c6'
+L4650 api.change_shelf(key, schemas.ShelfChange(action="解除", revision=first), reader) == {"favorite": False} → {'favorite': False} == {'favorite': False}
+L4651 api.personal_shelf("お気に入り", reader) == [] → [] == []
+L4652 api.search(schemas.Query(query="申請締切"), reader)[0]["revision"] == first → '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4654 "8営業日" in answer["answer"] and answer["citations"][0]["revision"] == first → ('8営業日' in '申請締切は8営業日以内。' and '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4655 api.metrics(key, w=owner)["citations"] == 1 → 1 == 1
+L4656 api.metrics(key, by_group=True, w=owner)["views"] == 1 → 1 == 1
+期待した例外 Problem → この操作を行う権限がありません。
+L4659 any(r["kind"] == "回答参照" for r in api.audit(key, w=auditor)) → True
+L4660 api.usage_summary(w=owner)[0]["views"] == 0  # 閲覧者は名簿に登録されるまで集計対象外。 → 0 == 0
+L4661 api.audit_records(document=key, w=auditor)["total"] > 0 → 5 > 0
+L4662 api.audit_export(document=key, w=auditor) → [{'id': 'y/78195338c6184fe693089ce5def212c6/5ff2fddbf46842e38d592b6b1fe65d52', 'trace': 'd3fb6a6b-8add-425a-9521-e311a...', 'trace': 'c1ec2274-3ac2-4bd4-af88-a932be4cab0c', 'time': '2026-12-28T10:14:43.864273+00:00', 'actor': 'owner', ...}]
+L4665 api.activity_detail(trace, w=reader) → [{'time': '2026-12-28T10:14:43.875761+00:00', 'kind': '回答参照', 'trace': 'd3fb6a6b-8add-425a-9521-e311a4bd42b6'}]
+期待した例外 Problem → 本文は受け付けません。
+期待した例外 Problem → 本文は受け付けません。
+L4670 api.operator_inbox(admin)[0]["id"] == ticket["id"] → '2725a9c635d8...263376129a27f' == '2725a9c635d8...263376129a27f'
+L4671 api.inquiry_threads(reader)[0]["status"] == "受付" → '\u53d7\u4ed8' == '\u53d7\u4ed8'
+L4672 (
+        api.inquiry_action(ticket["id"], schemas.InquiryAction(action="引受", expected=0), admin)["status"]
+        == "対応中"
+    ) → '\u5bfe\u5fdc\u4e2d' == '\u5bfe\u5fdc\u4e2d'
+L4676 (
+        api.inquiry_action(ticket["id"], schemas.InquiryAction(action="回答", expected=1, answer="回答"), admin)[
+            "status"
+        ]
+        == "回答済み"
+    ) → '\u56de\u7b54\u6e08\u307f' == '\u56de\u7b54\u6e08\u307f'
+L4683 feed["pending"] == 1 and any(x["kind"] == "問い合わせ回答" for x in feed["items"]) → (1 == 1 and True)
+L4685 api.read_message(mark, reader)["unread"] == feed["unread"] - 1 → 1 == (2 - 1)
+L4688 preview["sent"] is False and preview["count"] == 3 → (False is False and 3 == 3)
+L4689 api.send_bulletin(bulletin.model_copy(update={"receipt": preview["receipt"]}), admin)["sent"] → True
+L4702 document["published"] == first and document["access_epoch"] == 2 → ('1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4703 api.approval_preview(
+        key,
+        schemas.ApprovalPreview(
+            applicant="owner",
+            settings=schemas.Document(
+                project=project["id"],
+                expected=document["sequence"],
+                steps=["person/reviewer"],
+                request_access=True,
+                access_steps=["project_leader"],
+            ),
+        ),
+        owner,
+    )["saved"]["publication"] == ["person/reviewer"] → ['person/reviewer'] == ['person/reviewer']
+L4717 api.documents(w=reader)[0]["requires_request"] → True
+期待した例外 Problem → 文書が見つかりません。
+L4721 api.requests(reader)[0]["status"] == "承認待ち" → '\u627f\u8a8d\u5f85\u3061' == '\u627f\u8a8d\u5f85\u3061'
+L4723 denied["status"] == "取下げ" → '\u53d6\u4e0b\u3052' == '\u53d6\u4e0b\u3052'
+L4726 grant["status"] == "承認済み" → '\u627f\u8a8d\u6e08\u307f' == '\u627f\u8a8d\u6e08\u307f'
+L4727 api.doc_read(key, w=reader)["id"] == first → '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4396 key not in self.saved → 'e08004a8eddf4b66a02853edee76e048' not in {'1d69d5ac5b274e1a8c45d46ba257dd44': {'sections': [{'heading': '手順', 'text': '申請締切は8営業日以内。'}], 'attachments': [{'name': '手順.txt', 'data': 'YQ=='}]}}
+L4737 waiting["published"] == first and api.doc_read(key, w=reader)["id"] == first → ('1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4738 api.doc_read(key, workspace=True, w=reviewer)["id"] == waiting["draft"] → 'e08004a8eddf...853edee76e048' == 'e08004a8eddf...853edee76e048'
+L4739 (
+        api.doc_read(key, workspace=True, w=owner)["publication_comparison"]["base_number"]
+        == published["sequence"]
+    ) → 2 == 2
+期待した例外 Problem → この操作を行う権限がありません。
+L4750 old["published"] == first and old["draft"] is None → ('1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4751 api.doc_read(key, workspace=True, w=owner)["decision"]["reason"] == "修正" → '\u4fee\u6b63' == '\u4fee\u6b63'
+L4752 api.doc_read(key, w=reader)["id"] == first → '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4396 key not in self.saved → '8965ebc977104d3d8458cd87e9e0085e' not in {'1d69d5ac5b274e1a8c45d46ba257dd44': {'sections': [{'heading': '手順', 'text': '申請締切は8営業日以内。'}], 'attachments': [{'name'...6e048': {'sections': [{'heading': '新版', 'text': '申請締切は2営業日以内。'}], 'attachments': [{'name': '手順.txt', 'data': 'YQ=='}]}}
+L4755 result["draft"] is None and result["published"] == first → (None is None and '1d69d5ac5b27...5d46ba257dd44' == '1d69d5ac5b27...5d46ba257dd44'
+L4396 key not in self.saved → '48ddb32ebcbf4854bfda8ac494861123' not in {'1d69d5ac5b274e1a8c45d46ba257dd44': {'sections': [{'heading': '手順', 'text': '申請締切は8営業日以内。'}], 'attachments': [{'name'...0085e': {'sections': [{'heading': '新版', 'text': '申請締切は2営業日以内。'}], 'attachments': [{'name': '手順.txt', 'data': 'YQ=='}]}}
+L4763 second != first and "2営業日" in api.doc_read(key, w=reader)["sections"][0]["text"] → ('48ddb32ebcbf4854bfda8ac494861123' != '1d69d5ac5b274e1a8c45d46ba257dd44' and '2営業日' in '申請締切は2営業日以内。')
+L4764 [r["id"] for r in api.public_history(key, owner)] == [second, first] → ['48ddb32ebcb...d46ba257dd44'] == ['48ddb32ebcb...d46ba257dd44']
+L4765 api.archived_version(key, first, owner)["sections"][0]["text"] == "申請締切は8営業日以内。" → '\u7533\u8acb...5\u5185\u3002' == '\u7533\u8acb...5\u5185\u3002'
+期待した例外 Problem → 公開履歴の閲覧権限がありません。
+期待した例外 Problem → この版を参照できません。
+L4770 (
+        api.revoke_access(grant["id"], schemas.ExpectedGeneration(expected=grant["generation"]), owner)["status"]
+        == "取消済み"
+    ) → '\u53d6\u6d88\u6e08\u307f' == '\u53d6\u6d88\u6e08\u307f'
+L4774 api.search(schemas.Query(query="申請締切"), reader) == [] → [] == []
+L4778 status["paused"] is True and api.documents(w=reader) == [] → (True is True and [] == []
+L4782 status["paused"] is False → False is False
+L4786 status["closed"] is True → True is True
+L4790 status["closed"] is False → False is False
+L4793 api.rules(owner)[0]["id"] == rule["id"] → 'c6b07afd7f0e...60bc1b487261d' == 'c6b07afd7f0e...60bc1b487261d'
+L4794 api.approve_rule(rule["id"], reviewer)["approved_by"] == "reviewer" → 'reviewer' == 'reviewer'
+L4806 api.replay(evaluation["id"], owner)["verdict"] == evaluation["verdict"] → <Verdict.PASS: 'OK'> == <Verdict.PASS: 'OK'>
+L4861 pd["spreadsheet"]["document"] == nk and pd["cover_attachment"] == "cover.png" → ('1538d6dc50bc...fd19acaeec9f4' == '1538d6dc50bc...fd19acaeec9f4'
+L4865 pd["cover_attachment"] == "cover.png" and pd["attachments"][0]["data"] == png → ('cover.png' == 'cover.png'
+L4396 key not in self.saved → '2d3263df3b9a40c38e33ec9a658d3d8a' not in {'1d69d5ac5b274e1a8c45d46ba257dd44': {'sections': [{'heading': '手順', 'text': '申請締切は8営業日以内。'}], 'attachments': [{'name'...61123': {'sections': [{'heading': '新版', 'text': '申請締切は2営業日以内。'}], 'attachments': [{'name': '手順.txt', 'data': 'YQ=='}]}}
+L4869 original_row["spreadsheet_digest"] == spreadsheet.digest(objects.saved[nr]["spreadsheet"]) → '48b1cbea3b03...8638558001429' == '48b1cbea3b03...8638558001429'
+L4870 api.doc_read(nk, w=reader)["spreadsheet"]["document"] == nk → '1538d6dc50bc...fd19acaeec9f4' == '1538d6dc50bc...fd19acaeec9f4'
+L4871 api.download(nk, "cover.png", revision=nr, purpose="cover", w=reader).body == base64.b64decode(png) → b'\x89PNG\r\n...END\xaeB`\x82' == b'\x89PNG\r\n...END\xaeB`\x82'
+L4872 api.archived_version(nk, nr, owner)["spreadsheet"] == objects.saved[nr]["spreadsheet"] → {'format_vers...d79c870ec0'}]} == {'format_vers...d79c870ec0'}]}
+期待した例外 Problem → 表計算対応の編集画面で最新版を再取得してください。
+期待した例外 Problem → 表計算対応の編集画面で最新版を再取得してください。
+期待した例外 Problem → 作業内容または公開版が変わりました。
+L4887 any("12" in r["text"] for r in native_hits) and all("表計算:" not in r["text"] for r in evidence) → (True and True)
+L4888 api.current_hits(reader, evidence) == evidence → [{'document':...': '在庫', ...}] == [{'document':...': '在庫', ...}]
+L4889 all("_native_stamp" not in api.public_hit(r) for r in evidence) → True
+L4892 api.current_hits(reader, native_hits) == [] → [] == []
+L4893 list(reader.evidence_sections({}, nk)) == [] → [] == []
+L4907 list(reader.evidence_sections(stale_scores, nk)) == evidence and stale_scores == {} → ([{'document':...': '在庫', ...}] == [{'document':...': '在庫', ...}]
+L4914 all("native" not in r for r in reader.evidence_sections(stale_scores, nk)) → True
+L4915 stale_scores[(nr, 1)] == {"model": "synthetic", "values": [1.0]} → {'model': 'sy...alues': [1.0]} == {'model': 'sy...alues': [1.0]}
+L4925 list(reader.evidence_sections({}, nk)) == evidence → [{'document':...': '在庫', ...}] == [{'document':...': '在庫', ...}]
+期待した例外 Problem → 文書が見つかりません。
+L4934 api.current_hits(reader, native_hits) == [] → [] == []
+期待した例外 Problem → 対象版の表計算を再取得してください。
+期待した例外 Problem → 公開履歴の版を再取得してください。
+L4964 api.matches(reader, "在庫", nk) == [evidence[0]] → [{'document':...': '在庫', ...}] == [{'document':...': '在庫', ...}]
+L4971 denied_answer["answer"] == UNKNOWN and denied_answer["citations"] == [] → ('\u95b2\u89a7...7\u305f\u3002' == '\u95b2\u89a7...7\u305f\u3002'
+L4977 api.metrics(nk, start=today, end=today, w=owner)["views"] == 1 → 1 == 1
+期待した例外 Problem → 開始日は終了日以前にしてください。
+L4980 api.doc_read(nk, source="検索", w=reader)["id"] == nr → '2d3263df3b9a...3ec9a658d3d8a' == '2d3263df3b9a...3ec9a658d3d8a'
+L4981 db.rows("audit")[-1]["source"] == "検索" → '\u691c\u7d22' == '\u691c\u7d22'
+L4982 api.notices(w=reader, limit=1) == [] → [] == []
+L4983 api.documents(metadata=tag["id"], w=reader) == [] → [] == []
+L4984 api.documents(workspace=True, w=outsider) == [] → [] == []
+L4990 impact["documents"] == [] and impact["references"] == 0 → ([] == []
+L4992 answer["command"]["target"] == empty["id"] and db.get("group", empty["id"]) is None → ('0d68e0c2c13d...901cd9d0faaa5' == '0d68e0c2c13d...901cd9d0faaa5'
+L4995 payload == {"email": "[非表示]", "name": "新規", "display_name": "新"} → {'email': 'ne...ay_name': '新'} == {'email': 'ne...ay_name': '新'}
+L4999 (
+        api.invite_member(schemas.Invitation(email="[非表示]", name="新規", display_name="新"), admin)[
+            "id"
+        ]
+        == "invited"
+    ) → 'invited' == 'invited'
+L5005 db.get("profile", "invited")["name"] == "新規" → '\u65b0\u898f' == '\u65b0\u898f'
+L5009 result["statusCode"] == 403 → 403 == 403
+L5013 app is api.app and lifespan == "off" → (<fastapi.applications.FastAPI object at 0x7f1f62e6b380> is <fastapi.applications.FastAPI object at 0x7f1f62e6b380> and 'off' == 'off'
+L5021 api.handler({"headers": {"x-fumitsugi-origin": "synthetic-secret"}}, None)["body"] == "transport" → 'transport' == 'transport'
+L5013 app is api.app and lifespan == "off" → (<fastapi.applications.FastAPI object at 0x7f1f62e6b380> is <fastapi.applications.FastAPI object at 0x7f1f62e6b380> and 'off' == 'off'
+期待した例外 RuntimeError → synthetic transport exception
+L5024 asyncio.run(api.problem(None, Problem(422, "型"))).status_code == 422 → 422 == 422
+L5025 asyncio.run(api.conflict(None, Conflict())).status_code == 409 → 409 == 409
+L5027 unexpected.status_code == 500 and "秘密" not in unexpected.body.decode() → (500 == 500 and '秘密' not in '{"detail":"...障害が発生しました。"}'
+```
