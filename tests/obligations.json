@@ -529,7 +529,7 @@
     "QA-582": ["tests/architecture/test_difference.py::test_difference_selection", 1, 16, 3, "ce8bfc2deeca9c92558fc43cdfc32f4ad63b08cc3c06fe56e489637f4d9f2fbf"],
     "QA-583": ["tests/architecture/test_difference.py::test_difference_execution", 1, 5, 16, "3f19731aae085dc757b6cfc471aa9ace5ad2593794b0b804406e4c2e6710e220"],
     "QA-584": ["tests/architecture/test_difference.py::test_edited_review", 1, 7, 9, "e84c8a1ba13bdb081d23e995d7bfe04a6d4a7fde729e7164ec0099f3a3432289"],
-    "QA-585": ["tests/architecture/test_entrypoints.py::test_developer_procedures", 1, 13, 4, "778c28ab47ef23131090121c46dcb31984a2bd4d296a52fbfcfd3a38435fe93a"],
+    "QA-585": ["tests/architecture/test_entrypoints.py::test_developer_procedures", 1, 15, 4, "7f86ddea3e3eea31349a85c07a08151ecaaffc66b47cd2d6957c3b71282c6074"],
     "QA-586": ["tests/architecture/test_entrypoints.py::test_procedure_targets", 1, 2, 6, "beeb3e8503c68e5f928a12fe150075ce34f3360737f9e189ae85095360fe693e"],
     "QA-587": ["tests/architecture/test_entrypoints.py::test_procedure_secrecy", 1, 3, 3, "3e919b6dd5ecb1cbe62beed9f6ab632d3e598558ee6cea8a1add85be269a3cfd"],
     "QA-588": ["tests/architecture/test_entrypoints.py::test_local_portal_isolation", 1, 3, 1, "caa180376236bbff831b17e59c149d08766ac4e5fd88d0c23da9285adeec0506"],
