@@ -222,7 +222,7 @@
     "QA-071": ["tests/architecture/test_browser_python_trace.py::test_browser_python_sources_keep_distinct_relative_paths", 1, 7, 2, "fd347e1957bc8d40fc7eff9f87f5e2c846543b9e1aea693559ff025c77a88c01"],
     "QA-072": ["tests/test_http_contracts.py::test_openapi_conditional_inputs", 1, 20, 0, "1e307fec5cada87abfc2a71907e34b8b384b5565585b4285b28c04405066d10e"],
     "QA-073": ["tests/architecture/test_verification.py::test_deploy_browser_preflight", 1, 10, 0, "1850483e3102ec83db837867dbbdc95c672f8459622e8aa4cbda0c16a8b54064"],
-    "QA-074": ["tests/architecture/test_quality_gates.py::test_provenance_coverage_gate", 1, 6, 3, "bc42642e1e29ccd2fb900e47ea234450e2f2f18ce41bb6a24edc81587f1252b0"],
+    "QA-074": ["tests/architecture/test_quality_gates.py::test_provenance_coverage_gate", 1, 7, 3, "5e92923bd12cf587b644a7cece225ce8220c5cf21b87ab184fbc01400e55cd4c"],
     "QA-075": ["tests/architecture/test_quality_gates.py::test_provenance_coverage_archive_rechecks_receipt", 1, 23, 14, "406df5b0f63749994170244d58cffa8c43da1d858ea8ad6af699db2ad0ada254"],
     "QA-076": ["tests/architecture/test_quality_gates.py::test_independent_unit_coverage_cannot_be_offset", 6, 5, 8, "32100fdb500101154bd83a30daf0b7396ab9aac33700bc0f51dfb1c3f35ed8a7"],
     "QA-077": ["tests/architecture/test_quality_gates.py::test_tools_cli_coverage_receipt", 1, 7, 13, "3ba348491d07e0fe3d7d6ffb19db5e5afe9f1608766c75bc8212146b1e6b3c65"],

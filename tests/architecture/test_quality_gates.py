@@ -2344,6 +2344,7 @@ def test_provenance_coverage_gate(tmp_path, expected_error, coverage_samples):
     assert "architecture_matrix combine" in combine and "--collect-only" in combine
     config = Path("packages/tools/ci/provenance_coverage.ini").read_text()
     assert "branch = True" in config and "subprocess" in config
+    assert "relative_files = True" in config
 
 
 def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, coverage_samples):
