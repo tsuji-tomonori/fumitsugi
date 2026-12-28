@@ -171,6 +171,8 @@ SUITES = {
     "tests/e2e/privacy_control.cjs": ("画面機密情報の検査用陽性サンプル", ("frontend", "tools")),
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
     "tests/e2e/guide_capture.cjs": ("操作案内の原画・赤枠・参照", ("frontend", "tools")),
+    "tests/e2e/guide_scene.cjs": ("明暗の操作部品の位置と定型ラベルの収集", ("frontend", "tools")),
+    "tests/e2e/guide_pages.cjs": ("操作例の全件・対象部品と通信禁止の照合", ("frontend", "tools")),
     "tests/e2e/guide_check.cjs": ("操作案内の条件別撮影照合", ("frontend", "tools")),
     "tests/e2e/native_guide_capture.cjs": ("表計算隔離案内の撮影照合", ("frontend", "tools")),
     "tests/e2e/native_coverage.cjs": ("表計算有効のブラウザーPython独立計測", ("frontend", "tools", "model")),

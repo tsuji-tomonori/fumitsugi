@@ -178,9 +178,9 @@ if(require.main===module) (async()=>{
     const docLink = name => page.locator("article").getByRole("link",{name,exact:true});
     const button = name => page.getByRole("button", {name, exact:true});
     fs.cpSync(guideDir,"packages/frontend/dist/guide-images",{recursive:true});
-    await require("./guide_pages.cjs").verify(browser,[...guideIds,...Object.keys(require("./condition_guide_map.json").public_steps)],guideDir);
     const guest = await browser.newPage({locale:"ja-JP"});
     try {
+      await require("./guide_pages.cjs").verify(browser,[...guideIds,...Object.keys(require("./condition_guide_map.json").public_steps)],guideDir);
       await guest.goto(portal+"#/workspace");
       await guest.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
       await guest.locator(".login-guide summary").click();
