@@ -173,14 +173,12 @@ def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_err
         json.dumps({"packages": {name: {"file_name": name + ".whl", "sha256": "c" * 64} for name in WHEEL_NAMES}})
     )
     (dest / "editor_contract.py").write_text("GENERATED = True\n")
-    (dest / "pyscript.json").write_text(
-        json.dumps(
-            {
-                "interpreter": "/vendor/pyodide/pyodide.mjs",
-                "files": files | {"/editor_contract.py": "./editor_contract.py"},
-            }
-        )
-    )
+    manual = dest / "manual.json"
+    manual.write_text("{}")
+    config = dest / "pyscript.json"
+    resources = files | {"/editor_contract.py": "./editor_contract.py", "/manual.json": "./manual.json"}
+    settings = {"interpreter": "/vendor/pyodide/pyodide.mjs", "files": resources}
+    config.write_text(json.dumps(settings))
     for command in (
         ("init", "-q"),
         ("add", "packages/frontend/src", "packages/frontend/public"),
@@ -204,6 +202,20 @@ def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_err
     assert listed == {
         name: {"source": (SOURCE / name).as_posix(), "sha256": digest} for name, digest in hashes.items()
     }
+    for value in (None, "./other.json"):
+        changed = resources.copy()
+        if value is None:
+            del changed["/manual.json"]
+        else:
+            changed["/manual.json"] = value
+        config.write_text(json.dumps(settings | {"files": changed}))
+        invalid = run(arguments, cwd=root, check=False, capture_output=True, text=True)
+        assert invalid.returncode == 1 and "読込設定が不一致" in invalid.stderr
+    config.write_text(json.dumps(settings))
+    manual.unlink()
+    missing = run(arguments, cwd=root, check=False, capture_output=True, text=True)
+    assert missing.returncode == 1 and "操作案内" in missing.stderr
+    manual.write_text("{}")
     (dest / paths[1]).unlink()
     missing = run(arguments, cwd=root, check=False, capture_output=True, text=True)
     assert missing.returncode == 1 and "配布Python在庫の不一致" in missing.stderr

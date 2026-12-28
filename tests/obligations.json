@@ -219,7 +219,7 @@
     "QA-068": ["tests/architecture/test_http_evidence.py::test_boundary_receipt_requires_same_response", 2, 4, 4, "ecc6f69a8568dd9647cf0fc48d87135ca0f8542bef226f3388963c1687ee3236"],
     "QA-069": ["tests/architecture/test_distribution.py::test_demo_distribution_requires_viewport_and_image", 1, 2, 7, "e23fc1888cd30952a70b397b48772ed14e8ec99c958f61e893524d48d970ce2f"],
     "QA-070": ["tests/architecture/test_http_evidence.py::test_conflict_receipts_require_each_operation", 1, 3, 4, "afa238c496bc64cbc6ee792996e1d8660947fa1da908fab2f1404b6c6acbf880"],
-    "QA-071": ["tests/architecture/test_browser_python_trace.py::test_browser_python_sources_keep_distinct_relative_paths", 1, 7, 2, "fd347e1957bc8d40fc7eff9f87f5e2c846543b9e1aea693559ff025c77a88c01"],
+    "QA-071": ["tests/architecture/test_browser_python_trace.py::test_browser_python_sources_keep_distinct_relative_paths", 1, 9, 2, "3bce46225f01e8e50384ba65cb8d3e5351c57d3087cdc42d6c6f11992ab763af"],
     "QA-072": ["tests/test_http_contracts.py::test_openapi_conditional_inputs", 1, 20, 0, "1e307fec5cada87abfc2a71907e34b8b384b5565585b4285b28c04405066d10e"],
     "QA-073": ["tests/architecture/test_verification.py::test_deploy_browser_preflight", 1, 10, 0, "1850483e3102ec83db837867dbbdc95c672f8459622e8aa4cbda0c16a8b54064"],
     "QA-074": ["tests/architecture/test_quality_gates.py::test_provenance_coverage_gate", 1, 4, 3, "2e71758d356fc577d4ff3de403f2c0e430fad35ce003d1b9f37d2456271a7592"],
