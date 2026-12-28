@@ -27,8 +27,18 @@ def test_static_areas(tmp_path, expected_error, monkeypatch):
         "tools",
         "cognito",
     }
-    assert set(areas) == {p for p in files if p.startswith("packages/") and p.endswith(".py")}
-    assert set(lint) == set(areas) | {p for p in files if p.startswith("tests/") and p.endswith(".py")}
+    tests = {
+        p
+        for p in files
+        if p.endswith(".py")
+        and (
+            p == "conftest.py" or p.startswith("tests/") or len(Path(p).parts) > 3 and Path(p).parts[2] == "tests"
+        )
+    }
+    assert {"conftest.py", "packages/frontend/tests/test_reader_state.py"} <= tests
+    assert set(areas) == {p for p in files if p.startswith("packages/") and p.endswith(".py")} - tests
+    assert set(lint) == set(areas) | tests
+    assert not set(areas) & tests
     assert len(lint) == len(set(lint))
     for missing in ("infra", "encoder", "cognito", "tools", "agent"):
         with expected_error(ValueError, match="担当領域"):
