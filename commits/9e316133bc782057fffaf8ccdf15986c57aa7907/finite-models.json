@@ -1,0 +1,1291 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "9e316133bc782057fffaf8ccdf15986c57aa7907",
+    "run": "52377259401",
+    "pr": "",
+    "event": "push"
+  },
+  "attempt": 1,
+  "config": {
+    "workers": "2",
+    "maxHeap": "-Xmx2G",
+    "stackSize": "-Xss12m"
+  },
+  "checks": [
+    {
+      "case": {
+        "file": "tests/formal/access.qnt",
+        "original": "93abf961f2bd22134fc8a79526d12ddcb542bf6e5e5b230cf9bf46984fb0521b",
+        "input": "6a7b275b1874287658d61e210226a9f4c09d4ca4e05044a25ae5a92533bfccca",
+        "args": [
+          "verify",
+          "access.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 16,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "access.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.445,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nDownloading Apalache distribution 0.62.4... done.\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-25_17543374818896181989\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:26.158\nStarting checker server on port 8822...                           I@20:19:26.167\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:31 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:31.691\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201932\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 102 and seed 536707497681375032 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4246] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-KdQJmx/access.tla\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-KdQJmx/tlc-6123612247551808602/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module access\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module access\nStarting... (2026-12-28 20:19:32)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:19:33.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 3.4E-17\n68 states generated, 57 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 17.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).\nFinished in 01s at (2026-12-28 20:19:33)\n\n[ok] No violation found (1338ms).\n",
+        "seconds": 12.189,
+        "sha256": "8eae66774afdfd6af85a3bc9b9a5463e8c74fd42213c51ec6f7225d488c8bed3"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/admin.qnt",
+        "original": "d16cd04dabf61764ee0fff3ecf5e5b069f45d210ca26e29654fc92cd5f193cfb",
+        "input": "b1d6f1389a40fe9296cca53dcdc875c457c8f58feaa768a827e23a0167ad44bb",
+        "args": [
+          "verify",
+          "admin.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 16,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "admin.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.451,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-35_10807924067201317687\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:35.157\nStarting checker server on port 8822...                           I@20:19:35.160\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:36 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:37.161\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201937\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 121 and seed 5045727691704212344 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4335] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-ykF4Of/admin.tla\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-ykF4Of/tlc-8168009907706356614/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module admin\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module admin\nStarting... (2026-12-28 20:19:37)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:19:38.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 3.5E-15\n705 states generated, 109 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 17.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).\nFinished in 00s at (2026-12-28 20:19:38)\n\n[ok] No violation found (606ms).\n",
+        "seconds": 4.222,
+        "sha256": "fab74f889da9ff8ce873fbf39df8039e55de01e0fadbe6a2550b3cf5409b09bb"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/approval_graph.qnt",
+        "original": "8711cfd468a4c3f2f64b7c21f0ad3587640ef568d8f0caf36989827a380dd305",
+        "input": "8711cfd468a4c3f2f64b7c21f0ad3587640ef568d8f0caf36989827a380dd305",
+        "args": [
+          "verify",
+          "approval_graph.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json"
+        ],
+        "bound": null,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "approval_graph.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.613,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-40_16617034397330614124\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:40.183\nStarting checker server on port 8822...                           I@20:19:40.186\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:41 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:42.226\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201942\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 100 and seed 1014202217877645430 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4422] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-TK7FI7/approval_graph.tla\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-TK7FI7/tlc-4148777789575997530/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module approval_graph\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module approval_graph\nStarting... (2026-12-28 20:19:43)\nComputing initial states...\nFinished computing initial states: 2 distinct states generated at 2026-12-28 20:19:43.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 3.9E-16\n282 states generated, 28 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 7.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).\nFinished in 00s at (2026-12-28 20:19:43)\n\n[ok] No violation found (571ms).\n",
+        "seconds": 4.581,
+        "sha256": "fe3f9b81a37954949428b66e3749b4d89b7ec27e6e56bfe20fa56539a5e1e635"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/approval_graph_layers.qnt",
+        "original": "dcd527d476cb790964d452de4ce10bb7d8a3d517819e78f3b48673c7a4a7a921",
+        "input": "dcd527d476cb790964d452de4ce10bb7d8a3d517819e78f3b48673c7a4a7a921",
+        "args": [
+          "verify",
+          "approval_graph_layers.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json"
+        ],
+        "bound": null,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "approval_graph_layers.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.669,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-45_13779940237387280884\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:45.507\nStarting checker server on port 8822...                           I@20:19:45.511\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:47 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:47.531\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201948\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 59 and seed 3553324643414123519 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4509] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-WI0M1J/approval_graph_layers.tla\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-WI0M1J/tlc-17427357419151943301/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module approval_graph_layers\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module approval_graph_layers\nStarting... (2026-12-28 20:19:48)\nComputing initial states...\nFinished computing initial states: 2 distinct states generated at 2026-12-28 20:19:48.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 3.9E-13\n10064 states generated, 774 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 18.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).\nFinished in 00s at (2026-12-28 20:19:48)\n\n[ok] No violation found (617ms).\n",
+        "seconds": 4.665,
+        "sha256": "2b6aa71705679d95ac0c0dec8aef2e43ac83dd23332f2a60f3a9c2d21f3171db"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/decision_race.qnt",
+        "original": "ab1c856c4592c2037ff5ae7cdb0f4867a1ed663661c016fbad060bb652ecdb40",
+        "input": "ab1c856c4592c2037ff5ae7cdb0f4867a1ed663661c016fbad060bb652ecdb40",
+        "args": [
+          "verify",
+          "decision_race.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json"
+        ],
+        "bound": null,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "decision_race.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.425,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-50_6267721593766729343\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:50.336\nStarting checker server on port 8822...                           I@20:19:50.340\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:51 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:52.362\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201952\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 14 and seed 1941530482545137866 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4597] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-YXMJQq/decision_race.tla\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-YXMJQq/tlc-16545907344389012606/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module decision_race\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module decision_race\nStarting... (2026-12-28 20:19:53)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:19:53.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 6.5E-19\n7 states generated, 3 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 2.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).\nFinished in 00s at (2026-12-28 20:19:53)\n\n[ok] No violation found (571ms).\n",
+        "seconds": 4.253,
+        "sha256": "a0dfe23052c6333a32088de71f8ac7f767d9408299375822d9e22f83c86aa1d7"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/document_authorization.qnt",
+        "original": "0cd2655f7303fc144b4d31e26d57f0d4d4f8c912414b58d476619706b5618547",
+        "input": "0cd2655f7303fc144b4d31e26d57f0d4d4f8c912414b58d476619706b5618547",
+        "args": [
+          "verify",
+          "document_authorization.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json"
+        ],
+        "bound": null,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "document_authorization.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.47,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-19-55_3960394841660389494\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:19:55.090\nStarting checker server on port 8822...                           I@20:19:55.093\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:19:56 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:19:57.094\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.201957\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 19 and seed -1756973359245098819 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4683] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-GavFJR/document_authorization.tla\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-GavFJR/tlc-5784754132176580761/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module document_authorization\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module document_authorization\nStarting... (2026-12-28 20:19:58)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:19:58.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 5.4E-19\n7 states generated, 5 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 4.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).\nFinished in 01s at (2026-12-28 20:19:58)\n\n[ok] No violation found (1173ms).\n",
+        "seconds": 4.849,
+        "sha256": "e32e9245cc4ff99f0df19f0e6a5cc5ee507959c439f64d68edb2aea7139efdb0"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/publication.qnt",
+        "original": "60b656d32218b920432aa7be3e72d736f9adfcb476415cfcfccae05a2bf4d87a",
+        "input": "ebaf9c92d9b60cfbaa6c36f78b961f168820450e31a823c9cdf94947842ea6e8",
+        "args": [
+          "verify",
+          "publication.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 10,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "publication.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.542,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-20-00_10096067058081874105\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:20:00.579\nStarting checker server on port 8822...                           I@20:20:00.582\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:20:02 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:20:02.566\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.202003\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 126 and seed 2764511088584118379 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4769] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-R4foV5/publication.tla\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-R4foV5/tlc-5116199817850944150/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module publication\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module publication\nStarting... (2026-12-28 20:20:03)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:20:03.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 4.2E-12\n22117 states generated, 4400 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 11.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 3).\nFinished in 00s at (2026-12-28 20:20:03)\n\n[ok] No violation found (618ms).\n",
+        "seconds": 4.426,
+        "sha256": "adf99f759a583763287014836fb8e312355d6d2270e8f9d8f942459dc664f0bc"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/storage_governance.qnt",
+        "original": "4af776865ad63e41f539c77ed3df35c6643bace93be11ff31f90a5d63d760e70",
+        "input": "dbabb56336dba527be1e5f0ce0acf2cad6d44fd3322666b517ee7ea86a80e429",
+        "args": [
+          "verify",
+          "storage_governance.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 5,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "storage_governance.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 1.048,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-20-06_14608535853070982227\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:20:06.766\nStarting checker server on port 8822...                           I@20:20:06.770\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:20:09 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:20:09.829\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.202010\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 8 and seed 5816447176021195635 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4861] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-cvvkoX/storage_governance.tla\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-cvvkoX/tlc-10014410005011483326/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module storage_governance\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module storage_governance\nStarting... (2026-12-28 20:20:10)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:20:11.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 5.0E-11\n91561 states generated, 11510 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 6.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 14 and the 95th percentile is 7).\nFinished in 01s at (2026-12-28 20:20:12)\n\n[ok] No violation found (1526ms).\n",
+        "seconds": 7.444,
+        "sha256": "a878cc011091a698a3209248279fe668f697b22d0da9ac96b3c9e8164cef0a37"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/storage_records.qnt",
+        "original": "8757938831d17e287d8b1d4025a8dadd376c6c556efeaf598b399a421eec058e",
+        "input": "ac79683dba414141558d37bbf8fd14a4aaacbe6fe55de144e11880d59e4ce1d4",
+        "args": [
+          "verify",
+          "storage_records.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 6,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "storage_records.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.834,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-20-14_2162646727844058514\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:20:14.817\nStarting checker server on port 8822...                           I@20:20:14.821\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:20:17 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:20:17.879\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.202018\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 107 and seed -6695806772606816642 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 4949] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-3QkToU/storage_records.tla\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-3QkToU/tlc-18277358162589300171/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module storage_records\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module storage_records\nline 32, col 5 to line 32, col 12 of module storage_records\n\nThe field name \"favorite\" in the record constructor is identical to the existing definition or declaration\nnamed favorite, located at line 209, col 1 to line 213, col 4 of module storage_records.\nThe field in the record will not take the value of the favorite definition or declaration.\nIn TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\nTherefore, DOMAIN [favorite |-> ...] = {\"favorite\"} holds true.\n\n\n\nStarting... (2026-12-28 20:20:19)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:20:19.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 1.0E-11\n39201 states generated, 5783 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 7.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 6).\nFinished in 00s at (2026-12-28 20:20:19)\n\n[ok] No violation found (815ms).\n",
+        "seconds": 6.499,
+        "sha256": "16c0b8bcf9cf6c86de1a1b7dd5e3f46c6274e1c0c242842a1b1a3d7553fe56c0"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/suspension.qnt",
+        "original": "9ee5057135dac8b86bcc4f9d936a44bb7eadcc9a4d6dd2595abe0d74cc7c3e71",
+        "input": "e05753d33e2fe4f4c79e1b37965eeb101065fcff882e5d779443e9fcce5778a7",
+        "args": [
+          "verify",
+          "suspension.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json",
+          "--init=finiteInit",
+          "--step=finiteStep"
+        ],
+        "bound": 10,
+        "negative": false,
+        "typecheck": [
+          "typecheck",
+          "suspension.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.642,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 0,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-20-21_11384005336267222660\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:20:21.593\nStarting checker server on port 8822...                           I@20:20:21.596\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:20:24 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:20:24.715\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.202025\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 87 and seed 5629969296484664226 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 5039] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-SnqBEz/suspension.tla\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-SnqBEz/tlc-119119767766537510/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module suspension\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module suspension\nStarting... (2026-12-28 20:20:25)\nComputing initial states...\nComputed 2 initial states...\nComputed 4 initial states...\nFinished computing initial states: 8 distinct states generated at 2026-12-28 20:20:25.\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 3.9E-11\n79424 states generated, 10523 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 11.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 5).\nFinished in 00s at (2026-12-28 20:20:26)\n\n[ok] No violation found (951ms).\n",
+        "seconds": 6.219,
+        "sha256": "7571ffa19f68df27daaf176eca7d370e21ad459b44d668f286aff83f85fd7e82"
+      }
+    },
+    {
+      "case": {
+        "file": "tests/formal/decision_race.qnt",
+        "original": "ab1c856c4592c2037ff5ae7cdb0f4867a1ed663661c016fbad060bb652ecdb40",
+        "input": "3452c780df74d3bb92f7923d88c37c427d1f75a5abb3846decabf1e333d3f86b",
+        "args": [
+          "verify",
+          "decision_race.qnt",
+          "--backend=tlc",
+          "--invariant=safe",
+          "--verbosity=3",
+          "--apalache-version=0.62.4",
+          "--tlc-config=config.json"
+        ],
+        "bound": null,
+        "negative": true,
+        "typecheck": [
+          "typecheck",
+          "decision_race.qnt"
+        ]
+      },
+      "typecheck": {
+        "code": 0,
+        "log": "",
+        "seconds": 0.425,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "verify": {
+        "code": 1,
+        "log": "[TLC] Compiling to TLA+ (via Apalache)...\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\n# Usage statistics is OFF. We care about your privacy.\n# If you want to help our project, consider enabling statistics with config --enable-stats=true.\n\nOutput directory: /tmp/tmpngpo8w59/_apalache-out/server/2026-12-28T20-20-27_5234356129178812681\n# APALACHE version: 0.62.4 | build: 7954daf                       I@20:20:27.983\nStarting checker server on port 8822...                           I@20:20:27.986\nThe Apalache server is running on port 8822. Press Ctrl-C to stop.\nDec 28, 2026 8:20:29 PM com.google.protobuf.GeneratedMessage warnPre22Gencode\nWARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest\nAs of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2\nPASS #0: SanyParser                                               I@20:20:30.004\n[TLC] Running TLC model checker...\n\nPicked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2\nTLC2 Version 2026.12.28.202030\nWarning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the \"-XX:+UseParallelGC\" property.\n(Use the -nowarning option to disable this warning.)\nRunning breadth-first search Model-Checking with fp 101 and seed -4128712543534202726 with 2 workers on 2 cores with 2048MB heap and 64MB offheap memory [pid: 5126] (Linux 7.0.0-1024-azure amd64, Eclipse Adoptium 21.0.13.1 64bit, MSBDiskFPSet, DiskStateQueue).\nParsing file /tmp/quint-tlc-bZVKhw/decision_race.tla\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/Integers.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Integers.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/Sequences.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Sequences.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/FiniteSets.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/FiniteSets.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/TLC.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLC.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/Apalache.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Apalache.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/Variants.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Variants.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/_TLCTrace.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/_TLCTrace.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/Naturals.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/Naturals.tla)\nParsing file /tmp/quint-tlc-bZVKhw/tlc-3244967386524463276/TLCExt.tla (jar:file:/home/runner/.quint/apalache-dist-0.62.4/apalache/lib/apalache.jar!/tla2sany/StandardModules/TLCExt.tla)\nSemantic processing of module Naturals\nSemantic processing of module Integers\nSemantic processing of module Sequences\nSemantic processing of module FiniteSets\nSemantic processing of module TLC\nSemantic processing of module Apalache\nSemantic processing of module Variants\nSemantic processing of module TLCExt\nSemantic processing of module _TLCTrace\nSemantic processing of module decision_race\nLinting of module Apalache\nLinting of module Variants\nLinting of module TLCExt\nLinting of module _TLCTrace\nLinting of module decision_race\nStarting... (2026-12-28 20:20:30)\nComputing initial states...\nFinished computing initial states: 1 distinct state generated at 2026-12-28 20:20:30.\nError: Invariant q_inv is violated.\nError: The behavior up to this point is:\nState 1: <Initial predicate>\nstate = [generation |-> 0, result |-> \"pending\", audits |-> 0]\n\nState 2: <:= line 34, col 9 to line 34, col 40 of module decision_race>\nstate = [generation |-> 1, result |-> \"approved\", audits |-> 1]\n\n2 states generated, 2 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 2.\nFinished in 00s at (2026-12-28 20:20:30)\nTrace exploration spec path: /tmp/quint-tlc-bZVKhw/decision_race_TTrace_1798489230.tla\n\n[violation] Found an issue (565ms).\nerror: found a counterexample\n",
+        "seconds": 4.256,
+        "sha256": "03598fbb18fd48c9d9cfdc4bafb5c9fe3b9d661f83ff2437031b896d201fb997"
+      }
+    }
+  ],
+  "traces": [
+    {
+      "args": [
+        "test",
+        "tests/formal/access.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^withdrawTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  access\n    ok withdrawTest passed 1 test(s)\n\n  1 passing (7ms)\n",
+        "seconds": 0.455,
+        "sha256": "852ff677f1cc78d2c6ebd9ad90d691a36714594705a96af7bd75117b93915ff9"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/access.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:31 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489231800
+        },
+        "vars": [
+          "request"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "request": {
+              "generation": {
+                "#bigint": "0"
+              },
+              "status": {
+                "tag": "NoneYet",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "request": {
+              "generation": {
+                "#bigint": "1"
+              },
+              "status": {
+                "tag": "Pending",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "request": {
+              "generation": {
+                "#bigint": "2"
+              },
+              "status": {
+                "tag": "Withdrawn",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 3
+            },
+            "request": {
+              "generation": {
+                "#bigint": "3"
+              },
+              "status": {
+                "tag": "Pending",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/access.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^revokeAndReapplyTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  access\n    ok revokeAndReapplyTest passed 1 test(s)\n\n  1 passing (7ms)\n",
+        "seconds": 0.45,
+        "sha256": "b5286cdbeaa027b8e0b70804f1e343cd8b2a858a405553a10038bec13c8f7aa2"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/access.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:32 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489232248
+        },
+        "vars": [
+          "request"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "request": {
+              "generation": {
+                "#bigint": "0"
+              },
+              "status": {
+                "tag": "NoneYet",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "request": {
+              "generation": {
+                "#bigint": "1"
+              },
+              "status": {
+                "tag": "Pending",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "request": {
+              "generation": {
+                "#bigint": "2"
+              },
+              "status": {
+                "tag": "Granted",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 3
+            },
+            "request": {
+              "generation": {
+                "#bigint": "3"
+              },
+              "status": {
+                "tag": "Revoked",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 4
+            },
+            "request": {
+              "generation": {
+                "#bigint": "4"
+              },
+              "status": {
+                "tag": "Pending",
+                "value": {
+                  "#tup": []
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/decision_race.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^approveFirstTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  decision_race\n    ok approveFirstTest passed 1 test(s)\n\n  1 passing (7ms)\n",
+        "seconds": 0.433,
+        "sha256": "224366f09ebabaf7f8ba544b0e7788664a37fb2b934978f85b3e9034f6d1650d"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/decision_race.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:32 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489232682
+        },
+        "vars": [
+          "state"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "state": {
+              "audits": {
+                "#bigint": "0"
+              },
+              "generation": {
+                "#bigint": "0"
+              },
+              "result": "pending"
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "state": {
+              "audits": {
+                "#bigint": "1"
+              },
+              "generation": {
+                "#bigint": "1"
+              },
+              "result": "approved"
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "state": {
+              "audits": {
+                "#bigint": "1"
+              },
+              "generation": {
+                "#bigint": "1"
+              },
+              "result": "approved"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/decision_race.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^returnFirstTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  decision_race\n    ok returnFirstTest passed 1 test(s)\n\n  1 passing (7ms)\n",
+        "seconds": 0.425,
+        "sha256": "911fbb564e606380b52e61a631e11570721af346da4a45508deacb3e050d2f95"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/decision_race.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:33 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489233109
+        },
+        "vars": [
+          "state"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "state": {
+              "audits": {
+                "#bigint": "0"
+              },
+              "generation": {
+                "#bigint": "0"
+              },
+              "result": "pending"
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "state": {
+              "audits": {
+                "#bigint": "1"
+              },
+              "generation": {
+                "#bigint": "1"
+              },
+              "result": "returned"
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "state": {
+              "audits": {
+                "#bigint": "1"
+              },
+              "generation": {
+                "#bigint": "1"
+              },
+              "result": "returned"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/publication.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^twoStagesTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  publication\n    ok twoStagesTest passed 1 test(s)\n\n  1 passing (8ms)\n",
+        "seconds": 0.545,
+        "sha256": "e504de92e1dc90069954ff672afd17a84c42e2517b90f2b226a72db2aad71c73"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/publication.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:33 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489233654
+        },
+        "vars": [
+          "state"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "1"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "0"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "2"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "0"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "state": {
+              "draft": {
+                "#bigint": "2"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 3
+            },
+            "state": {
+              "draft": {
+                "#bigint": "2"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "1"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 4
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "2"
+              },
+              "queued": {
+                "#bigint": "2"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/publication.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^returnedRequestTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  publication\n    ok returnedRequestTest passed 1 test(s)\n\n  1 passing (8ms)\n",
+        "seconds": 0.548,
+        "sha256": "e23909c1ac03ce5973cc8b8ba6cdcc243734543f73a38eab6b45cb375a8023d9"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/publication.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:34 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489234201
+        },
+        "vars": [
+          "state"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "1"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "0"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "2"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "0"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "state": {
+              "draft": {
+                "#bigint": "2"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 3
+            },
+            "state": {
+              "draft": {
+                "#bigint": "2"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "1"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 4
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 5
+            },
+            "state": {
+              "draft": {
+                "#bigint": "3"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "4"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "1"
+              },
+              "queued": {
+                "#bigint": "1"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        "test",
+        "tests/formal/publication.qnt",
+        "--backend=typescript",
+        "--seed=42",
+        "--match=^replacesVotesTest$",
+        "--out-itf={test}.itf.json"
+      ],
+      "run": {
+        "code": 0,
+        "log": "\n  publication\n    ok replacesVotesTest passed 1 test(s)\n\n  1 passing (7ms)\n",
+        "seconds": 0.55,
+        "sha256": "318813e2d2c554d677246f19cad82af5e19a8827428ad5d804ae75a07d03fbe2"
+      },
+      "itf": {
+        "#meta": {
+          "format": "ITF",
+          "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+          "source": "tests/formal/publication.qnt",
+          "status": "passed",
+          "description": "Created by Quint on Mon Dec 28 2026 20:20:34 GMT+0000 (Coordinated Universal Time)",
+          "timestamp": 1798489234752
+        },
+        "vars": [
+          "state"
+        ],
+        "states": [
+          {
+            "#meta": {
+              "index": 0
+            },
+            "state": {
+              "draft": {
+                "#bigint": "0"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "1"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "0"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 1
+            },
+            "state": {
+              "draft": {
+                "#bigint": "1"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "2"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 2
+            },
+            "state": {
+              "draft": {
+                "#bigint": "1"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "2"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "1"
+              }
+            }
+          },
+          {
+            "#meta": {
+              "index": 3
+            },
+            "state": {
+              "draft": {
+                "#bigint": "2"
+              },
+              "indexed": {
+                "#bigint": "0"
+              },
+              "next": {
+                "#bigint": "3"
+              },
+              "paused": false,
+              "published": {
+                "#bigint": "0"
+              },
+              "queued": {
+                "#bigint": "0"
+              },
+              "required": {
+                "#bigint": "2"
+              },
+              "votes": {
+                "#bigint": "0"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "version": {
+    "code": 0,
+    "log": "0.34.0\n",
+    "seconds": 0.225,
+    "sha256": "a341550457891be148045ef7560e7499da6063d012ce8163bf6e6db2f08d2466"
+  }
+}
