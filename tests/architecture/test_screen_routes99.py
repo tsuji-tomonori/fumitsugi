@@ -21,6 +21,7 @@ from packages.tools.testing.screen_routes import (
 def test_screen_route_inventory(tmp_path, expected_error, monkeypatch):
     """OpenAPIの経路を画面起点または明示された非画面用途に分類し、実通信未観測を区別する。"""
     spec = app.openapi()
+    _assert_reader_ui_actions(tmp_path, spec, expected_error)
     routes = {
         (method.upper(), path)
         for path, methods in spec["paths"].items()
@@ -183,17 +184,17 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
     assert checked == declared
     assert len(rows) == 81 and len(declared) == 71
     assert Counter(entry["status"] for entry in declared.values()) == {
-        "dedicated": 8,
+        "dedicated": 11,
         "shared": 3,
         "support": 3,
-        "pending": 40,
+        "pending": 37,
         "automatic": 17,
     }
     assert sum(len(row["calls"]) for row in declared.values()) == len(rows)
     assert len(screen.MANUAL_BASELINE) == 54
     report = "\n".join(screen.manual_report_rows(rows))
     assert "手動操作に伴う通信起点：54種類" in report
-    assert "未確認 40" in report and "無通信操作" in report
+    assert "未確認 37" in report and "無通信操作" in report
     assert "独立手順対象外（補助通信）" in report and "独立手順対象外（自動読込）" in report
     assert "100-inquiry-reader-complete" in report and "（共通元：app.audit_download" in report
     assert "[manual-citation-version-read]" in report and "（共通元：ui.public_document" in report
@@ -486,6 +487,18 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
             "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}",
             screen.MANUAL_GUIDE_LINKS["ui.public_document GET /api/documents/{key}"][5],
         ),
+        (
+            "workspace.settings PUT /api/documents/{key}/settings",
+            screen.MANUAL_GUIDE_LINKS["workspace.change_publication POST /api/documents/{key}/publication"][5],
+        ),
+        (
+            "workspace.personal_request PUT /api/documents/{key}/personal-draft",
+            screen.MANUAL_GUIDE_LINKS["workspace.settings PUT /api/documents/{key}/settings"][5],
+        ),
+        (
+            "workspace.change_publication POST /api/documents/{key}/publication",
+            screen.MANUAL_GUIDE_LINKS["workspace.personal_request PUT /api/documents/{key}/personal-draft"][5],
+        ),
     ):
         with monkeypatch.context() as context:
             current = screen.MANUAL_GUIDE_LINKS[key]
@@ -513,8 +526,83 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
             screen.validate_manual_operations(rows, declared)
 
 
+def _assert_reader_ui_actions(tmp_path, spec, expected_error):
+    from collections import Counter
+    from pathlib import Path
+
+    from packages.tools.ci import guide_traceability as guide
+    from packages.tools.testing import reader_ui_inventory100 as ui_actions
+    from packages.tools.testing.screen_routes import manual_operations
+
+    ledger = ui_actions.validate()
+    assert ledger == ui_actions.declared()
+    report = ui_actions.scope_report(ledger)
+    assert report["call_sites"] == 265 and report["not_feature_count"] is True
+    assert report["execution_verified"] is False
+    assert any("外部JS/CSS" in limit and "対象外・未証明" in limit for limit in report["scope"])
+    assert any("動的タグ" in limit and "未確認" in limit for limit in report["scope"])
+    assert Counter(row["status"] for row in ledger.values()) == {
+        "未確認委譲": 114,
+        "明示非操作": 74,
+        "未確認操作": 73,
+        "案内・実結果の静的対応": 2,
+        "未確認動的": 2,
+    }
+    copied = tmp_path / "reader_ui_sources"
+    shutil.copytree(ROOT, copied)
+    current = manual_operations(inventory(spec, ROOT, source_contract=True))
+    manifest_before = guide.MAP.read_bytes()
+    steps_path = Path("tests/e2e/guide_followups.json")
+    steps_before = steps_path.read_bytes()
+    path = copied / "app.py"
+    original = path.read_text()
+    anchor = 'button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])'
+    # 同じ画面・同じHTTP呼出・同じ条件と案内で、無通信業務操作を足す負例。
+    for addition in (
+        'button("案件番号を共有", copy_link, view["title"], "文書", view["document"])',
+        't.button("共有結果を確認", on_click=lambda _: window.navigator.clipboard.writeText("合成"))',
+        'getattr(t, "button")("動的な共有操作", **{"on_click": lambda _: copy_link})',
+        'document.addEventListener("copy", lambda _: copy_link)',
+        anchor,
+    ):
+        path.write_text(original.replace(anchor, anchor + "\n            " + addition))
+        assert manual_operations(inventory(spec, copied, source_contract=True)) == current
+        assert guide.MAP.read_bytes() == manifest_before and steps_path.read_bytes() == steps_before
+        with expected_error(ValueError, match="UI action 未登録・脱落・文脈差分"):
+            ui_actions.validate(copied)
+    # 同一のcopy操作でも権限条件の変更や消失を検知する。
+    path.write_text(original.replace(anchor, 'if state["me"]["admin"]:\n                ' + anchor))
+    assert manual_operations(inventory(spec, copied, source_contract=True)) == current
+    with expected_error(ValueError, match="UI action 未登録・脱落・文脈差分"):
+        ui_actions.validate(copied)
+    path.write_text(original.replace(anchor, "pass"))
+    with expected_error(ValueError, match="UI action 未登録・脱落・文脈差分"):
+        ui_actions.validate(copied)
+    path.write_text(original)
+    # clipboard側の実効果を別手続にすり替えたら同じ案内でも拒否する。
+    effect = copied / "ui.py"
+    old = effect.read_text()
+    effect.write_text(old.replace("await window.navigator.clipboard.writeText(text)", "await other_copy(text)"))
+    with expected_error(ValueError, match="UI action 未登録・脱落・文脈差分"):
+        ui_actions.validate(copied)
+    effect.write_text(old)
+    source = guide.browser_sources()["portal"][Path(ui_actions.COPY_GUIDE["source"])]
+    for expected in (*ui_actions.COPY_GUIDE["result"][2:], ui_actions.COPY_GUIDE["capture"]):
+        # 断片をコメントとして残しても意味assertの実コードとは見なさない。
+        replacement = "/* " + expected + " */"
+        with expected_error(ValueError, match="共有コピーの案内・具体的実結果assert不一致"):
+            ui_actions.validate(source=source.replace(expected, replacement))
+    steps = guide.load(steps_path)
+    steps["100-share-link"][0] = "管理者"
+    with expected_error(ValueError, match="共有コピーの案内・具体的実結果assert不一致"):
+        ui_actions.validate(steps=steps)
+    assert ui_actions.validate(copied) == ledger
+
+
 def test_reader_action_receipt(expected_error):
     """閲覧操作の許可・失効後の拒否を同一版の取得、実SQL、確定行に結び付け、欠測・誤更新・漏えいを拒否する。"""
+    from hashlib import sha256
+
     from packages.tools.testing.reader_actions99 import (
         ACTIONS,
         QUERY,
@@ -533,10 +621,18 @@ def test_reader_action_receipt(expected_error):
         with expected_error(ValueError):
             query_shape(invalid)
     core = ["SELECT access", "SELECT doc", "SELECT governance", "SELECT group", "SELECT policy"]
+    old, new = "a" * 32, "b" * 32
+    versions = {
+        "attachment-allowed": (old, old, b"abc"),
+        "attachment-stale-version": (old, new, None),
+        "attachment-current-version": (new, new, b"xyz"),
+        "attachment-revoked": (new, new, None),
+    }
     checks, events = [], []
     for action, rows in ACTIONS.items():
         [request] = list(rows.elements())
-        allowed = action == "attachment-allowed"
+        allowed = action in {"attachment-allowed", "attachment-current-version"}
+        revision, published, payload = versions[action]
         checks.append(
             {
                 "action": action,
@@ -544,13 +640,19 @@ def test_reader_action_receipt(expected_error):
                 "storage_checked": True,
                 "revision_matched": True,
                 "download_count": int(allowed),
+                "delta": ["C audit", "C audit-trace"] if allowed else [],
+                "revision": revision,
+                "published_revision": published,
+                "attachment_sha256": sha256(payload).hexdigest() if payload is not None else None,
             }
         )
         events.append(
             [
                 "documents",
                 *request[:3],
-                core + (["SELECT rev", "INSERT audit", "INSERT audit-trace"] if allowed else []),
+                core
+                + (["SELECT rev"] if allowed or action == "attachment-stale-version" else [])
+                + (["INSERT audit", "INSERT audit-trace"] if allowed else []),
                 action,
                 request[3],
             ]
@@ -564,6 +666,7 @@ def test_reader_action_receipt(expected_error):
         lambda value: value[0][4].remove("SELECT access"),
         lambda value: value[0][4].remove("INSERT audit-trace"),
         lambda value: value[1][4].append("UPDATE access"),
+        lambda value: value[1][4].remove("SELECT rev"),
         lambda value: value[1][4].append("INSERT audit"),
         lambda value: value[0].__setitem__(0, "workspace"),
         lambda value: value[1].__setitem__(3, 200),
@@ -572,7 +675,15 @@ def test_reader_action_receipt(expected_error):
         change(altered)
         with expected_error(ValueError):
             checked_reader_actions(altered, checks)
-    for field, value in (("download_count", 1), ("storage_checked", False), ("revision_matched", False)):
+    for field, value in (
+        ("download_count", 1),
+        ("storage_checked", False),
+        ("revision_matched", False),
+        ("delta", ["U doc"]),
+        ("revision", new),
+        ("published_revision", old),
+        ("attachment_sha256", sha256(b"abc").hexdigest()),
+    ):
         altered = copy.deepcopy(checks)
         altered[1][field] = value
         with expected_error(ValueError):

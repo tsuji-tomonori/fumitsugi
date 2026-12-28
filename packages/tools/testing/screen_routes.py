@@ -505,6 +505,36 @@ SUPPORT_OPERATIONS = {
 # 既存実ソースと案内を人が照合した狭い範囲。成功・全役割・全分岐の証明とはしない。
 # tuple: 条件、role、guide、観測marker、既存の正規ブラウザーソース、操作の証拠となる式、共有先。
 MANUAL_GUIDE_LINKS = {
+    "workspace.change_publication POST /api/documents/{key}/publication": (
+        "PUB-048",
+        "writer",
+        "110-publication-controls",
+        "[manual-publication-action-receipt]",
+        "publication_control110.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/publication"&&'
+        'r.request().method()==="POST")',
+        None,
+    ),
+    "workspace.personal_request PUT /api/documents/{key}/personal-draft": (
+        "UI-083",
+        "writer",
+        "100-personal-draft-byte-limit",
+        "[manual-personal-draft-receipt]",
+        "publication_control110.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/personal-draft"&&'
+        'r.request().method()==="PUT")',
+        None,
+    ),
+    "workspace.settings PUT /api/documents/{key}/settings": (
+        "PUB-050",
+        "writer",
+        "100-changed-scope",
+        "[manual-scope-settings-receipt]",
+        "publication_control110.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/settings"&&'
+        'r.request().method()==="PUT")',
+        None,
+    ),
     "app.ask POST /api/answers": (
         "KNOW-037",
         "reader",
@@ -1048,7 +1078,7 @@ def validate_manual_operations(links, declared=None):
             or guide not in row.get("guide", ())
             or guide not in row.get("screens", ())
             or step[1] not in roles[role].values()
-            or not any(step[1] in call[0].split("・") for call in calls)
+            or not any(step[1] == call[0] or step[1] in call[0].split("・") for call in calls)
             or not any(location[:2] == [role, PATHS[step[1]]] for location in row.get("locations", ()))
             or ["portal", path.as_posix(), marker] not in row.get("followups", ())
             or not js_anchor(source, anchor)
@@ -1088,6 +1118,18 @@ def validate_manual_operations(links, declared=None):
                 anchor,
                 'new URL(r.url()).pathname==="/api/documents/"+doc.id+"/attachments/"'
                 '+encodeURIComponent(attachment)&&r.request().method()==="GET"',
+            ):
+                raise ValueError(f"案内の実API操作が不一致です。{key}")
+        elif key in {
+            "workspace.change_publication POST /api/documents/{key}/publication",
+            "workspace.personal_request PUT /api/documents/{key}/personal-draft",
+            "workspace.settings PUT /api/documents/{key}/settings",
+        }:
+            suffix = route.removeprefix("/api/documents/{key}")
+            if not js_anchor(source, 'const resource="documents/"+doc.id') or not js_anchor(
+                anchor,
+                f'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"{suffix}"&&'
+                f'r.request().method()==="{verb}")',
             ):
                 raise ValueError(f"案内の実API操作が不一致です。{key}")
         elif f'pathname==="{route}"' not in anchor or f'method()==="{verb}"' not in anchor:

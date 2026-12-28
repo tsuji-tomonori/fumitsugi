@@ -66,7 +66,7 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
       await newcomerPage.getByRole("heading",{name:"文書",exact:true}).waitFor();
       assert.equal((await api("me",stranger,200)).subject,"second-reader");
       await context.addInitScript(({origin,token})=>{
-        if(location.origin===origin) localStorage.setItem("access",token);
+        if(window.top===window && location.origin===origin) localStorage.setItem("access",token);
       },{origin:new URL(portal).origin,token:writer});
       const page=await context.newPage();
       const button=name=>page.getByRole("button",{name,exact:true});
@@ -86,19 +86,25 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
         "再公開":["現在の公開範囲","失効した閲覧承認は戻りません"],
       };
       async function control(action, confirm=true) {
+        const before=(await api(resource+"?workspace=true",writer,200)).settings;
         const dialogSeen=page.waitForEvent("dialog").then(async dialog=>{
           const message=dialog.message();
           if(confirm) await dialog.accept(); else await dialog.dismiss();
           return message;
         });
-        const response=confirm&&page.waitForResponse(r=>new URL(r.url()).pathname===actionPath&&
+        const response=confirm&&page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/publication"&&
           r.request().method()==="POST");
         await button(action).press("Enter");
         const message=await dialogSeen;
         assert.ok(message.startsWith(action+"を確定しますか？")&&impacts[action].every(phrase=>message.includes(phrase)),
           "[publication-intent] 停止や再開の前に閲覧への影響を区別する");
         if (response) {
-          assert.equal((await response).status(),200);
+          const sent=await response;assert.equal(sent.status(),200);
+          assert.equal(sent.request().headers().authorization,"Bearer "+writer);
+          assert.deepEqual(sent.request().postDataJSON(),{action,expected:before.sequence},"[manual-publication-action-receipt]");
+          const result=await sent.json();
+          const now=(await api(resource+"?workspace=true",writer,200)).settings;
+          assert.deepEqual([result.sequence,now.sequence,now.published],[before.sequence+1,before.sequence+1,before.published]);
           await page.getByText(action+"を反映しました。",{exact:true}).waitFor();
         }
       }
@@ -198,13 +204,23 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
       if(guideCapture && width===1280) await guideCapture(page,"100-personal-draft-byte-limit",page.getByRole("alert").filter({hasText:"下書きの本文は50 KB以内にしてください。"}));
       const corrected="## 手順\n合成・午前の受付。";
       await draftBody.fill(corrected);
+      const previousDraft=(await api(resource+"/personal-draft",writer,200)).draft;
+      const previousSettings=(await api(resource+"?workspace=true",writer,200)).settings;
+      const personal=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/personal-draft"&&
+        r.request().method()==="PUT");
       await button("下書きを保存").click();
+      const savedDraft=await personal;assert.equal(savedDraft.status(),200);
+      assert.equal(savedDraft.request().headers().authorization,"Bearer "+writer);
+      const sentDraft=savedDraft.request().postDataJSON();
+      assert.deepEqual([sentDraft.title,sentDraft.text,sentDraft.reason,sentDraft.expected,sentDraft.generation],[title,corrected,reason,previousSettings.sequence,previousDraft.generation],"[manual-personal-draft-receipt]");
       await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
       page.off("request",watchDraft);
       assert.deepEqual(draftPuts.map(data=>data.text),[corrected]);
       const stored = (await api(resource+"/personal-draft",writer,200)).draft;
       assert.equal(stored.text,corrected);
       assert.equal(stored.reason,reason);
+      assert.equal(stored.generation,previousDraft.generation+1);
+      assert.deepEqual(await savedDraft.json(),stored);
       assert.equal((await api(resource,reader,200)).id,versions[1]);
       assert.deepEqual((await api(resource+"/versions",writer,200)).map(row=>row.id),[versions[1],versions[0]]);
       await button("公開へ").click();
@@ -236,6 +252,9 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
       await button("条件を更新").click();
       const update=await settings;
       assert.equal(update.status(),200);
+      assert.equal(update.request().headers().authorization,"Bearer "+writer);
+      const requested=update.request().postDataJSON();
+      assert.deepEqual([requested.project,requested.expected,requested.viewers,requested.steps,requested.access_steps],[team.id,current.sequence,[narrow.id],[],["project_leader"]],"[manual-scope-settings-receipt]");
       const configured=(await api(resource+"?workspace=true",writer,200)).settings;
       assert.deepEqual(configured.viewers,[narrow.id]);
       if(guideCapture && width===1280) {

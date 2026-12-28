@@ -850,7 +850,7 @@
     ]
   },
   "workspace.change_publication POST /api/documents/{key}/publication": {
-    "status": "pending",
+    "status": "dedicated",
     "calls": [
       [
         "編集・承認",
@@ -955,7 +955,7 @@
     ]
   },
   "workspace.personal_request PUT /api/documents/{key}/personal-draft": {
-    "status": "pending",
+    "status": "dedicated",
     "calls": [
       [
         "編集・承認",
@@ -1060,7 +1060,7 @@
     ]
   },
   "workspace.settings PUT /api/documents/{key}/settings": {
-    "status": "pending",
+    "status": "dedicated",
     "calls": [
       [
         "編集・承認",

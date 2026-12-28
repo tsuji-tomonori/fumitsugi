@@ -768,6 +768,16 @@
         [
           "portal",
           "tests/e2e/portal.cjs",
+          "assert.equal(title,\"運用手順\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.equal(sharedUrl,page.url())"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
           "assert.match(publicationLink"
         ],
         [
@@ -2774,6 +2784,11 @@
         [
           "portal",
           "tests/e2e/flows/publication_control110.cjs",
+          "[manual-publication-action-receipt]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/publication_control110.cjs",
           "[publication-stop-no-write]"
         ],
         [
@@ -2865,6 +2880,11 @@
         "100-changed-scope"
       ],
       "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/publication_control110.cjs",
+          "[manual-scope-settings-receipt]"
+        ],
         [
           "portal",
           "tests/e2e/flows/publication_control110.cjs",
@@ -4809,6 +4829,11 @@
         "100-personal-draft-byte-limit"
       ],
       "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/publication_control110.cjs",
+          "[manual-personal-draft-receipt]"
+        ],
         [
           "portal",
           "tests/e2e/flows/publication_control110.cjs",
