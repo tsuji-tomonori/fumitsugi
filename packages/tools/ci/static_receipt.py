@@ -83,9 +83,24 @@ def inspect_measurements(measurements, paths):
     return result
 
 
-def compare(old, new):
+def browser_moves(paths, current):
+    prefix = "packages/frontend/src/web_app/"
+    result = {}
+    for original in paths:
+        if not original.startswith(prefix) or "/" in original[len(prefix) :] or original in current:
+            continue
+        matches = [p for p in current if p.startswith(prefix) and Path(p).name == Path(original).name]
+        if len(matches) == 1 and matches[0] not in paths:
+            result[original] = matches[0]
+    return result
+
+
+def compare(old, new, moves=None):
     for tool, observed in new.items():
-        changes = observed - old[tool]
+        relocated: Counter[tuple[str, str, str]] = Counter()
+        for (path, code, fingerprint), count in old[tool].items():
+            relocated[(moves or {}).get(path, path), code, fingerprint] += count
+        changes = observed - relocated
         if changes:
             raise ValueError(f"追加された静的診断です。{tool} {[(p, c) for p, c, _ in changes][:15]}")
 
@@ -111,15 +126,17 @@ def validate(data, source, attempt):
         or data["tools"] != contract()
     ):
         raise ValueError("静的検査と対象ファイル・依存・規則が異なります。")
-    old = inspect_measurements(data["before"], tracked(checks.REFERENCE))
+    baseline = tracked(checks.REFERENCE)
+    old = inspect_measurements(data["before"], baseline)
     new = inspect_measurements(data["after"], current)
-    compare(old, new)
+    compare(old, new, browser_moves(set(baseline), set(current)))
     return data
 
 
 def contract():
     return {
         "strict": list(checks.STRICT),
+        "mypy_path": "packages/frontend/src/web_app",
         "lint": checks.LINT,
         "control": digest([checks.PROBE, checks.LINT_PROBE]),
     }

@@ -37,7 +37,7 @@ def raw_module(path):
 
 
 def module(path):
-    return Path(path).stem if path.startswith(BROWSER) else raw_module(path)
+    return raw_module(path.removeprefix(BROWSER))
 
 
 def qualified(expr):

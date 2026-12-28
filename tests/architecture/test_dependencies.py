@@ -164,6 +164,7 @@ def violations(path, source, screens):
     for line, name in imports(source, path):
         top, _, tail = name.partition(".")
         target = tail.split(".")[0]
+        private = top == "packages" and target != owner and any(n.startswith("_") for n in tail.split("."))
         forbidden = (
             top == "tests"
             or (top == "packages" and target not in DEPENDENCIES[owner] | {owner})
@@ -201,14 +202,15 @@ def violations(path, source, screens):
         if owner == "model" and path.parts[2] == "src":
             forbidden |= top in {"boto3", "botocore", "onnxruntime", "tokenizers", "numpy"}
         if path.is_relative_to(BROWSER):
-            local = tail.removeprefix("frontend.src.web_app.").split(".")[0] if top == "packages" else top
+            parts = name.removeprefix("packages.frontend.src.web_app.").split(".")
+            local = next((part for part in parts if part in screens), parts[0])
             if local in screens and local != path.stem:
                 forbidden |= path.stem != "app" and (
                     (local not in {"ui", "session", "navigation"} and (path.stem, local) not in BROWSER_EDGES)
                     or path.stem == "editor"
                     or (path.stem in {"session", "navigation"} and local == "ui")
                 )
-        if forbidden:
+        if forbidden or private:
             yield f"{path.as_posix()}:{line} → {name}"
 
 
@@ -222,7 +224,7 @@ def test_all_packages_have_dependency_rules():
 @pytest.mark.parametrize("owner", DEPENDENCIES)
 def test_package_dependencies(owner):
     """各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。"""
-    screens = {p.stem for p in (PACKAGES.parent / BROWSER).glob("*.py")}
+    screens = {p.stem for p in (PACKAGES.parent / BROWSER).rglob("*.py")}
     errors = []
     for path in sorted((PACKAGES / owner).rglob("*.py")):
         relative = path.relative_to(PACKAGES.parent)
@@ -240,18 +242,26 @@ def test_package_dependencies(owner):
         ("backend/src/wiki.py", "from packages import agent, frontend", True),
         ("model/src/decision.py", "import onnxruntime", True),
         ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
-        ("frontend/src/web_app/ui.py", "from workspace import content", True),
-        ("frontend/src/web_app/workspace.py", "from rich_editor import rich_controls", False),
-        ("frontend/src/web_app/workspace.py", "from attachment_download import transfer_attachment", False),
-        ("frontend/src/web_app/workspace.py", "from organization_inputs import eligible_parents", False),
-        ("frontend/src/web_app/organization_inputs.py", "from workspace import save_group", True),
-        ("frontend/src/web_app/attachment_download.py", "from workspace import download", True),
+        ("frontend/src/web_app/components/ui.py", "from pages.workspace import content", True),
+        ("frontend/src/web_app/pages/workspace.py", "from rich_editor import rich_controls", False),
+        (
+            "frontend/src/web_app/pages/workspace.py",
+            "from actions.attachment_download import transfer_attachment",
+            False,
+        ),
+        (
+            "frontend/src/web_app/pages/workspace.py",
+            "from runtime.organization_inputs import eligible_parents",
+            False,
+        ),
+        ("frontend/src/web_app/runtime/organization_inputs.py", "from pages.workspace import save_group", True),
+        ("frontend/src/web_app/actions/attachment_download.py", "from pages.workspace import download", True),
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
-        ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
+        ("frontend/src/web_app/rich_editor.py", "from pages.workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
         ("frontend/src/web_app/editor.py", "from .markdown_import import unmasked_links", True),
-        ("frontend/src/web_app/markdown_import.py", "from .editor import unmasked_links", False),
-        ("frontend/src/web_app/markdown_import.py", "from editor import unmasked_links", False),
+        ("frontend/src/web_app/actions/markdown_import.py", "from .editor import unmasked_links", False),
+        ("frontend/src/web_app/actions/markdown_import.py", "from editor import unmasked_links", False),
         ("frontend/src/web_app/native_format.py", "from editor import markdown_emphasis_runs", False),
         (
             "frontend/src/web_app/native_format.py",
@@ -260,7 +270,7 @@ def test_package_dependencies(owner):
         ),
         ("frontend/src/web_app/native_format.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
-        ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
+        ("frontend/src/web_app/native_table_ui.py", "from pages.workspace import save", True),
         ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
         ("frontend/src/web_app/rich_editor.py", "from native_inline_ui import InlineEditor", False),
         ("frontend/src/web_app/native_inline_ui.py", "from native_state import lookup, pending", False),
@@ -271,19 +281,23 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/native_inline_ui.py", "from native_table_ui import lookup", True),
         ("frontend/src/web_app/native_state.py", "from native_table_ui import controls", True),
         ("frontend/src/web_app/native_inline_ui.py", "from native_grid_ui import Editor", True),
-        ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
-        ("frontend/src/web_app/app.py", "from workspace import content", False),
-        ("frontend/src/web_app/reader_ai.py", "from reader_state import begin_reader_request", False),
-        ("frontend/src/web_app/reader_ai.py", "from reader import remember_reader_position", False),
-        ("frontend/src/web_app/reader.py", "from reader_ai import ask_reader", True),
-        ("frontend/src/web_app/reader_state.py", "from reader_ai import ask_reader", True),
+        ("frontend/src/web_app/pages/review_ui.py", "from .workspace import content", True),
+        ("frontend/src/web_app/app.py", "from pages.workspace import content", False),
+        (
+            "frontend/src/web_app/actions/reader_ai.py",
+            "from runtime.reader_state import begin_reader_request",
+            False,
+        ),
+        ("frontend/src/web_app/actions/reader_ai.py", "from pages.reader import remember_reader_position", False),
+        ("frontend/src/web_app/pages/reader.py", "from actions.reader_ai import ask_reader", True),
+        ("frontend/src/web_app/runtime/reader_state.py", "from actions.reader_ai import ask_reader", True),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
         ("agent/src/retrieval.py", "from . import semantic", False),
     ],
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    screens = {p.stem for p in (PACKAGES.parent / BROWSER).glob("*.py")}
+    screens = {p.stem for p in (PACKAGES.parent / BROWSER).rglob("*.py")}
     errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:

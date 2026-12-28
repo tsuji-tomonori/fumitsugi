@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from packages.frontend.src.web_app.organization_inputs import eligible_parents, leader_error
+from packages.frontend.src.web_app.runtime.organization_inputs import eligible_parents, leader_error
 
 
 def test_organization_input_contract():

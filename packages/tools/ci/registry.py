@@ -632,6 +632,7 @@ REGISTRY = (
             ["QA-567", "test_layout_http"],
             ["QA-568", "test_layout_routes"],
             ["QA-569", "test_indexed_citations"],
+            ["QA-570", "test_layout_browser"],
             ["QA-564", "test_static_areas"],
             ["QA-565", "test_static_diagnostics"],
             ["QA-566", "test_static_record"],

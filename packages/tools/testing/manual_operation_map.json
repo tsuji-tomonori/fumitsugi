@@ -249,7 +249,7 @@
       ]
     ]
   },
-  "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": {
+  "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": {
     "status": "dedicated",
     "calls": [
       [
@@ -264,7 +264,7 @@
       ]
     ]
   },
-  "governance_ui.apply_access POST /api/documents/{key}/access-requests": {
+  "pages.governance_ui.apply_access POST /api/documents/{key}/access-requests": {
     "status": "pending",
     "calls": [
       [
@@ -275,11 +275,11 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + key + '/access-requests'","'POST'","{}","False","None","False"],[],[]],
-        [["app","documents","button",["'閲覧を申請'","row['id']"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","body","row.get('requires_request')"]]],["governance_ui","access_card","button",["'再申請'","row['document']"],[],[["If","else","row['can_vote']"],["If","body","row['status'] in ('再申請が必要', '差戻し', '取消済み', '取下げ') and row['author'] == state['me']['subject']"]]]]
+        [["app","documents","button",["'閲覧を申請'","row['id']"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","body","row.get('requires_request')"]]],["pages.governance_ui","access_card","button",["'再申請'","row['document']"],[],[["If","else","row['can_vote']"],["If","body","row['status'] in ('再申請が必要', '差戻し', '取消済み', '取下げ') and row['author'] == state['me']['subject']"]]]]
       ]
     ]
   },
-  "governance_ui.revoke POST /api/access-requests/{key}/revocation": {
+  "pages.governance_ui.revoke POST /api/access-requests/{key}/revocation": {
     "status": "pending",
     "calls": [
       [
@@ -290,11 +290,11 @@
         "式／戻り値不使用",
         "—",
         [["'access-requests/' + row['id'] + '/revocation'","'POST'","{'expected': row['generation']}","False","None","False"],[["Try","body"]],[]],
-        [["governance_ui","access_card","button",["'取消を確定'","row"],[],[["If","body","row.get('can_revoke')"]]]]
+        [["pages.governance_ui","access_card","button",["'取消を確定'","row"],[],[["If","body","row.get('can_revoke')"]]]]
       ]
     ]
   },
-  "governance_ui.save_field PUT /api/metadata/{key}": {
+  "pages.governance_ui.save_field PUT /api/metadata/{key}": {
     "status": "pending",
     "calls": [
       [
@@ -305,11 +305,11 @@
         "式／戻り値不使用",
         "—",
         [["'metadata/' + key","'PUT'","{'label': value('field-label'), 'visibility': value('field-scope'), 'expected': item.get('generation', 0)}","False","None","False"],[],["key = item.get('id') or value('field-key').strip()"]],
-        [["governance_ui","configuration","button",["'項目を保存'","item"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","item is not None"]]]]
+        [["pages.governance_ui","configuration","button",["'項目を保存'","item"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","item is not None"]]]]
       ]
     ]
   },
-  "governance_ui.save_policy PUT /api/approval-policy": {
+  "pages.governance_ui.save_policy PUT /api/approval-policy": {
     "status": "pending",
     "calls": [
       [
@@ -320,11 +320,11 @@
         "式／戻り値不使用",
         "—",
         [["'approval-policy'","'PUT'","{'steps': route_value('publish-order'), 'access_steps': route_value('read-order'), 'auto_values': selected('auto-values'), 'expected': state['policy']['generation']}","False","None","False"],[],[]],
-        [["governance_ui","configuration","button",["'全体の経路を保存'"],[["cancel","True"],["validate","True"]],[]]]
+        [["pages.governance_ui","configuration","button",["'全体の経路を保存'"],[["cancel","True"],["validate","True"]],[]]]
       ]
     ]
   },
-  "governance_ui.vote_access POST /api/access-requests/{key}/votes": {
+  "pages.governance_ui.vote_access POST /api/access-requests/{key}/votes": {
     "status": "pending",
     "calls": [
       [
@@ -335,11 +335,11 @@
         "式／戻り値不使用",
         "—",
         [["'access-requests/' + row['id'] + '/votes'","'POST'","{'expected': row['generation'], 'accept': accept, 'reason': None if accept else value('reason-' + row['id']).strip() or None, **selected_stage(row, 'access-stage-' + row['id'])}","False","None","False"],[["Try","body"]],[]],
-        [["governance_ui","access_card","button",["'閲覧を差し戻す'","row","False"],[["validate_inline","reason_key"]],[["If","body","row['can_vote']"]]],["governance_ui","access_card","button",["'閲覧を承認'","row","True"],[],[["If","body","row['can_vote']"]]]]
+        [["pages.governance_ui","access_card","button",["'閲覧を差し戻す'","row","False"],[["validate_inline","reason_key"]],[["If","body","row['can_vote']"]]],["pages.governance_ui","access_card","button",["'閲覧を承認'","row","True"],[],[["If","body","row['can_vote']"]]]]
       ]
     ]
   },
-  "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": {
+  "pages.governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": {
     "status": "pending",
     "calls": [
       [
@@ -350,7 +350,7 @@
         "式／戻り値不使用",
         "—",
         [["'access-requests/' + row['id'] + '/withdrawal'","'POST'","{'expected': row['generation']}","False","None","False"],[["Try","body"]],[]],
-        [["governance_ui","access_card","button",["'閲覧申請を取り下げる'","row"],[],[["If","body","row['status'] == '承認待ち' and row['author'] == state['me']['subject'] and (not row.get('actions_stale'))"]]]]
+        [["pages.governance_ui","access_card","button",["'閲覧申請を取り下げる'","row"],[],[["If","body","row['status'] == '承認待ち' and row['author'] == state['me']['subject'] and (not row.get('actions_stale'))"]]]]
       ]
     ]
   },
@@ -369,7 +369,7 @@
       ]
     ]
   },
-  "reader.fill_cover GET /api/documents/{key}/attachments/{name}": {
+  "pages.reader.fill_cover GET /api/documents/{key}/attachments/{name}": {
     "status": "automatic",
     "calls": [
       [
@@ -384,7 +384,7 @@
       ]
     ]
   },
-  "reader_ai.ask_reader POST /api/answers": {
+  "actions.reader_ai.ask_reader POST /api/answers": {
     "status": "shared",
     "calls": [
       [
@@ -395,11 +395,11 @@
         "result",
         "—",
         [["'answers'","'POST'","data","False","None","False"],[["Try","body"]],["data = {'query': question}","data['document'] = doc['document']"]],
-        [["reader_ai","reader_panel","button",["'質問する'","doc"],[["validate_inline","'reader-question'"]],[]]]
+        [["actions.reader_ai","reader_panel","button",["'質問する'","doc"],[["validate_inline","'reader-question'"]],[]]]
       ]
     ]
   },
-  "reader_ai.recheck_reader_citations GET /api/catalog": {
+  "actions.reader_ai.recheck_reader_citations GET /api/catalog": {
     "status": "support",
     "calls": [
       [
@@ -414,7 +414,7 @@
       ]
     ]
   },
-  "reader_ai.recheck_reader_citations GET /api/documents": {
+  "actions.reader_ai.recheck_reader_citations GET /api/documents": {
     "status": "support",
     "calls": [
       [
@@ -429,7 +429,7 @@
       ]
     ]
   },
-  "review_ui.approve POST /api/rules/{key}/approve": {
+  "pages.review_ui.approve POST /api/rules/{key}/approve": {
     "status": "pending",
     "calls": [
       [
@@ -440,11 +440,11 @@
         "式／戻り値不使用",
         "—",
         [["'rules/' + key + '/approve'","'POST'","{}","False","None","False"],[],[]],
-        [["review_ui","reviews","button",["'規程を承認'","rule['id']"],[],[["For","body","rule","state['rules']"],["If","else","rule['approved_by']"],["If","body","rule['author'] != state['me']['subject']"]]]]
+        [["pages.review_ui","reviews","button",["'規程を承認'","rule['id']"],[],[["For","body","rule","state['rules']"],["If","else","rule['approved_by']"],["If","body","rule['author'] != state['me']['subject']"]]]]
       ]
     ]
   },
-  "review_ui.evaluate POST /api/rules/{key}/reviews": {
+  "pages.review_ui.evaluate POST /api/rules/{key}/reviews": {
     "status": "pending",
     "calls": [
       [
@@ -455,11 +455,11 @@
         "state['result']",
         "—",
         [["'rules/' + rule['id'] + '/reviews'","'POST'","{'facts': facts}","False","None","False"],[["Try","body"]],["facts = []"]],
-        [["review_ui","reviews","button",["'判定を確定'","rule"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","(rule := state['view'])"]]]]
+        [["pages.review_ui","reviews","button",["'判定を確定'","rule"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","(rule := state['view'])"]]]]
       ]
     ]
   },
-  "review_ui.load_candidates POST /api/search": {
+  "pages.review_ui.load_candidates POST /api/search": {
     "status": "pending",
     "calls": [
       [
@@ -474,7 +474,7 @@
       ]
     ]
   },
-  "review_ui.propose POST /api/rules": {
+  "pages.review_ui.propose POST /api/rules": {
     "status": "pending",
     "calls": [
       [
@@ -485,11 +485,11 @@
         "式／戻り値不使用",
         "—",
         [["'rules'","'POST'","{'title': value('rule-title'), 'project': value('rule-project'), 'checks': words('checks')}","False","None","False"],[],[]],
-        [["review_ui","reviews","button",["'承認を依頼'"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[]]]
+        [["pages.review_ui","reviews","button",["'承認を依頼'"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[]]]
       ]
     ]
   },
-  "review_ui.replay GET /api/reviews/{key}": {
+  "pages.review_ui.replay GET /api/reviews/{key}": {
     "status": "pending",
     "calls": [
       [
@@ -500,11 +500,11 @@
         "state['result']",
         "—",
         [["'reviews/' + value('review-id')","'GET'","None","False","None","False"],[],[]],
-        [["review_ui","reviews","button",["'再現する'"],[["preserve_on_error","True"],["validate","True"]],[]]]
+        [["pages.review_ui","reviews","button",["'再現する'"],[["preserve_on_error","True"],["validate","True"]],[]]]
       ]
     ]
   },
-  "ui.document_hits POST /api/search": {
+  "components.ui.document_hits POST /api/search": {
     "status": "dedicated",
     "calls": [
       [
@@ -519,7 +519,7 @@
       ]
     ]
   },
-  "ui.public_document GET /api/documents/{key}": {
+  "components.ui.public_document GET /api/documents/{key}": {
     "status": "dedicated",
     "calls": [
       [
@@ -534,7 +534,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/access-requests": {
+  "components.ui.visit GET /api/access-requests": {
     "status": "automatic",
     "calls": [
       [
@@ -559,7 +559,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/activity": {
+  "components.ui.visit GET /api/activity": {
     "status": "automatic",
     "calls": [
       [
@@ -574,7 +574,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/approval-policy": {
+  "components.ui.visit GET /api/approval-policy": {
     "status": "automatic",
     "calls": [
       [
@@ -589,7 +589,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/catalog": {
+  "components.ui.visit GET /api/catalog": {
     "status": "automatic",
     "calls": [
       [
@@ -624,7 +624,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/documents": {
+  "components.ui.visit GET /api/documents": {
     "status": "automatic",
     "calls": [
       [
@@ -699,7 +699,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/groups": {
+  "components.ui.visit GET /api/groups": {
     "status": "automatic",
     "calls": [
       [
@@ -714,7 +714,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/inquiry-threads": {
+  "components.ui.visit GET /api/inquiry-threads": {
     "status": "automatic",
     "calls": [
       [
@@ -729,7 +729,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/me": {
+  "components.ui.visit GET /api/me": {
     "status": "automatic",
     "calls": [
       [
@@ -744,7 +744,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/messages": {
+  "components.ui.visit GET /api/messages": {
     "status": "automatic",
     "calls": [
       [
@@ -759,7 +759,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/metadata": {
+  "components.ui.visit GET /api/metadata": {
     "status": "automatic",
     "calls": [
       [
@@ -774,7 +774,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/notices": {
+  "components.ui.visit GET /api/notices": {
     "status": "automatic",
     "calls": [
       [
@@ -789,7 +789,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/rules": {
+  "components.ui.visit GET /api/rules": {
     "status": "automatic",
     "calls": [
       [
@@ -804,7 +804,7 @@
       ]
     ]
   },
-  "ui.visit GET /api/shelf": {
+  "components.ui.visit GET /api/shelf": {
     "status": "automatic",
     "calls": [
       [
@@ -819,7 +819,7 @@
       ]
     ]
   },
-  "ui.visit.load_detail GET /api/documents/{key}": {
+  "components.ui.visit.load_detail GET /api/documents/{key}": {
     "status": "automatic",
     "calls": [
       [
@@ -834,7 +834,7 @@
       ]
     ]
   },
-  "ui.visit.load_detail GET /api/documents/{key}/personal-draft": {
+  "components.ui.visit.load_detail GET /api/documents/{key}/personal-draft": {
     "status": "automatic",
     "calls": [
       [
@@ -849,7 +849,7 @@
       ]
     ]
   },
-  "workspace.change_publication POST /api/documents/{key}/publication": {
+  "pages.workspace.change_publication POST /api/documents/{key}/publication": {
     "status": "pending",
     "calls": [
       [
@@ -860,11 +860,11 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + settings['id'] + '/publication'","'POST'","dict(action=action, expected=settings['sequence'])","False","None","False"],[],[]],
-        [["workspace","edit_page","button",["action","settings_doc","action"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["If","body","doc.get('can_configure')"],["For","body","action","('再公開' if settings_doc.get('paused') else '掲載停止', '受付再開' if settings_doc.get('closed') else '受付停止')"]]]]
+        [["pages.workspace","edit_page","button",["action","settings_doc","action"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["If","body","doc.get('can_configure')"],["For","body","action","('再公開' if settings_doc.get('paused') else '掲載停止', '受付再開' if settings_doc.get('closed') else '受付停止')"]]]]
       ]
     ]
   },
-  "workspace.commit_admin_change POST /api/organization-changes": {
+  "pages.workspace.commit_admin_change POST /api/organization-changes": {
     "status": "pending",
     "calls": [
       [
@@ -875,11 +875,11 @@
         "式／戻り値不使用",
         "—",
         [["'organization-changes'","'POST'","{'change': command, 'receipt': impact['receipt']}","False","None","False"],[["Try","body"]],[]],
-        [["workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
+        [["pages.workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
       ]
     ]
   },
-  "workspace.commit_admin_change POST /api/organization-changes/preview": {
+  "pages.workspace.commit_admin_change POST /api/organization-changes/preview": {
     "status": "support",
     "calls": [
       [
@@ -890,11 +890,11 @@
         "state['change_preview']",
         "—",
         [["'organization-changes/preview'","'POST'","command","False","None","False"],[["Try","handlers"],["except","StaleDecision",""],["Try","body"]],[]],
-        [["workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
+        [["pages.workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
       ]
     ]
   },
-  "workspace.created_document POST /api/documents": {
+  "pages.workspace.created_document POST /api/documents": {
     "status": "pending",
     "calls": [
       [
@@ -909,7 +909,7 @@
       ]
     ]
   },
-  "workspace.invite_person POST /api/invitations": {
+  "pages.workspace.invite_person POST /api/invitations": {
     "status": "pending",
     "calls": [
       [
@@ -920,11 +920,11 @@
         "式／戻り値不使用",
         "—",
         [["'invitations'","'POST'","body","False","None","False"],[],["body = {key: value('invite-' + key) for key in ('email', 'name', 'display_name')}"]],
-        [["workspace","organizations","button",["'招待を送る'"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","state['me']['admin']"]]]]
+        [["pages.workspace","organizations","button",["'招待を送る'"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","state['me']['admin']"]]]]
       ]
     ]
   },
-  "workspace.load_profile GET /api/profile": {
+  "pages.workspace.load_profile GET /api/profile": {
     "status": "pending",
     "calls": [
       [
@@ -935,11 +935,11 @@
         "state['profile']",
         "—",
         [["'profile'","'GET'","None","False","None","False"],[],[]],
-        [["workspace","organizations","button",["'自分のプロフィールを確認'"],[],[["If","body","group is None"]]]]
+        [["pages.workspace","organizations","button",["'自分のプロフィールを確認'"],[],[["If","body","group is None"]]]]
       ]
     ]
   },
-  "workspace.load_profile_contact GET /api/profile": {
+  "pages.workspace.load_profile_contact GET /api/profile": {
     "status": "dedicated",
     "calls": [
       [
@@ -950,11 +950,11 @@
         "state['profile']",
         "—",
         [["'profile?contact=true'","'GET'","None","False","None","False"],[["Try","body"]],[]],
-        [["workspace","organizations","button",["'確認済みの連絡先を確認'"],[],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
+        [["pages.workspace","organizations","button",["'確認済みの連絡先を確認'"],[],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
       ]
     ]
   },
-  "workspace.personal_request PUT /api/documents/{key}/personal-draft": {
+  "pages.workspace.personal_request PUT /api/documents/{key}/personal-draft": {
     "status": "pending",
     "calls": [
       [
@@ -969,7 +969,7 @@
       ]
     ]
   },
-  "workspace.preview_admin_change POST /api/organization-changes/preview": {
+  "pages.workspace.preview_admin_change POST /api/organization-changes/preview": {
     "status": "pending",
     "calls": [
       [
@@ -980,11 +980,11 @@
         "impact",
         "—",
         [["'organization-changes/preview'","'POST'","command","False","None","False"],[],["command = {'action': action, 'target': value('change-target')}","command['parent'] = value('change-parent')"]],
-        [["workspace","change_controls","button",["'影響範囲を確認'"],[["cancel","True"],["validate","True"]],[]]]
+        [["pages.workspace","change_controls","button",["'影響範囲を確認'"],[["cancel","True"],["validate","True"]],[]]]
       ]
     ]
   },
-  "workspace.save POST /api/documents/{key}/revisions": {
+  "pages.workspace.save POST /api/documents/{key}/revisions": {
     "status": "pending",
     "calls": [
       [
@@ -999,7 +999,7 @@
       ]
     ]
   },
-  "workspace.save_group POST /api/groups": {
+  "pages.workspace.save_group POST /api/groups": {
     "status": "pending",
     "calls": [
       [
@@ -1010,11 +1010,11 @@
         "式／戻り値不使用",
         "—",
         [["'groups' + ('/' + key if key else '')","'PUT' if key else 'POST'","payload","False","None","False"],[],["key = existing.get('id', '')","payload = {'kind': existing['kind'] if key else value('kind'), 'name': value('name'), 'parent': existing['parent'] if key else value('parent') or None, 'leaders': words('leaders'), 'members': words('members'), 'viewers': selected('viewers'), 'steps': route_value('step-order'), 'access_steps': route_value('access-order'), 'auto_values': selected('auto-values'), 'expected': existing.get('generation', 0)}"]],
-        [["workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
+        [["pages.workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
       ]
     ]
   },
-  "workspace.save_group PUT /api/groups/{key}": {
+  "pages.workspace.save_group PUT /api/groups/{key}": {
     "status": "pending",
     "calls": [
       [
@@ -1025,11 +1025,11 @@
         "式／戻り値不使用",
         "—",
         [["'groups' + ('/' + key if key else '')","'PUT' if key else 'POST'","payload","False","None","False"],[],["key = existing.get('id', '')","payload = {'kind': existing['kind'] if key else value('kind'), 'name': value('name'), 'parent': existing['parent'] if key else value('parent') or None, 'leaders': words('leaders'), 'members': words('members'), 'viewers': selected('viewers'), 'steps': route_value('step-order'), 'access_steps': route_value('access-order'), 'auto_values': selected('auto-values'), 'expected': existing.get('generation', 0)}"]],
-        [["workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
+        [["pages.workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
       ]
     ]
   },
-  "workspace.save_profile PUT /api/profile": {
+  "pages.workspace.save_profile PUT /api/profile": {
     "status": "pending",
     "calls": [
       [
@@ -1040,11 +1040,11 @@
         "式／戻り値不使用",
         "—",
         [["'profile'","'PUT'","dict(expected=profile['generation'], name=value('my-name'), display_name=value('my-display'))","False","None","False"],[],[]],
-        [["workspace","organizations","button",["'プロフィールを保存'","profile"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
+        [["pages.workspace","organizations","button",["'プロフィールを保存'","profile"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
       ]
     ]
   },
-  "workspace.settings POST /api/documents/{key}/approval-preview": {
+  "pages.workspace.settings POST /api/documents/{key}/approval-preview": {
     "status": "pending",
     "calls": [
       [
@@ -1055,11 +1055,11 @@
         "式／戻り値不使用",
         "any((isinstance(stage, dict) for name in ('steps', 'access_steps') for stage in proposed[name]))",
         [["'documents/' + doc['id'] + '/approval-preview'","'POST'","{'applicant': state['me']['subject'], 'settings': settings_body}","False","None","False"],[["If","body","any((isinstance(stage, dict) for name in ('steps', 'access_steps') for stage in proposed[name]))"]],["doc = state['view']['settings']","settings_body = {'project': doc['project'], 'expected': doc['sequence'], **proposed}"]],
-        [["workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
+        [["pages.workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
       ]
     ]
   },
-  "workspace.settings PUT /api/documents/{key}/settings": {
+  "pages.workspace.settings PUT /api/documents/{key}/settings": {
     "status": "pending",
     "calls": [
       [
@@ -1070,11 +1070,11 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + doc['id'] + '/settings'","'PUT'","settings_body","False","None","False"],[],["doc = state['view']['settings']","settings_body = {'project': doc['project'], 'expected': doc['sequence'], **proposed}"]],
-        [["workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
+        [["pages.workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
       ]
     ]
   },
-  "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": {
+  "pages.workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": {
     "status": "pending",
     "calls": [
       [
@@ -1085,11 +1085,11 @@
         "state['history_detail']",
         "—",
         [["'documents/' + key + '/versions/' + revision","'GET'","None","False","None","False"],[],[]],
-        [["workspace","edit_page","button",["'この公開版の内容を確認'","settings_doc['id']","version['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["For","body","version","state.get('versions') or []"]]]]
+        [["pages.workspace","edit_page","button",["'この公開版の内容を確認'","settings_doc['id']","version['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["For","body","version","state.get('versions') or []"]]]]
       ]
     ]
   },
-  "workspace.show_roster GET /api/groups/{key}/members": {
+  "pages.workspace.show_roster GET /api/groups/{key}/members": {
     "status": "pending",
     "calls": [
       [
@@ -1100,11 +1100,11 @@
         "state['roster']",
         "—",
         [["'groups/' + key + f'/members?offset={offset}&limit=21'","'GET'","None","False","None","False"],[],[]],
-        [["workspace","organizations","button",["'名簿の前へ'","g['id']","offset - 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","offset"]]],["workspace","organizations","button",["'名簿の次へ'","g['id']","offset + 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","len(people) > 20"]]],["workspace","organizations","button",["'所属一覧'","g['id']"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"]]]]
+        [["pages.workspace","organizations","button",["'名簿の前へ'","g['id']","offset - 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","offset"]]],["pages.workspace","organizations","button",["'名簿の次へ'","g['id']","offset + 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","len(people) > 20"]]],["pages.workspace","organizations","button",["'所属一覧'","g['id']"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"]]]]
       ]
     ]
   },
-  "workspace.show_versions GET /api/documents/{key}/versions": {
+  "pages.workspace.show_versions GET /api/documents/{key}/versions": {
     "status": "pending",
     "calls": [
       [
@@ -1115,11 +1115,11 @@
         "state['versions']",
         "—",
         [["'documents/' + key + '/versions'","'GET'","None","False","None","False"],[],[]],
-        [["workspace","edit_page","button",["'公開履歴を確認'","settings_doc['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"]]]]
+        [["pages.workspace","edit_page","button",["'公開履歴を確認'","settings_doc['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"]]]]
       ]
     ]
   },
-  "workspace.try_approval_route POST /api/documents/{key}/approval-preview": {
+  "pages.workspace.try_approval_route POST /api/documents/{key}/approval-preview": {
     "status": "pending",
     "calls": [
       [
@@ -1130,11 +1130,11 @@
         "result",
         "—",
         [["'documents/' + doc['id'] + '/approval-preview'","'POST'","{'applicant': applicant, 'settings': {'project': doc['project'], 'expected': doc['sequence'], **proposed}}","False","None","False"],[],["doc = state['view']['settings']","proposed = conditions()","applicant = value('approval-preview-applicant')"]],
-        [["workspace","approval_preview_controls.try_route","perform",["()","event.currentTarget"],[["keep_view","True"]],[["If","body","validation(event.currentTarget.parentElement) and validation(document.getElementById('document-settings'))"]]]]
+        [["pages.workspace","approval_preview_controls.try_route","perform",["()","event.currentTarget"],[["keep_view","True"]],[["If","body","validation(event.currentTarget.parentElement) and validation(document.getElementById('document-settings'))"]]]]
       ]
     ]
   },
-  "workspace.vote POST /api/documents/{key}/votes": {
+  "pages.workspace.vote POST /api/documents/{key}/votes": {
     "status": "pending",
     "calls": [
       [
@@ -1145,11 +1145,11 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + doc['document'] + '/votes'","'POST'","{'revision': doc['id'], 'accept': accept, 'expected': doc['settings']['sequence'], 'reason': reason, **selected_stage(doc['progress'], 'publication-stage')}","False","None","False"],[["Try","body"]],["doc = state['view']","reason = None if accept else value('vote-reason').strip()"]],
-        [["workspace","edit_page","button",["'この版を承認'","True"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]],["workspace","edit_page","button",["'差し戻す'","False"],[["preserve_on_error","True"],["validate_inline","'vote-reason'"]],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]]]
+        [["pages.workspace","edit_page","button",["'この版を承認'","True"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]],["pages.workspace","edit_page","button",["'差し戻す'","False"],[["preserve_on_error","True"],["validate_inline","'vote-reason'"]],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]]]
       ]
     ]
   },
-  "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": {
+  "pages.workspace.withdraw_submission POST /api/documents/{key}/withdrawal": {
     "status": "pending",
     "calls": [
       [
@@ -1160,7 +1160,7 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + doc['document'] + '/withdrawal'","'POST'","{'expected': doc['settings']['sequence']}","False","None","False"],[["Try","body"]],[]],
-        [["workspace","edit_page","button",["'公開申請を取り下げる'","doc"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc['author'] == state['me']['subject'] and doc['status'] == '承認待ち' and doc.get('editable') and (not doc.get('actions_stale'))"]]]]
+        [["pages.workspace","edit_page","button",["'公開申請を取り下げる'","doc"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc['author'] == state['me']['subject'] and doc['status'] == '承認待ち' and doc.get('editable') and (not doc.get('actions_stale'))"]]]]
       ]
     ]
   }

@@ -90,10 +90,10 @@ function distributionFingerprint() {
   return digest(hashes.sort().join("\n"));
 }
 
-const readerRequired = ["app.py","reader.py","reader_ai.py","reader_state.py","navigation.py","session.py","ui.py"];
-const editorRequired = ["app.py","rich_editor.py","workspace.py","session.py","ui.py"];
+const readerRequired = ["app.py","pages/reader.py","actions/reader_ai.py","runtime/reader_state.py","routing/navigation.py","apis/session.py","components/ui.py"];
+const editorRequired = ["app.py","rich_editor.py","pages/workspace.py","apis/session.py","components/ui.py"];
 const intakeRequired = {
-  saved:["app.py","intake_ui.py","markdown_import.py","workspace.py","session.py","ui.py"],
+  saved:["app.py","pages/intake_ui.py","actions/markdown_import.py","pages/workspace.py","apis/session.py","components/ui.py"],
   restored:editorRequired,
 };
 
@@ -137,9 +137,9 @@ function checkedReport(report, plan, required=readerRequired, branchless=[]) {
 }
 
 const readerSteps = {
-    "reader.py": [['t.span(doc["status"],',"公開ラベル"],['t.small(f"第{doc[',"版の表示"],
+    "pages/reader.py": [['t.span(doc["status"],',"公開ラベル"],['t.small(f"第{doc[',"版の表示"],
       ["preview.hidden = is_original","原文とプレビューの切替"]],
-    "reader_ai.py": [['await asyncio.wait_for(request("answers",',"質問のJSON送信"],
+    "actions/reader_ai.py": [['await asyncio.wait_for(request("answers",',"質問のJSON送信"],
       ["if not await visit(target, citation=True):","引用した版と節への移動"],
       ["t.mark(text[lead:last],","引用の強調表示"]],
 };
@@ -147,53 +147,53 @@ const editorSteps = {
   saved:{
     "rich_editor.py":[["document.execCommand(action, False,", "太字・マーカー"],
       ["self.apply(self.history[target], rebuild=True, remember=False)", "元に戻す・やり直す"]],
-    "workspace.py":[[' + "/personal-draft", "PUT", body)',"下書きの保存"]],
+    "pages/workspace.py":[[' + "/personal-draft", "PUT", body)',"下書きの保存"]],
   },
   restored:{
-    "workspace.py":[["state.update(use_personal=True, dirty=True)", "自分の作業を読み込む"]],
+    "pages/workspace.py":[["state.update(use_personal=True, dirty=True)", "自分の作業を読み込む"]],
     "rich_editor.py":[["self.apply(markdown, rebuild=True)", "復元後の整形編集"]],
   },
 };
 
 const intakeSteps = {
   saved:{
-    "intake_ui.py":[
+    "pages/intake_ui.py":[
       ["await file.read()", "選択ファイルを読み込む"],
       ["if errors := link_failures():", "取り込み前に添付リンクを照合"],
       ['chooser.setAttribute("aria-describedby", " ".join(additions))', "不足した添付名を選択欄と関連付ける"],
       ["await start(project,", "正しい添付だけで編集を開始"],
     ],
-    "markdown_import.py":[
+    "actions/markdown_import.py":[
       ["if len(paths) > 1 or not matched.get(key):", "参照先がない添付を拒否"],
       ['match = TITLE.fullmatch(lines[start])', "Markdownから見出しを抽出"],
     ],
-    "workspace.py":editorSteps.saved["workspace.py"],
+    "pages/workspace.py":editorSteps.saved["pages/workspace.py"],
   },
   restored:{
-    "workspace.py":editorSteps.restored["workspace.py"],
+    "pages/workspace.py":editorSteps.restored["pages/workspace.py"],
   },
 };
 
 const lifecycleSteps = {
-  publication:{"workspace.py":[["await request(","画面から公開を承認する","async def vote(accept):"]]},
-  request:{"governance_ui.py":[['await request("documents/" + key + "/access-requests",',"画面から閲覧を申請する"]]},
-  approval:{"governance_ui.py":[["await request(","画面から閲覧を承認する","async def vote_access(row, accept):"]]},
-  "revocation-owner":{"governance_ui.py":[['await request("access-requests/" + row["id"] + "/revocation",',"画面から閲覧承認を取り消す"]]},
-  "revocation-viewer":{"workspace.py":[["raise ResourceUnavailable(UNAVAILABLE) from exc","失効した添付の再試行を促さない"]]},
+  publication:{"pages/workspace.py":[["await request(","画面から公開を承認する","async def vote(accept):"]]},
+  request:{"pages/governance_ui.py":[['await request("documents/" + key + "/access-requests",',"画面から閲覧を申請する"]]},
+  approval:{"pages/governance_ui.py":[["await request(","画面から閲覧を承認する","async def vote_access(row, accept):"]]},
+  "revocation-owner":{"pages/governance_ui.py":[['await request("access-requests/" + row["id"] + "/revocation",',"画面から閲覧承認を取り消す"]]},
+  "revocation-viewer":{"pages/workspace.py":[["raise ResourceUnavailable(UNAVAILABLE) from exc","失効した添付の再試行を促さない"]]},
   returned:{},
 };
 
 const ruleReviewSteps = {
-  proposed:{"review_ui.py":[["await request(","規程を提案する","async def propose():"]]},
-  approved:{"review_ui.py":[['await request("rules/" + key + "/approve"', "別の役割で規程を承認する"]]},
-  evaluated:{"review_ui.py":[
+  proposed:{"pages/review_ui.py":[["await request(","規程を提案する","async def propose():"]]},
+  approved:{"pages/review_ui.py":[['await request("rules/" + key + "/approve"', "別の役割で規程を承認する"]]},
+  evaluated:{"pages/review_ui.py":[
     ['await request("search", "POST", {"query": check})',"判定の根拠を検索する"],
     ['await request("rules/" + rule["id"] + "/reviews"', "文書版と節を含む事実で判定する"],
     ['t.small(f"文書 {fact', "判定で用いた文書と版を表示する"],
   ]},
   replayed:{
-    "review_ui.py":[['await request("reviews/" + value("review-id"))',"同じレビューIDを読み直す"]],
-    "ui.py":[["await visit(target or address(page))","レビューから文書に移動し、レビューへ戻る"]],
+    "pages/review_ui.py":[['await request("reviews/" + value("review-id"))',"同じレビューIDを読み直す"]],
+    "components/ui.py":[["await visit(target or address(page))","レビューから文書に移動し、レビューへ戻る"]],
   },
 };
 
@@ -216,28 +216,28 @@ const usageSteps={
 
 const extendedSteps = {
   "approval-graph": {
-    "graph-settings":{"approval_ui.py":[
+    "graph-settings":{"components/approval_ui.py":[
       ["control.setCustomValidity(str(exc))","不正な並列経路を拒否する"],
       ["control.focus()","並列図から段階へフォーカスする", "def editor(key, title, entries, roles, groups, sequential, state):"],
       ["pane.dataset.converted = \"yes\"","順次経路を並列入力に移す"],
     ]},
     ...Object.fromEntries(["publication-s2","publication-s1","publication-s3"].map(stage=>[stage,{
-      "approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
-      "workspace.py":[['await request(',stage+"の公開判断を実送信する","async def vote(accept):"]],
+      "components/approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
+      "pages/workspace.py":[['await request(',stage+"の公開判断を実送信する","async def vote(accept):"]],
     }])),
     ...Object.fromEntries(["access-s2","access-s1"].map(stage=>[stage,{
-      "approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
-      "governance_ui.py":[['await request(',stage+"の閲覧判断を実送信する","async def vote_access(row, accept):"]],
+      "components/approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
+      "pages/governance_ui.py":[['await request(',stage+"の閲覧判断を実送信する","async def vote_access(row, accept):"]],
     }])),
-    "policy-graph":{"approval_ui.py":[['graph_cards(target, draft, roles, editable=True, group_names=groups)',"全体設定の並列図を生成する"]],"ui.py":[['elif maximum := exceeded_line_length(item):',"旧順次経路の行長を検査する"]]},
-    "group-graph":{"approval_ui.py":[['control.setCustomValidity(str(exc))',"組織の循環経路を拒否する"]]},
-    "layer-trial":{"workspace.py":[['result = await request(',"継承する全経路を試行する","async def try_approval_route():"]]},
+    "policy-graph":{"components/approval_ui.py":[['graph_cards(target, draft, roles, editable=True, group_names=groups)',"全体設定の並列図を生成する"]],"components/ui.py":[['elif maximum := exceeded_line_length(item):',"旧順次経路の行長を検査する"]]},
+    "group-graph":{"components/approval_ui.py":[['control.setCustomValidity(str(exc))',"組織の循環経路を拒否する"]]},
+    "layer-trial":{"pages/workspace.py":[['result = await request(',"継承する全経路を試行する","async def try_approval_route():"]]},
   },
   "input-validation":{
-    "selection-limit":{"ui.py":[['elif maximum := exceeded_selection_limit(item):',"複数選択の件数超過を説明する"]]},
-    "editor-limit":{"workspace.py":[['raise ValueError("添付内容を確認してください。")',"公開／下書きの不正添付を拒否する"]]},
-    "document-route":{"ui.py":[['if maximum := exceeded_line_limit(item):',"順次経路の段数超過を説明する"]]},
-    "document-recovery-owner":{"workspace.py":[
+    "selection-limit":{"components/ui.py":[['elif maximum := exceeded_selection_limit(item):',"複数選択の件数超過を説明する"]]},
+    "editor-limit":{"pages/workspace.py":[['raise ValueError("添付内容を確認してください。")',"公開／下書きの不正添付を拒否する"]]},
+    "document-route":{"components/ui.py":[['if maximum := exceeded_line_limit(item):',"順次経路の段数超過を説明する"]]},
+    "document-recovery-owner":{"pages/workspace.py":[
       ['except ServiceUnavailable as exc:',"作成結果不明の再実行を保留する","async def created_document(project, pending):"],
       ['raise ValueError("文書作成の再実行を中止しました。入力内容を保持しています。")',"不明時の再実行取消で入力を保持する"],
       ['raise ValueError("文書は作成済みです。元の条件で文書を開いてから設定を変更してください。")',"確定後の変更条件を拒否する"],
@@ -245,15 +245,15 @@ const extendedSteps = {
       ['pending.update(command=proposed, document=obj)',"新規作成が確定した文書IDを保持する"],
       ['raise ValueError("文書は作成済みです。同じ条件で文書を開き直してください。")',"取得障害を作成済みとして返す"],
     ]},
-    "document-recovery-reader":{"ui.py":[
+    "document-recovery-reader":{"components/ui.py":[
       ['if page not in [p for pages in sections.values() for p in pages]:',"未所属の作業版入口を認可する"],
       ['next_page.update(denied=True, page=page or "画面が見つかりません")',"未所属の作業版入口を拒否する"],
     ],"app.py":[
       ['t.p("この画面を開く権限がないか、画面が見つかりません。")',"作成操作ではなく権限拒否の案内を描画する"],
     ]},
-    "document-recovery-writer":{"workspace.py":[
+    "document-recovery-writer":{"pages/workspace.py":[
       ['pending.update(command=proposed, document=obj)',"作成成功を確定IDで保持する"],
-    ],"ui.py":[
+    ],"components/ui.py":[
       ['raise ResourceUnavailable("作成済みの文書を開けませんでした。")',"所属失効時は作成済み画面への遷移を拒否する"],
     ]},
   },
@@ -264,12 +264,12 @@ const extendedSteps = {
       ['state["audit_view"] = None',"失効した監査検索票の表示を消す","async def audit_download():"],
     ]},
     "rule-proposal-retry":{
-      "review_ui.py":[['await request(',"規程の提案を実送信する","async def propose():"]],
-      "ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"提案失敗で入力をそのまま返す"]],
+      "pages/review_ui.py":[['await request(',"規程の提案を実送信する","async def propose():"]],
+      "components/ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"提案失敗で入力をそのまま返す"]],
     },
     "metadata-retry":{
-      "governance_ui.py":[['await request(',"属性の競合と再試行を確認する","async def save_field(item):"]],
-      "ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"処理失敗で入力をそのまま返す"]],
+      "pages/governance_ui.py":[['await request(',"属性の競合と再試行を確認する","async def save_field(item):"]],
+      "components/ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"処理失敗で入力をそのまま返す"]],
     },
     "bulletin-preview":{"app.py":[
       ['preview = await request("bulletins", "POST", body)',"周知前に対象者を確認する"],
@@ -277,7 +277,7 @@ const extendedSteps = {
     ]},
   },
   "role-boundaries":Object.fromEntries(["reader-role","auditor-role","writer-role","reviewer-role"].map(role=>[role,{
-    "navigation.py":[['return {',role+"の権限に応じたメニューを構成する","def menu(me, projects, work, documents):"]],
+    "routing/navigation.py":[['return {',role+"の権限に応じたメニューを構成する","def menu(me, projects, work, documents):"]],
   }])),
 };
 const workflowSteps = {
@@ -743,12 +743,12 @@ if(require.main===module)(async()=>{
       evidence={...common,scope:"local synthetic / "+mode,baseline_matched:true,
         observations:measured.observations,aggregation:"none / isolated browser contexts",
         phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
-          const essential=["app.py","session.py","ui.py",...Object.keys(extendedSteps[mode][phase])];
+          const essential=["app.py","apis/session.py","components/ui.py",...Object.keys(extendedSteps[mode][phase])];
           try{checkedReport(report,plan,essential);}catch(error){throw new Error(phase+": "+error.message,{cause:error});}
           if(mode==="input-validation"&&phase==="document-recovery-reader"){
             const points=flowTraceLocations(plan,extendedSteps[mode][phase]);
             const from=points["未所属の作業版入口を認可する"].line,to=points["未所属の作業版入口を拒否する"].line;
-            assert.ok(report.coverage.files["ui.py"].executed_branches.some(([a,b])=>a===from&&b===to),
+            assert.ok(report.coverage.files["components/ui.py"].executed_branches.some(([a,b])=>a===from&&b===to),
               "未所属の作業版入口拒否分岐の実測がない");
           }
           return [phase,{...traceReceipt(report,plan,extendedSteps[mode][phase]),
@@ -764,7 +764,7 @@ if(require.main===module)(async()=>{
       const baseline=await usageFlow(browser,false,baselineOrigin);
       const measured=await usageFlow(browser,true,base);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で利用集計・閲覧明細が不一致");
-      const required=["app.py","session.py","ui.py"];
+      const required=["app.py","apis/session.py","components/ui.py"];
       assert.deepEqual(Object.keys(measured.reports),Object.keys(usageSteps));
       evidence={
         ...common, scope:"local synthetic / owner metrics and authorized audit detail",
@@ -781,7 +781,7 @@ if(require.main===module)(async()=>{
       const measured=await ruleReviewFlow(browser,true);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で規程の判定が不一致");
       assert.deepEqual(Object.keys(measured.reports),Object.keys(ruleReviewSteps),"規程の提案・承認・判定・再現の計測が不足");
-      const necessary=["app.py","session.py","ui.py","review_ui.py"];
+      const necessary=["app.py","apis/session.py","components/ui.py","pages/review_ui.py"];
       evidence={
         ...common, scope:"local synthetic / review rule, decision and replay",
         observations:measured.observations, aggregation:"none / cumulative reviewer checkpoints",
@@ -789,7 +789,7 @@ if(require.main===module)(async()=>{
           checkedReport(report,plan,necessary);
           return [phase,{
             ...traceReceipt(report,plan,ruleReviewSteps[phase]),
-            rejected:checkRejectedReports(report,plan,necessary,"review_ui.py"),
+            rejected:checkRejectedReports(report,plan,necessary,"pages/review_ui.py"),
           }];
         })),
       };
@@ -799,7 +799,7 @@ if(require.main===module)(async()=>{
       const measured=await lifecycleFlow(browser,true);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で承認結果が不一致");
       assert.deepEqual(Object.keys(measured.reports),Object.keys(lifecycleSteps),"承認・取消の計測局面が不足");
-      const essential=["app.py","session.py","ui.py"];
+      const essential=["app.py","apis/session.py","components/ui.py"];
       evidence={
         ...common, scope:"local synthetic / publication, reading access and revocation",
         observations:measured.observations, aggregation:"none / separate role snapshots; same-page counts are cumulative",
@@ -824,7 +824,7 @@ if(require.main===module)(async()=>{
           checkedReport(report,plan,intakeRequired[phase]);
           return [phase,{
             ...traceReceipt(report,plan,intakeSteps[phase]),
-            rejected:checkRejectedReports(report,plan,intakeRequired[phase],phase==="saved"?"intake_ui.py":"workspace.py"),
+            rejected:checkRejectedReports(report,plan,intakeRequired[phase],phase==="saved"?"pages/intake_ui.py":"pages/workspace.py"),
           }];
         })),
       };
@@ -856,7 +856,7 @@ if(require.main===module)(async()=>{
       evidence={
         ...common, scope:"local synthetic / reader / public badge and current edition / source and preview / exact citation",
         ...traceReceipt(report,plan,readerSteps),
-        rejected:checkRejectedReports(report,plan,readerRequired,"reader_ai.py"),
+        rejected:checkRejectedReports(report,plan,readerRequired,"actions/reader_ai.py"),
       };
       console.log(sha, report.runtime, report.coverage_version, evidence.totals);
     }

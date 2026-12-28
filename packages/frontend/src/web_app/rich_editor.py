@@ -1,5 +1,6 @@
 """文書のMarkdownを失わずにブラウザーの整形済み本文を編集する。"""
 
+from components.ui import bubbles_options
 from editor import combined_markup, encode_table_cell, inline, inline_link, visual_blocks, visual_inline
 from js import Event, document, window
 from native_chart_ui import raw_chart
@@ -9,7 +10,6 @@ from native_state import form_book, lookup, pending
 from native_tables import CHART_MARKER, MARKER
 from puepy import t
 from pyodide.ffi import create_proxy
-from ui import bubbles_options
 
 LABEL = "整形済み本文"
 

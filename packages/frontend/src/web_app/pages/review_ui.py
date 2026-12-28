@@ -1,8 +1,8 @@
+from apis.session import ResourceUnavailable, request
+from components.ui import bubbles_options, button, choices, field, navigate, state, value, words
 from editor_contract import FORM_FIELDS
 from js import Event, document
 from puepy import t
-from session import ResourceUnavailable, request
-from ui import bubbles_options, button, choices, field, navigate, state, value, words
 
 
 async def propose():

@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 
-from packages.frontend.src.web_app.guide import GUIDES
+from packages.frontend.src.web_app.runtime.guide import GUIDES
 
 ROLES = ["editor"] * 4 + ["review", "reader"]
 LABELS = {"editor": "執筆者", "review": "承認担当者", "reader": "閲覧者"}

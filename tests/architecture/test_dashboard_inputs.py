@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import TypeAdapter, ValidationError
 
-from packages.frontend.src.web_app.dashboard_inputs import filter_errors
+from packages.frontend.src.web_app.runtime.dashboard_inputs import filter_errors
 
 
 def test_dashboard_input_contract(expected_error):

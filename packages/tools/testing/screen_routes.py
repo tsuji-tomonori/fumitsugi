@@ -7,7 +7,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from packages.frontend.src.web_app.navigation import PATHS
+from packages.frontend.src.web_app.routing.navigation import PATHS
 from packages.tools.testing.screen_source import Calls
 
 ROOT = Path("packages/frontend/src/web_app")
@@ -28,42 +28,42 @@ OWNERS = {
     "app.preview_message": ("公開通知", "手動確認"),
     "app.publish_message": ("公開通知", "手動送信"),
     "app.start": (ALL, "初期認証・自動読込"),
-    "attachment_download.fetch_attachment": ("文書・編集・承認", "手動取得・提出時再取得"),
-    "governance_ui.apply_access": ("文書", "手動送信・別画面"),
-    "governance_ui.withdraw_access": ("閲覧申請", "手動送信"),
-    "governance_ui.vote_access": ("閲覧申請", "手動送信"),
-    "governance_ui.revoke": ("閲覧申請", "手動送信"),
-    "governance_ui.save_field": ("メタデータ・承認設定", "手動送信"),
-    "governance_ui.save_policy": ("メタデータ・承認設定", "手動送信"),
-    "reader.fill_cover": ("文書", "表紙の自動読込"),
-    "reader_ai.ask_reader": ("文書", "手動送信"),
-    "reader_ai.recheck_reader_citations": ("文書", "質問後に表示する会話の引用版を再認可して読込"),
+    "actions.attachment_download.fetch_attachment": ("文書・編集・承認", "手動取得・提出時再取得"),
+    "pages.governance_ui.apply_access": ("文書", "手動送信・別画面"),
+    "pages.governance_ui.withdraw_access": ("閲覧申請", "手動送信"),
+    "pages.governance_ui.vote_access": ("閲覧申請", "手動送信"),
+    "pages.governance_ui.revoke": ("閲覧申請", "手動送信"),
+    "pages.governance_ui.save_field": ("メタデータ・承認設定", "手動送信"),
+    "pages.governance_ui.save_policy": ("メタデータ・承認設定", "手動送信"),
+    "pages.reader.fill_cover": ("文書", "表紙の自動読込"),
+    "actions.reader_ai.ask_reader": ("文書", "手動送信"),
+    "actions.reader_ai.recheck_reader_citations": ("文書", "質問後に表示する会話の引用版を再認可して読込"),
     "native_export_ui.fresh": ("文書", "公開表の出力・印刷前に固定版を再認可して読込"),
-    "review_ui.propose": ("レビュー", "手動送信"),
-    "review_ui.approve": ("レビュー", "手動送信"),
-    "review_ui.load_candidates": ("レビュー", "参照する版の候補再検索"),
-    "review_ui.evaluate": ("レビュー", "手動送信"),
-    "review_ui.replay": ("レビュー", "手動読込"),
-    "ui.document_hits": ("文書・全画面の検索欄", "検索・画面遷移中読込"),
-    "ui.public_document": ("文書", "詳細・引用への遷移時読込"),
-    "workspace.created_document": ("編集・承認", "文書作成・Markdown取込の手動送信、確定後は再送しない"),
-    "workspace.settings": ("編集・承認", "手動確認・送信"),
-    "workspace.save": ("編集・承認", "手動送信"),
-    "workspace.personal_request": ("編集・承認", "下書きの手動保存と同一要求の再送"),
-    "workspace.show_versions": ("編集・承認", "手動読込"),
-    "workspace.show_archived_version": ("編集・承認", "公開済み履歴の固定版を明示選択・再読込"),
-    "workspace.change_publication": ("編集・承認", "手動送信"),
-    "workspace.withdraw_submission": ("編集・承認", "手動送信"),
-    "workspace.vote": ("編集・承認", "手動送信"),
-    "workspace.try_approval_route": ("編集・承認", "手動確認"),
-    "workspace.save_group": ("組織", "手動送信"),
-    "workspace.show_roster": ("組織", "手動読込"),
-    "workspace.invite_person": ("組織", "手動送信"),
-    "workspace.preview_admin_change": ("組織", "手動確認"),
-    "workspace.commit_admin_change": ("組織", "手動送信"),
-    "workspace.load_profile": ("組織", "手動読込"),
-    "workspace.load_profile_contact": ("組織", "本人の確認済み連絡先を手動読込"),
-    "workspace.save_profile": ("組織", "手動送信"),
+    "pages.review_ui.propose": ("レビュー", "手動送信"),
+    "pages.review_ui.approve": ("レビュー", "手動送信"),
+    "pages.review_ui.load_candidates": ("レビュー", "参照する版の候補再検索"),
+    "pages.review_ui.evaluate": ("レビュー", "手動送信"),
+    "pages.review_ui.replay": ("レビュー", "手動読込"),
+    "components.ui.document_hits": ("文書・全画面の検索欄", "検索・画面遷移中読込"),
+    "components.ui.public_document": ("文書", "詳細・引用への遷移時読込"),
+    "pages.workspace.created_document": ("編集・承認", "文書作成・Markdown取込の手動送信、確定後は再送しない"),
+    "pages.workspace.settings": ("編集・承認", "手動確認・送信"),
+    "pages.workspace.save": ("編集・承認", "手動送信"),
+    "pages.workspace.personal_request": ("編集・承認", "下書きの手動保存と同一要求の再送"),
+    "pages.workspace.show_versions": ("編集・承認", "手動読込"),
+    "pages.workspace.show_archived_version": ("編集・承認", "公開済み履歴の固定版を明示選択・再読込"),
+    "pages.workspace.change_publication": ("編集・承認", "手動送信"),
+    "pages.workspace.withdraw_submission": ("編集・承認", "手動送信"),
+    "pages.workspace.vote": ("編集・承認", "手動送信"),
+    "pages.workspace.try_approval_route": ("編集・承認", "手動確認"),
+    "pages.workspace.save_group": ("組織", "手動送信"),
+    "pages.workspace.show_roster": ("組織", "手動読込"),
+    "pages.workspace.invite_person": ("組織", "手動送信"),
+    "pages.workspace.preview_admin_change": ("組織", "手動確認"),
+    "pages.workspace.commit_admin_change": ("組織", "手動送信"),
+    "pages.workspace.load_profile": ("組織", "手動読込"),
+    "pages.workspace.load_profile_contact": ("組織", "本人の確認済み連絡先を手動読込"),
+    "pages.workspace.save_profile": ("組織", "手動送信"),
 }
 # 変数経由のパスや、メソッドとパスが同じ条件を共有する分岐は組合せを明示する。
 DYNAMIC = {
@@ -71,22 +71,22 @@ DYNAMIC = {
         ("GET", "/api/documents/{key}/audit"),
         ("GET", "/api/documents/{key}/metrics"),
     ),
-    ("attachment_download.fetch_attachment", "'GET'", "path"): (
+    ("actions.attachment_download.fetch_attachment", "'GET'", "path"): (
         ("GET", "/api/documents/{key}/attachments/{name}"),
     ),
-    ("ui.public_document", "'GET'", "'documents/' + key + suffix"): (("GET", "/api/documents/{key}"),),
-    ("workspace.save_group", "'PUT' if key else 'POST'", "'groups' + ('/' + key if key else '')"): (
+    ("components.ui.public_document", "'GET'", "'documents/' + key + suffix"): (("GET", "/api/documents/{key}"),),
+    ("pages.workspace.save_group", "'PUT' if key else 'POST'", "'groups' + ('/' + key if key else '')"): (
         ("PUT", "/api/groups/{key}"),
         ("POST", "/api/groups"),
     ),
 }
 DYNAMIC_ASSIGNMENTS = {
     "app.stats": {"path = 'documents/' + row['id']"},
-    "attachment_download.fetch_attachment": {
+    "actions.attachment_download.fetch_attachment": {
         """path = f"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}" """.strip(),
         """path += '&revision=' + quote(revision, safe='')""",
     },
-    "ui.public_document": {
+    "components.ui.public_document": {
         """suffix = '?revision=' + params['revision'] if 'revision' in params else ''""",
         """suffix += ('&' if suffix else '?') + 'source=検索'""",
     },
@@ -160,9 +160,9 @@ def routes_for(owner, method, route, spec):
 # request の既知のシグネチャ。省略既定値・位置引数とキーワードの表記差を正規化する。
 REQUEST_DEFAULTS = {"method": "'GET'", "data": "None", "binary": "False", "answer_proof": "None", "fresh": "False"}
 FORWARDED_REQUEST = {
-    ("workspace", "fetch_file", "fetch_attachment"),
-    ("workspace", "download", "transfer_attachment"),
-    ("attachment_download", "transfer_attachment", "fetch_attachment"),
+    ("pages.workspace", "fetch_file", "fetch_attachment"),
+    ("pages.workspace", "download", "transfer_attachment"),
+    ("actions.attachment_download", "transfer_attachment", "fetch_attachment"),
 }
 
 
@@ -262,7 +262,7 @@ def local_request_bindings(parents, call):
 
 def check_request_bindings(module, tree):
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    if module == "session":
+    if module == "apis.session":
         check_request_signature(tree)
 
     def scope(node):
@@ -273,12 +273,12 @@ def check_request_bindings(module, tree):
         return ""
 
     def known_import(node):
-        # 配布Pythonの平坦な import と明示的な同一package相対importに限定する。
+        # 配布時の通信入口の明示的な参照だけを受け入れる。
         return (
             isinstance(node, ast.ImportFrom)
             and node in tree.body
-            and node.module == "session"
-            and node.level in (0, 1)
+            and node.module == "apis.session"
+            and node.level == 0
         )
 
     imports = [
@@ -316,13 +316,16 @@ def check_request_bindings(module, tree):
             isinstance(node, ast.arg)
             and node.arg == "request"
             and (module, scope(node))
-            not in {("attachment_download", "fetch_attachment"), ("attachment_download", "transfer_attachment")}
+            not in {
+                ("actions.attachment_download", "fetch_attachment"),
+                ("actions.attachment_download", "transfer_attachment"),
+            }
         ):
             raise ValueError("request の引数による再束縛は未登録です。")
         if (
             isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
             and node.name == "request"
-            and module != "session"
+            and module != "apis.session"
         ):
             raise ValueError("request の再定義は未登録です。")
         if isinstance(node, ast.Name) and node.id == "request":
@@ -335,8 +338,8 @@ def check_request_bindings(module, tree):
                 and (module, scope(node), ast.unparse(parent.func)) in FORWARDED_REQUEST
             )
             known_parameter = (module, scope(node)) in {
-                ("attachment_download", "fetch_attachment"),
-                ("attachment_download", "transfer_attachment"),
+                ("actions.attachment_download", "fetch_attachment"),
+                ("actions.attachment_download", "transfer_attachment"),
             }
             if (
                 not isinstance(node.ctx, ast.Load)
@@ -398,10 +401,10 @@ def inventory(spec, root=ROOT, *, source_contract=False):
         # 既存APIを増やさない別名・間接呼出しでも画面起点の在庫から漏らさない。
         if any(
             isinstance(node, ast.ImportFrom)
-            and node.module == "session"
+            and node.module == "apis.session"
             and any(name.name == "request" and name.asname not in (None, "request") for name in node.names)
             or isinstance(node, ast.Attribute)
-            and ast.unparse(node) == "session.request"
+            and ast.unparse(node) in {"session.request", "apis.session.request"}
             for node in ast.walk(tree)
         ):
             raise ValueError(f"画面APIの別名・間接呼出しが未登録です。{source}")
@@ -428,11 +431,11 @@ def inventory(spec, root=ROOT, *, source_contract=False):
             if (owner, method, route) in DYNAMIC:
                 dynamic_seen.add((owner, method, route))
             for verb, path in routes_for(owner, method, route, spec):
-                if owner == "ui.visit":
+                if owner == "components.ui.visit":
                     if verb != "GET" or path not in VISIT:
                         raise ValueError(f"画面遷移の読込経路が未登録です。{verb} {path}")
                     page, trigger = VISIT[path], "画面遷移時の自動読込"
-                elif owner == "ui.visit.load_detail":
+                elif owner == "components.ui.visit.load_detail":
                     if verb != "GET" or path not in DETAIL:
                         raise ValueError(f"文書詳細の読込経路が未登録です。{verb} {path}")
                     detail_seen.add(path)
@@ -493,14 +496,14 @@ def inventory(spec, root=ROOT, *, source_contract=False):
 MANUAL_MAP = Path("packages/tools/testing/manual_operation_map.json")
 AUTO_OWNERS = {
     "app.start": "初期認証・画面全体の読込。個別の手動API操作ではない。",
-    "reader.fill_cover": "文書表示に伴う表紙の自動読込。",
-    "ui.visit": "画面遷移に伴う読込。通信を個別の手動操作として数えない。",
-    "ui.visit.load_detail": "詳細への遷移時・作成確定後の自動読込。",
+    "pages.reader.fill_cover": "文書表示に伴う表紙の自動読込。",
+    "components.ui.visit": "画面遷移に伴う読込。通信を個別の手動操作として数えない。",
+    "components.ui.visit.load_detail": "詳細への遷移時・作成確定後の自動読込。",
 }
 SUPPORT_OPERATIONS = {
-    "reader_ai.recheck_reader_citations GET /api/catalog": "回答表示前の引用再認可。質問操作の内部読込であり、独立操作ではない。",
-    "reader_ai.recheck_reader_citations GET /api/documents": "回答表示前の引用再認可。旧版互換の内部読込であり、独立操作ではない。",
-    "workspace.commit_admin_change POST /api/organization-changes/preview": "組織変更失敗時の影響再確認。確定操作の補助通信であり、独立操作ではない。",
+    "actions.reader_ai.recheck_reader_citations GET /api/catalog": "回答表示前の引用再認可。質問操作の内部読込であり、独立操作ではない。",
+    "actions.reader_ai.recheck_reader_citations GET /api/documents": "回答表示前の引用再認可。旧版互換の内部読込であり、独立操作ではない。",
+    "pages.workspace.commit_admin_change POST /api/organization-changes/preview": "組織変更失敗時の影響再確認。確定操作の補助通信であり、独立操作ではない。",
 }
 # 既存実ソースと案内を人が照合した狭い範囲。成功・全役割・全分岐の証明とはしない。
 # tuple: 条件、role、guide、観測marker、既存の正規ブラウザーソース、操作の証拠となる式、共有先。
@@ -514,7 +517,7 @@ MANUAL_GUIDE_LINKS = {
         'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST")',
         None,
     ),
-    "ui.document_hits POST /api/search": (
+    "components.ui.document_hits POST /api/search": (
         "KNOW-002",
         "reader",
         "100-semantic-search",
@@ -523,7 +526,7 @@ MANUAL_GUIDE_LINKS = {
         'search.waitForResponse(r=>new URL(r.url()).pathname==="/api/search"&&r.request().method()==="POST")',
         None,
     ),
-    "ui.public_document GET /api/documents/{key}": (
+    "components.ui.public_document GET /api/documents/{key}": (
         "UI-054",
         "reader",
         "157-quote-list-pc",
@@ -533,16 +536,16 @@ MANUAL_GUIDE_LINKS = {
         'new URL(r.url()).searchParams.get("revision")===doc.revision&&r.request().method()==="GET")',
         None,
     ),
-    "reader_ai.ask_reader POST /api/answers": (
+    "actions.reader_ai.ask_reader POST /api/answers": (
         "UI-054",
         "reader",
         "157-quote-list-pc",
         "[manual-reader-question-doc-scope]",
         "reader_structured_quote157.cjs",
         'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST")',
-        "ui.public_document GET /api/documents/{key}",
+        "components.ui.public_document GET /api/documents/{key}",
     ),
-    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+    "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
         "UI-055",
         "reader",
         "157-quote-attachment-pc",
@@ -570,7 +573,7 @@ MANUAL_GUIDE_LINKS = {
         'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-records"&&r.request().method()==="GET")',
         "app.audit_download POST /api/audit-export",
     ),
-    "workspace.load_profile_contact GET /api/profile": (
+    "pages.workspace.load_profile_contact GET /api/profile": (
         "ACCESS-053",
         "reader",
         "100-profile-contact-open",
@@ -651,115 +654,121 @@ MANUAL_BASELINE = {
     "app.update_ticket POST /api/inquiry-threads/{key}": (
         "b5513284c2e2538ab7d5f3ce761e9f800c0aebda03c1c38e2e848b61ee12a505",
     ),
-    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+    "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
         "434904ead8f591b4331b9bf7774f52a7c6ada5984e9bf40ac5a2021787e7e8a3",
     ),
-    "governance_ui.apply_access POST /api/documents/{key}/access-requests": (
+    "pages.governance_ui.apply_access POST /api/documents/{key}/access-requests": (
         "a9375225d8301b061a5f1450e4de63bdf71c7b8e7f0c25bf1a3c40910532ce32",
     ),
-    "governance_ui.revoke POST /api/access-requests/{key}/revocation": (
+    "pages.governance_ui.revoke POST /api/access-requests/{key}/revocation": (
         "49091f58556ede86ae5886047228a43f89dc8e54c5da36ad0927b7919232d95e",
     ),
-    "governance_ui.save_field PUT /api/metadata/{key}": (
+    "pages.governance_ui.save_field PUT /api/metadata/{key}": (
         "f0811191fa2fc8370898d35ad64bbf6c4a51c51c069ecb099ea3f198ed123be5",
     ),
-    "governance_ui.save_policy PUT /api/approval-policy": (
+    "pages.governance_ui.save_policy PUT /api/approval-policy": (
         "1e26438fb2a461dd63709efb4ec93a8a61e47c207bc23e252fc017b94febc3a3",
     ),
-    "governance_ui.vote_access POST /api/access-requests/{key}/votes": (
+    "pages.governance_ui.vote_access POST /api/access-requests/{key}/votes": (
         "31e0f5b15210c16d400a05d14729e669047c34317da4d8e49df1d933b0d84ea6",
     ),
-    "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
+    "pages.governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
         "4a383e165174af7e41828987e0cc9a36afb947e8efb32978f4a35ffc4e2aefad",
     ),
     "native_export_ui.fresh GET /api/documents/{key}": (
         "d6ad2305b3b05e0f79b049cf3a66b665436493a387486e4c7d7f26f0c0c16691",
     ),
-    "reader_ai.ask_reader POST /api/answers": (
+    "actions.reader_ai.ask_reader POST /api/answers": (
         "288e06504506e4c989db74c39f4bee9b826208969aec53d45c30c8aa8f102c88",
     ),
-    "reader_ai.recheck_reader_citations GET /api/catalog": (
+    "actions.reader_ai.recheck_reader_citations GET /api/catalog": (
         "0992b8ac10cd1ef40d0e6feedcaaae5c3261a6630f23b5c49fea6c680f1321ff",
     ),
-    "reader_ai.recheck_reader_citations GET /api/documents": (
+    "actions.reader_ai.recheck_reader_citations GET /api/documents": (
         "5487bc899bbc696fe0724f384b2f3bd62f849fb06c381f9a799ced2154a74178",
     ),
-    "review_ui.approve POST /api/rules/{key}/approve": (
+    "pages.review_ui.approve POST /api/rules/{key}/approve": (
         "8fc1129a2962262dff862f8201ac20393ef7b3a84d38dd20771b7335246cec24",
     ),
-    "review_ui.evaluate POST /api/rules/{key}/reviews": (
+    "pages.review_ui.evaluate POST /api/rules/{key}/reviews": (
         "285cbd155521fd19f30f572af2d1c68fea847fd674f96c34add2a3b5e19e3eab",
     ),
-    "review_ui.load_candidates POST /api/search": (
+    "pages.review_ui.load_candidates POST /api/search": (
         "231e3722cc27c532689df204cfa8cde7412aaccc7a6bca8bb79ba13823f8cec8",
     ),
-    "review_ui.propose POST /api/rules": ("3bbab75ef0ccd8f4481aafbf4d6999c1a30fa4f65e693cbf31fe099aa72e5f5b",),
-    "review_ui.replay GET /api/reviews/{key}": (
+    "pages.review_ui.propose POST /api/rules": (
+        "3bbab75ef0ccd8f4481aafbf4d6999c1a30fa4f65e693cbf31fe099aa72e5f5b",
+    ),
+    "pages.review_ui.replay GET /api/reviews/{key}": (
         "050db22be930707e713f4e476ff336aa0886cf6e1a531ec0bb48ee457af279e7",
     ),
-    "ui.document_hits POST /api/search": ("9d9688aa17792329edad4ab46f83030858679d550bd65a670fffbca77069595d",),
-    "ui.public_document GET /api/documents/{key}": (
+    "components.ui.document_hits POST /api/search": (
+        "9d9688aa17792329edad4ab46f83030858679d550bd65a670fffbca77069595d",
+    ),
+    "components.ui.public_document GET /api/documents/{key}": (
         "fc78a2207d1dc834869ebb3a2ba6b7bb5187bb4755942489fca8fd2bc3b40165",
     ),
-    "workspace.change_publication POST /api/documents/{key}/publication": (
+    "pages.workspace.change_publication POST /api/documents/{key}/publication": (
         "5fd5f566da0bef07f93be6b2b1a3d726288b81fb4386afeeea82f16c26009869",
     ),
-    "workspace.commit_admin_change POST /api/organization-changes": (
+    "pages.workspace.commit_admin_change POST /api/organization-changes": (
         "2806da09ad61dbaa485c3bbd51a070aac7a02ddddfee13deacb3adc3e8496b01",
     ),
-    "workspace.commit_admin_change POST /api/organization-changes/preview": (
+    "pages.workspace.commit_admin_change POST /api/organization-changes/preview": (
         "7784f0d6527c23b57eacd3e08918ead90f70d4f938ea9a0dea071aaedb32bfd1",
     ),
-    "workspace.created_document POST /api/documents": (
+    "pages.workspace.created_document POST /api/documents": (
         "3b5c0fd2978ea0b14c15952c6cf66a3cff98f0d8c5c2486bcb133bd3ff33927b",
     ),
-    "workspace.invite_person POST /api/invitations": (
+    "pages.workspace.invite_person POST /api/invitations": (
         "3b76cf965db6835c1a6b31f7cc46e91f15f4a494e55877b0425b00db7ef3ba44",
     ),
-    "workspace.load_profile GET /api/profile": (
+    "pages.workspace.load_profile GET /api/profile": (
         "bbe3ca4df21ff70dd66d4bef31bf3ab976b18a200f6d88d6f705e351105add01",
     ),
-    "workspace.load_profile_contact GET /api/profile": (
+    "pages.workspace.load_profile_contact GET /api/profile": (
         "bc40a69a85984c44043829c44516ad116be0473a94f52e3daa7fc49c781bd5e6",
     ),
-    "workspace.personal_request PUT /api/documents/{key}/personal-draft": (
+    "pages.workspace.personal_request PUT /api/documents/{key}/personal-draft": (
         "ba9ad636c3dff63457780fa9ff9ca50e5587daa8d7978ffca75003480fc49e36",
     ),
-    "workspace.preview_admin_change POST /api/organization-changes/preview": (
+    "pages.workspace.preview_admin_change POST /api/organization-changes/preview": (
         "11f376ab3e5d1bc1c8613fd05cba022d8b17a4911a46299ea674153be26b9ddc",
     ),
-    "workspace.save POST /api/documents/{key}/revisions": (
+    "pages.workspace.save POST /api/documents/{key}/revisions": (
         "2a2a49bcd53d5d5917fe4f90f1f87a4d0f1299cbcdb91be99c06031324e06ecc",
     ),
-    "workspace.save_group POST /api/groups": ("01ad31f5750036cd9381957952e414880aadc0b14c7336eecc8e8b930098cd12",),
-    "workspace.save_group PUT /api/groups/{key}": (
+    "pages.workspace.save_group POST /api/groups": (
+        "01ad31f5750036cd9381957952e414880aadc0b14c7336eecc8e8b930098cd12",
+    ),
+    "pages.workspace.save_group PUT /api/groups/{key}": (
         "49c9afd386b1a5ba8f6e26842d3e95c93cb882eff813052f75bfaf0ef8ab46ff",
     ),
-    "workspace.save_profile PUT /api/profile": (
+    "pages.workspace.save_profile PUT /api/profile": (
         "2f3018e12ce44e25dee8b0ca7fce5c22278028ffa2722af3c02a7fdd1444c458",
     ),
-    "workspace.settings POST /api/documents/{key}/approval-preview": (
+    "pages.workspace.settings POST /api/documents/{key}/approval-preview": (
         "32132425d18640f8aa222eab408d09fe76c6403eefd1dc1904bc969e0affcc34",
     ),
-    "workspace.settings PUT /api/documents/{key}/settings": (
+    "pages.workspace.settings PUT /api/documents/{key}/settings": (
         "93d0ed8072c0de437052bd6fd4a1fee9989f03c9c042d60873d3daee43a2a00f",
     ),
-    "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
+    "pages.workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
         "c3259d794ae5fb443be3d12026c97df0a335629fc461dbb38e3ad66464e99537",
     ),
-    "workspace.show_roster GET /api/groups/{key}/members": (
+    "pages.workspace.show_roster GET /api/groups/{key}/members": (
         "40814f5a5217aa9e5d2a95ed96532596a0754af4deaf123b2586c36e50f28cc0",
     ),
-    "workspace.show_versions GET /api/documents/{key}/versions": (
+    "pages.workspace.show_versions GET /api/documents/{key}/versions": (
         "4b18edb7b220b34d5c3902b939ce70ac3848ec736245e2119f04ca349e325321",
     ),
-    "workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
+    "pages.workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
         "a8843b323e54125144c27e0735994e8cd1411c7a2ee4c507131aeec511a104a5",
     ),
-    "workspace.vote POST /api/documents/{key}/votes": (
+    "pages.workspace.vote POST /api/documents/{key}/votes": (
         "a5f97e216c1e74e4c6506b250cf7dfbc55f94402ebd9ea5818304a0142c4fd43",
     ),
-    "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
+    "pages.workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
         "7d8b6f737be27a597a1c0400842ba7e31d2e552f5175d6773b9b5f10f16e998e",
     ),
 }
@@ -805,116 +814,122 @@ MANUAL_SOURCE_BASELINE = {
     "app.update_ticket POST /api/inquiry-threads/{key}": (
         "f7c5b109b0c1632e8227aa59e3987c6b441b8c8f788da9625ef3fa1a036bdd6b",
     ),
-    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+    "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
         "d9db79b09bc71ce343715880c3edefa49b9a4923dc675498145298abd87fc0c3",
     ),
-    "governance_ui.apply_access POST /api/documents/{key}/access-requests": (
-        "9e0a0e20e4ab559dc677c5378dca168f76a8bd25a918bddfedf3de29cc263820",
+    "pages.governance_ui.apply_access POST /api/documents/{key}/access-requests": (
+        "1013d1ef75cba2c9f610e8559dfa09ebe562bbb20203e9de9170643da36ef51c",
     ),
-    "governance_ui.revoke POST /api/access-requests/{key}/revocation": (
-        "86683ce03a675366655a007ae6ae08f74b6393011fd492b952ed1531025a1ce2",
+    "pages.governance_ui.revoke POST /api/access-requests/{key}/revocation": (
+        "b2e4fdb1bf550021094faedc37e6c19b6d5980180982cc5419f231c963086241",
     ),
-    "governance_ui.save_field PUT /api/metadata/{key}": (
-        "530f38a2cbc14fbd142a09bf9d6216a468a3e379d0b3c7c0c9e2c270cfe9f002",
+    "pages.governance_ui.save_field PUT /api/metadata/{key}": (
+        "5a024d337918b5c644bfcf588f99c5ee93469cb0b056d6ea9d3f622cd977a62d",
     ),
-    "governance_ui.save_policy PUT /api/approval-policy": (
-        "058462dd746564e061e00d9abe6d3678f7a4d7366a3c03b057ea663ef34aa840",
+    "pages.governance_ui.save_policy PUT /api/approval-policy": (
+        "8e86e3c88e4d0b401e3018ec8b18dc5808e8f6d46e8303d00cf98d06906745bd",
     ),
-    "governance_ui.vote_access POST /api/access-requests/{key}/votes": (
-        "88f9862ad3ee0b48c72f3cb12d0a888cd99829ce19407cab68684662c50cc595",
+    "pages.governance_ui.vote_access POST /api/access-requests/{key}/votes": (
+        "f12bd017c6c8878231437623b8b86549a9eccf4f8c2e82483e4ea86cc18f34a0",
     ),
-    "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
-        "d969746297673326a4acc6a654cae40e477bbc7d783f8b206b6e7f57f9520f48",
+    "pages.governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
+        "d551ebee97ac5288e0e2034d3081341f97fb2fd9e932d76f70a68b6be70e1a13",
     ),
     "native_export_ui.fresh GET /api/documents/{key}": (
         "aaab04d6d0018471e18fdd996bd7ed98734e7d8d1495e38e09069b1b4c295d8a",
     ),
-    "reader_ai.ask_reader POST /api/answers": (
-        "d4c3e9fc63a4f4a23dbc32a12ee1b554243a89001c5e452216f57edf4b2a7a6c",
+    "actions.reader_ai.ask_reader POST /api/answers": (
+        "707af486ba6b713dcfeb187176ef24a34d303ffeb4aef2429dfb7a215687d861",
     ),
-    "reader_ai.recheck_reader_citations GET /api/catalog": (
+    "actions.reader_ai.recheck_reader_citations GET /api/catalog": (
         "e9d7a33fb64747f722daa4b0362f6f8c5d6156a8e21c2e0deeeb6f7af89bb51d",
     ),
-    "reader_ai.recheck_reader_citations GET /api/documents": (
+    "actions.reader_ai.recheck_reader_citations GET /api/documents": (
         "73afe64da3dbcf34a62335b46baaac23d06ba29923cc6ba618bf250a1a4b48ba",
     ),
-    "review_ui.approve POST /api/rules/{key}/approve": (
-        "88d636f4f23abc60d3908f912b30ccdb0fda7bfd3851fcef7741acd675d42125",
+    "pages.review_ui.approve POST /api/rules/{key}/approve": (
+        "1d20d7422967b2c2e2daff14146395690ebb5f992b4ef133c048689742129317",
     ),
-    "review_ui.evaluate POST /api/rules/{key}/reviews": (
-        "83d5d4b62df45e424b1980bba8e65d679cd39420ace801aa373109f24c6bbc5b",
+    "pages.review_ui.evaluate POST /api/rules/{key}/reviews": (
+        "96c4683dc51d128143985ab4127424b54f5581e4cd9e5968c13cdab0b65780c3",
     ),
-    "review_ui.load_candidates POST /api/search": (
+    "pages.review_ui.load_candidates POST /api/search": (
         "1a0c02ff8c361cd3ccfe0304a547b7d0ef51bb72f99b9ea9d29806e2927572a1",
     ),
-    "review_ui.propose POST /api/rules": ("e63b2a66750a1ce3f43f88be2de30057d5a0d1a3dc84c6bf0c739e9729bac3f6",),
-    "review_ui.replay GET /api/reviews/{key}": (
-        "e8ac7f986615a5322da3048b4d83fe235272d2e986b9420e8fcc262c932f69bb",
+    "pages.review_ui.propose POST /api/rules": (
+        "9a27ad264556b7a397a57c71af2f38d5866b7b7d197bf03a85623e6f093ffc35",
     ),
-    "ui.document_hits POST /api/search": ("6573b4f06a1dfb2bec0bb927e99d9a46de51dc1f648607a070d259babbb05d6e",),
-    "ui.public_document GET /api/documents/{key}": (
+    "pages.review_ui.replay GET /api/reviews/{key}": (
+        "3dfca5a22b5ae65b0ba7988fe7efad48cfb62200820af6826968167627166c34",
+    ),
+    "components.ui.document_hits POST /api/search": (
+        "6573b4f06a1dfb2bec0bb927e99d9a46de51dc1f648607a070d259babbb05d6e",
+    ),
+    "components.ui.public_document GET /api/documents/{key}": (
         "f7c2befb571a4937e9695fdafdf8f87a54e19966eed4fba6ccfdcec80b7d0c5c",
     ),
-    "workspace.change_publication POST /api/documents/{key}/publication": (
-        "978e5888067e2cf27b1e343455322d8db143fc9336a43e268e0762afbadf1ba1",
+    "pages.workspace.change_publication POST /api/documents/{key}/publication": (
+        "18c86dd5c6ac613d9a3b2ca7d6083278fbb009f3dc9302ba8f22a4de63b6f401",
     ),
-    "workspace.commit_admin_change POST /api/organization-changes": (
-        "518384e9852bd7b2732a7233e3f75b39629c4e53c7645328b605db4b26a3d4dd",
+    "pages.workspace.commit_admin_change POST /api/organization-changes": (
+        "ea418e2eff7f5a2cba2dfc7081d30f1feacd24eb39428ed867fe56e8f76e65a2",
     ),
-    "workspace.commit_admin_change POST /api/organization-changes/preview": (
-        "ee5a9118dd84be140b724a7965edd55d24893489af2c680055cfa478cfbd2ae0",
+    "pages.workspace.commit_admin_change POST /api/organization-changes/preview": (
+        "82731419fe6da0f09c70306faaeb70e457ed01e30445220a405d1e1511550eed",
     ),
-    "workspace.created_document POST /api/documents": (
+    "pages.workspace.created_document POST /api/documents": (
         "b6a2ef6d24b6a23f5a352dc0f88a11be49ce0732400e6bc97276d81530368dcc",
     ),
-    "workspace.invite_person POST /api/invitations": (
-        "8041d6d43bf36e3bdd1e1377eb54abe5e4a59adbb5822eff5573b63eda34b28c",
+    "pages.workspace.invite_person POST /api/invitations": (
+        "2f7416533b81366e07678407e507c53fc5dc7f5c2d59ef10ae8e2708a109a26b",
     ),
-    "workspace.load_profile GET /api/profile": (
-        "f230f4c61aec12cc9b0c4d56e589f9add8ddd8b4427d427b06948cb96c26662c",
+    "pages.workspace.load_profile GET /api/profile": (
+        "b36f45db6ecc1d01f61f7d3b0ecab10cf3037bcc546961488c5334c3c20c9b06",
     ),
-    "workspace.load_profile_contact GET /api/profile": (
-        "3cf330bc78c1665a380608d2c946e5dca3c8854b60dc739f1e8c1e58b8f2be31",
+    "pages.workspace.load_profile_contact GET /api/profile": (
+        "10278ef17df7d03b59c92f1abbccaf8bd07c424d0751d1e5dbe24eca9e39f991",
     ),
-    "workspace.personal_request PUT /api/documents/{key}/personal-draft": (
+    "pages.workspace.personal_request PUT /api/documents/{key}/personal-draft": (
         "43ddc81b6ac9d1ac9117cd40c8aee205f30af886f7bc026f7ba4b5fe2950ed45",
     ),
-    "workspace.preview_admin_change POST /api/organization-changes/preview": (
-        "a74d3b4b9368d55c8fc81615d03bb5a59c39fc500aba9f231e7c21135e8abdfb",
+    "pages.workspace.preview_admin_change POST /api/organization-changes/preview": (
+        "a21ce3e99ad2e4b457f4f14f3494d6d8dfd637a8b913f8b2b17653f845585a7e",
     ),
-    "workspace.save POST /api/documents/{key}/revisions": (
+    "pages.workspace.save POST /api/documents/{key}/revisions": (
         "e1fde0c0958006bab2a26128f0f0a765d0203178fe911e2a783102c62fe24471",
     ),
-    "workspace.save_group POST /api/groups": ("05d6e9a24e9524587035e386b629ce5e6dd6004d39e4708eb7a76140a9f60701",),
-    "workspace.save_group PUT /api/groups/{key}": (
-        "f3519712610093f852d7db27db6131ba6df355ab5741a7aee6559d87ecb2c1f5",
+    "pages.workspace.save_group POST /api/groups": (
+        "594d0a1669789264bea651daceb8e2f586be90280f086796f33ef2e2df8e2a3f",
     ),
-    "workspace.save_profile PUT /api/profile": (
-        "27f89297bd948e8075c5b4193bef7643efbb596890d7861a18073639eced4a93",
+    "pages.workspace.save_group PUT /api/groups/{key}": (
+        "46e531af2d1793a90d5e672e9c5e2a2c4a80ac6b6055640cfb95571eb89e33a7",
     ),
-    "workspace.settings POST /api/documents/{key}/approval-preview": (
-        "0a601b743807b6f2bad4aba2db134dce48045dfcf84b544793cb6b21cfbd1eb9",
+    "pages.workspace.save_profile PUT /api/profile": (
+        "099eb419cbdeb20cf571b811c2455b8d0d05716dd1d97c48ca232aef7de02fe4",
     ),
-    "workspace.settings PUT /api/documents/{key}/settings": (
-        "2e0b4e31db72c206d57d6ce9113e895ab7d6dd15d8e16da3ffc62faf4446f7e8",
+    "pages.workspace.settings POST /api/documents/{key}/approval-preview": (
+        "624def52edeb36fd195cb8850659fe78fcebfd70f79ab0cb1eda2c9dd6a6ce67",
     ),
-    "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
-        "e338eb1b459164df56438a50442460ecdef135559654ca335eb0cc28ca8dfe5d",
+    "pages.workspace.settings PUT /api/documents/{key}/settings": (
+        "edd3e0ab4f71e5d9594e94ec13c3e1480578beeb4c6d0d15f646c327e295588e",
     ),
-    "workspace.show_roster GET /api/groups/{key}/members": (
-        "c676015d63f07b9348c0aba69da6e403058911d294b202a9fd09dff943c5d156",
+    "pages.workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
+        "939817dcc822e22155cc5038fa8e0971c811de86889227ad0b10e83ba6eebbf5",
     ),
-    "workspace.show_versions GET /api/documents/{key}/versions": (
-        "38cd40d1ea5bd41d2469b224876a5cecb826e1ee9ddd5d78e2004b35c77e158e",
+    "pages.workspace.show_roster GET /api/groups/{key}/members": (
+        "949e98a8fe0911d511908c161d28076c1c83a5e5208fd435039d9312cfadfbed",
     ),
-    "workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
-        "57e2b3a78e209dc7924bc7427eb72a86c7d9f8e23ffa0da13b43077a1af4ccbe",
+    "pages.workspace.show_versions GET /api/documents/{key}/versions": (
+        "d21ada70ec98b80192267a7d13386c5dbdf1eed4d47cc2473168357bcd312a81",
     ),
-    "workspace.vote POST /api/documents/{key}/votes": (
-        "fe02c39eb6801abcb52791b92917caf35d9c9b570534c2c01464494fd0c1a8d8",
+    "pages.workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
+        "8740d55d39ac266fb947824b00dd3235ad88a9a4bc911cd498149be8c05128f5",
     ),
-    "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
-        "dadd9de3c8833f29be873ed742d6eb931dcbd0c86be5cfda7130a9358de33010",
+    "pages.workspace.vote POST /api/documents/{key}/votes": (
+        "b1704c4092623117ac93421c9f01d741f88fa67ec2781b71527a4b7e2203e9d2",
+    ),
+    "pages.workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
+        "70bd24ee750df0f2caf93fe8ceae6674c9d24bf301ca127b72fbe8d69b885dab",
     ),
 }
 
@@ -996,8 +1011,8 @@ def js_guide_capture(source, guide):
 
 
 def validate_manual_operations(links, declared=None):
-    from packages.frontend.src.web_app.guide import GUIDES
-    from packages.frontend.src.web_app.navigation import address
+    from packages.frontend.src.web_app.routing.navigation import address
+    from packages.frontend.src.web_app.runtime.guide import GUIDES
     from packages.tools.ci.guide_traceability import (
         MAP,
         ROLES,
@@ -1074,7 +1089,7 @@ def validate_manual_operations(links, declared=None):
         elif key == "app.read_notice PUT /api/messages/{key}/read":
             if 'wait(reporter,"PUT","messages/"+notice.id+"/read",200)' not in anchor:
                 raise ValueError(f"案内の実API操作が不一致です。{key}")
-        elif key == "ui.public_document GET /api/documents/{key}":
+        elif key == "components.ui.public_document GET /api/documents/{key}":
             # 同じ文書の任意版ではなく、引用で指定された固定版のGETを導く実式を保持する。
             if not js_anchor(
                 anchor,
@@ -1082,7 +1097,7 @@ def validate_manual_operations(links, declared=None):
                 'new URL(r.url()).searchParams.get("revision")===doc.revision&&r.request().method()==="GET"',
             ):
                 raise ValueError(f"案内の実API操作が不一致です。{key}")
-        elif key == "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}":
+        elif key == "actions.attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}":
             # 別文書、別添付、suffixだけの一致を受領したことにしない。
             if not js_anchor(
                 anchor,
@@ -1185,7 +1200,7 @@ def report_rows(spec, events):
         rows.append(f"- {' '.join(key)}：{purpose}")
     rows.extend(
         [
-            "- 認証画面：session.login・callback・logout は Cognito への遷移と /login/session の登録・削除。OpenAPI業務経路とは区別する。",
+            "- 認証画面：apis.session.login・callback・logout は Cognito への遷移と /login/session の登録・削除。OpenAPI業務経路とは区別する。",
             "- 非同期処理・DB移行： [CRUD](crud.md) と [デプロイ構成・AWS処理](infrastructure.md) を参照する。画面クリックを直接の呼出し元としない。",
             "- API直接の全経路と確定物理行・SQLの照合は [受入証跡一覧](evidence.md) の QA-114 を参照する。これは画面操作の実測とは別であり、画面未観測を補完済みとはしない。",
             "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131・QA-318・QA-332・QA-334 の個別契約に限る。実際の同版分母・未区間化の経路は次節で区別する。",

@@ -6,8 +6,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from packages.backend.src.schemas import PersonalDraft, Revision
+from packages.frontend.src.web_app.actions.markdown_import import check_files, validate_sections
 from packages.frontend.src.web_app.editor import sections
-from packages.frontend.src.web_app.markdown_import import check_files, validate_sections
 from packages.tools.build_frontend import editor_contract
 
 
@@ -192,7 +192,7 @@ def check_draft_response_matcher(expected_error):
 
     request = Request()
     # JSから独立して、実workspace関数そのものを同じソースから取り出し実行する。
-    source = Path("packages/frontend/src/web_app/workspace.py").read_text()
+    source = Path("packages/frontend/src/web_app/pages/workspace.py").read_text()
     [handler] = [
         node
         for node in ast.parse(source).body

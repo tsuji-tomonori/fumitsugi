@@ -6,9 +6,9 @@ import secrets
 from urllib.parse import parse_qs, urlencode
 
 from js import window
-from navigation import decode, valid_detail
 from pyodide.ffi import JsException
 from pyodide.http import pyfetch
+from routing.navigation import decode, valid_detail
 
 store = window.localStorage
 login_state = window.sessionStorage

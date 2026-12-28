@@ -12,7 +12,7 @@ def test_form_retry_preserves_input():
     """規程名201文字は送信せず、規程提案・属性更新の失敗後も入力を保持する。"""
     title = editor_contract()["FORM_FIELDS"]["rule-title"]
     assert title["maximum"] == Rule.model_json_schema()["properties"]["title"]["maxLength"] == 200
-    for source, handler in (("review_ui.py", "propose"), ("governance_ui.py", "save_field")):
+    for source, handler in (("pages/review_ui.py", "propose"), ("pages/governance_ui.py", "save_field")):
         tree = ast.parse(Path("packages/frontend/src/web_app", source).read_text())
         (call,) = [
             node

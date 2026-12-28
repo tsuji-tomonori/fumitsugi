@@ -2,9 +2,11 @@ import asyncio
 import re
 from urllib.parse import urlencode
 
+from apis.session import ResourceUnavailable, ServiceUnavailable, request, store
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import (
+from puepy import Application, t
+from routing.navigation import (
     access_detail_available,
     address,
     board_page,
@@ -17,9 +19,7 @@ from navigation import (
     space_index,
     valid_detail,
 )
-from puepy import Application, t
-from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
-from session import ResourceUnavailable, ServiceUnavailable, request, store
+from runtime.reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 
 app = Application()
 state = {
@@ -525,7 +525,7 @@ def bubbles_options():
 
 
 def route_input(key, title, steps):
-    from approval_ui import editor
+    from components.approval_ui import editor
 
     options = route_options(title)
     editor(
@@ -607,7 +607,7 @@ def draw_progress(item, *, access_title=""):
         t.p(" ／ ".join(details))
     if item["stages"]:
         if any("id" in stage for stage in item["stages"]):
-            from approval_ui import layers, stage_aliases
+            from components.approval_ui import layers, stage_aliases
 
             aliases = stage_aliases(item["stages"], {g["id"]: g["name"] for g in state["groups"]})
             with t.div(classes="approval-graph", aria_label="並列承認の進捗"):

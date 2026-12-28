@@ -113,7 +113,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-053"
 name = "各画面の単体検査に実装由来の入出力を使う"
-targets = ["tests/architecture/test_portal.py", "packages/frontend/src/web_app/*.py"]
+targets = ["tests/architecture/test_portal.py", "packages/frontend/src/web_app/**/*.py"]
 risk = "部品を置き換えた際に編集中の値を失う"
 reason = "境界値・再試行と表示内容を実部品から確認する"
 exception = "実サーバーへの通信はブラウザー検査で確認する"

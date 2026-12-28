@@ -160,20 +160,20 @@ def test_portal_shards(tmp_path, monkeypatch, expected_error):
         ("browser-python-trace", {"stages": {"portal": total}}),
     ):
         (shards.OUT / (name + ".json")).write_text(json.dumps(value))
-    session = tmp_path / "packages/frontend/src/web_app/session.py"
+    session = tmp_path / "packages/frontend/src/web_app/apis/session.py"
     session.parent.mkdir(parents=True, exist_ok=True)
     code = "def current_access():\n    if disabled:\n        raise ValueError()\n    return current\nasync def request():\n    result = await receive()\n    current_access()\n    return result\n"
     session.write_text(code)
     positions = [[2, 3], [3, -1], [7, -5]]
-    shards.session_boundary(tmp_path, {"arcs": {"session.py": positions}})
+    shards.session_boundary(tmp_path, {"arcs": {"apis/session.py": positions}})
     for i in range(len(positions)):
         with expected_error(ValueError, match="応答取得後"):
-            shards.session_boundary(tmp_path, {"arcs": {"session.py": positions[:i] + positions[i + 1 :]}})
+            shards.session_boundary(tmp_path, {"arcs": {"apis/session.py": positions[:i] + positions[i + 1 :]}})
     with expected_error(ValueError, match="応答取得後"):
         shards.check_capture(tmp_path, tmp_path, source, 2)
     session.write_text(code.replace("    current_access()", "    unchanged()"))
     with expected_error(ValueError, match="直前"):
-        shards.session_boundary(tmp_path, {"arcs": {"session.py": positions}})
+        shards.session_boundary(tmp_path, {"arcs": {"apis/session.py": positions}})
     with monkeypatch.context() as patch:
         boundary = Mock()
         patch.setattr(shards, "session_boundary", boundary)

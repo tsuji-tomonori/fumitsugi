@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from packages.frontend.src.web_app.guide import GUIDES
+from packages.frontend.src.web_app.runtime.guide import GUIDES
 from packages.tools.ci.objectives import trace
 from packages.tools.design_docs import (
     api_docs,

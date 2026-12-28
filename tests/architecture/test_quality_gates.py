@@ -430,7 +430,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     backend = "packages/backend/src/operations.py"
     agent = "packages/agent/src/embeddings.py"
     reviews = "packages/backend/src/reviews.py"
-    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    frontend = "packages/frontend/src/web_app/actions/markdown_import.py"
     tools = "packages/tools/testing/coverage_gate.py"
     unit = [
         infra,
@@ -492,14 +492,14 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/agent/src/retrieval.py",
         "packages/agent/src/semantic.py",
         "packages/backend/src/browser_session.py",
-        "packages/frontend/src/web_app/attachment_download.py",
-        "packages/frontend/src/web_app/dashboard_inputs.py",
+        "packages/frontend/src/web_app/actions/attachment_download.py",
+        "packages/frontend/src/web_app/runtime/dashboard_inputs.py",
         "packages/frontend/src/web_app/editor.py",
         "packages/frontend/src/web_app/native_grid.py",
         "packages/frontend/src/web_app/native_tables.py",
-        "packages/frontend/src/web_app/navigation.py",
-        "packages/frontend/src/web_app/organization_inputs.py",
-        "packages/frontend/src/web_app/reader_state.py",
+        "packages/frontend/src/web_app/routing/navigation.py",
+        "packages/frontend/src/web_app/runtime/organization_inputs.py",
+        "packages/frontend/src/web_app/runtime/reader_state.py",
         "packages/tools/testing/frontend_coverage_report.py",
         "packages/tools/ci/registry.py",
         "packages/tools/ci/source_policy.py",
@@ -694,10 +694,12 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             if scenario == "下書き再送証跡単体欠測":
                 del package_files["packages/tools/testing/draft_retry99.py"]
             if scenario == "新規単体欠測":
-                del package_files["packages/frontend/src/web_app/reader_state.py"]
+                del package_files["packages/frontend/src/web_app/runtime/reader_state.py"]
             if scenario == "新規個別分岐不足":
                 package_files["packages/frontend/src/web_app/native_grid.py"]["summary"]["covered_branches"] = 84
-                package_files["packages/frontend/src/web_app/navigation.py"]["summary"]["covered_branches"] = 100
+                package_files["packages/frontend/src/web_app/routing/navigation.py"]["summary"][
+                    "covered_branches"
+                ] = 100
         if scenario == "単体で対象外補填" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 80
             package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
@@ -2622,7 +2624,7 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error, 
     "package,target",
     [
         ("backend", "packages/backend/src/reviews.py"),
-        ("frontend", "packages/frontend/src/web_app/markdown_import.py"),
+        ("frontend", "packages/frontend/src/web_app/actions/markdown_import.py"),
         ("tools", "packages/tools/testing/coverage_gate.py"),
     ],
 )
@@ -2671,7 +2673,7 @@ def test_independent_unit_coverage_cannot_be_offset(
     from packages.tools.testing.coverage_gate import require_floors
 
     backend = "packages/backend/src/reviews.py"
-    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    frontend = "packages/frontend/src/web_app/actions/markdown_import.py"
     files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
     files[backend] = coverage_samples(totals | dict(covered_lines=79, covered_branches=69))
     files[frontend] = coverage_samples(totals | dict(covered_lines=89, covered_branches=84))

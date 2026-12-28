@@ -906,7 +906,9 @@ def collect(sha):
     shared = shared_browser_models(files)
     for path in files:
         if (path.startswith(BROWSER) and path.endswith(".py")) or path in shared:
-            short_candidates[module_name(path).rsplit(".", 1)[-1]].add(module_name(path))
+            full = module_name(path)
+            ref = module_name(path.removeprefix(BROWSER)) if path.startswith(BROWSER) else full.rsplit(".", 1)[-1]
+            short_candidates[ref].add(full)
     short = {name: next(iter(values)) for name, values in short_candidates.items() if len(values) == 1}
     assets = {
         path: blob
@@ -918,8 +920,12 @@ def collect(sha):
     field_types = {}
 
     def lookup(ref, trail=()):
-        head, dot, tail = ref.partition(".")
-        ref = short.get(head, head) + (dot + tail if dot else "")
+        prefix = ref
+        while prefix:
+            if prefix in short:
+                ref = short[prefix] + ref[len(prefix) :]
+                break
+            prefix = prefix.rpartition(".")[0]
         if ref in nodes:
             return ref
         # 明示importで再公開された名前だけを辿る。関数名の一致だけでは辿らない。

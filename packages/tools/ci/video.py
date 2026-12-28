@@ -25,7 +25,7 @@ PROGRAMS = [
     "demo/operation.cjs",
     "demo/safe_clone.cjs",
     "tests/e2e/video_server.py",
-    "packages/frontend/src/web_app/guide.py",
+    "packages/frontend/src/web_app/runtime/guide.py",
     "packages/tools/ci/video.py",
     "packages/tools/ci/video_manifest.py",
     "packages/tools/ci/video_codec.py",

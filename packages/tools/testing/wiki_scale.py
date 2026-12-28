@@ -13,7 +13,7 @@ from time import perf_counter
 from packages.backend.src.errors import Problem
 from packages.backend.src.wiki import Wiki
 from packages.database.src.store import SCHEMA, Store
-from packages.frontend.src.web_app.navigation import document_page
+from packages.frontend.src.web_app.routing.navigation import document_page
 from packages.tools.testing.audit_scale import measure
 
 

@@ -154,8 +154,16 @@ def plan(root, area, files, folder):
             file.write_text(code)
             dest.append(file.relative_to(root).as_posix())
     strict = ",".join(p[:-3].replace("/", ".") for p in STRICT)
+    origin = "packages/frontend/src/web_app/"
+    mapping = folder / "deployed"
+    for source in src:
+        if source.startswith(origin):
+            stub = mapping / Path(source.removeprefix(origin)).with_suffix(".pyi")
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text(f"from {source[:-3].replace('/', '.')} import *\n")
     (folder / "mypy.ini").write_text(
-        "[mypy]\npython_version = 3.14\nexplicit_package_bases = True\n"
+        f"[mypy]\nmypy_path = {mapping}\n"
+        "python_version = 3.14\nexplicit_package_bases = True\n"
         "check_untyped_defs = True\nfollow_imports = silent\nwarn_unused_ignores = True\n"
         "warn_redundant_casts = True\ndisallow_any_explicit = True\n"
         f"[mypy-{strict}]\ndisallow_untyped_defs = True\ndisallow_untyped_calls = True\nwarn_return_any = True\n"

@@ -463,6 +463,13 @@ def lambda_receipt(revision, source, limits):
         "outputs": {
             "layer_sha256": "b" * 64,
             "layer_members": 10,
+            "boot": {
+                "module": "task/packages/backend/src/api.py",
+                "driver": "python/psycopg/__init__.py",
+                "origin": 403,
+                "anonymous": 401,
+                "routes": 58,
+            },
             "modules": sum(name.startswith(tuple(root + "/" for root in RUNTIME)) for name in source),
         },
     }
@@ -489,6 +496,11 @@ def test_lambda_build_coverage_keeps_runtime_and_unit_separate(tmp_path, expecte
     revision = "c" * 40
     receipt = lambda_receipt(revision, source, limits)
     verify_receipt(receipt, source, revision, limits)
+    for name in receipt["outputs"]["boot"]:
+        missing = deepcopy(receipt)
+        del missing["outputs"]["boot"][name]
+        with expected_error(ValueError, match="出力識別子"):
+            verify_receipt(missing, source, revision, limits)
     rows = summary(receipt)
     assert "| 単体 | C0（行） | 90 / 100 | 90.00％ | 90％ |" in rows
     assert "| 実ビルド | C1（分岐） | 85 / 100 | 85.00％ | 85％ |" in rows
@@ -883,7 +895,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SHARED_FORMULA,
         SHARED_FUNCTIONS,
         BROWSER_SOURCE / "app.py",
-        BROWSER_SOURCE / "workspace.py",
+        BROWSER_SOURCE / "pages/workspace.py",
         BROWSER_SOURCE / "native_formula.py",
         *(Path(name) for name in FRONTEND_INPUTS),
     ):
@@ -952,6 +964,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     tablet_journey_evidence(checkout / "build/evidence/demo-intake/tablet-journey")
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
+        (checkout / "build/verified-site" / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
             checkout / (next((path for path in SHARED_MODELS if path.name == name), BROWSER_SOURCE / name)),
             checkout / "build/verified-site" / name,

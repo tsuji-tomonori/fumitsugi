@@ -34,7 +34,7 @@ LEGACY = {
         884,
         "文書の公開と読取りを同じトランザクション内で扱う。保存責務を移す際に解消する。",
     ),
-    (WEB + "workspace.py", "", "module"): (
+    (WEB + "pages/workspace.py", "", "module"): (
         1575,
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
     ),
@@ -51,8 +51,11 @@ LEGACY = {
         464,
         "表固有の操作群を所有する。イベント登録を分ける際に実操作と復帰先を照合する。",
     ),
-    (WEB + "ui.py", "", "module"): (1075, "画面遷移と通信結果の反映順を維持し、遷移を分離するまでに限る。"),
-    (WEB + "ui.py", "visit", "branch"): (
+    (WEB + "components/ui.py", "", "module"): (
+        1075,
+        "画面遷移と通信結果の反映順を維持し、遷移を分離するまでに限る。",
+    ),
+    (WEB + "components/ui.py", "visit", "branch"): (
         95,
         "画面ごとの読込・失効時の復帰を担う。独立した入口に分けるまで増加を認めない。",
     ),
@@ -262,7 +265,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "af5ebfeba046d8efc823d58a65a0829c0984f60480ab90fba677ef3ea88bb9d3":
+    if signature != "a60e18e9866883813d6b80849cb3e776eb779a3f3a2252760c5f399eddc61340":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

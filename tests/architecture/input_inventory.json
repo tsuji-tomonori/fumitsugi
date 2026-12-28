@@ -181,7 +181,7 @@
     {
       "screens": "閲覧承認",
       "sites": [
-        "governance_ui:access_card:field:reason_key | reason_key='reason-' + row['id']"
+        "pages.governance_ui:access_card:field:reason_key | reason_key='reason-' + row['id']"
       ],
       "inputs": [
         "reason-{id}"
@@ -203,9 +203,9 @@
     {
       "screens": "属性の定義",
       "sites": [
-        "governance_ui:configuration:field:'field-key'",
-        "governance_ui:configuration:field:'field-label'",
-        "governance_ui:configuration:choices:'field-scope'"
+        "pages.governance_ui:configuration:field:'field-key'",
+        "pages.governance_ui:configuration:field:'field-label'",
+        "pages.governance_ui:configuration:choices:'field-scope'"
       ],
       "inputs": [
         "field-key",
@@ -237,8 +237,8 @@
     {
       "screens": "全体承認経路",
       "sites": [
-        "governance_ui:configuration:route_input:'publish-order'",
-        "governance_ui:configuration:route_input:'read-order'"
+        "pages.governance_ui:configuration:route_input:'publish-order'",
+        "pages.governance_ui:configuration:route_input:'read-order'"
       ],
       "inputs": [
         "publish-order",
@@ -266,8 +266,8 @@
     {
       "screens": "Markdown取り込み",
       "sites": [
-        "intake_ui:import_form:input:'import-files'",
-        "intake_ui:draw_imported_files:input:f'import-file-{index}' | (index, file) in enumerate(intake['files'])"
+        "pages.intake_ui:import_form:input:'import-files'",
+        "pages.intake_ui:draw_imported_files:input:f'import-file-{index}' | (index, file) in enumerate(intake['files'])"
       ],
       "inputs": [
         "import-files",
@@ -297,8 +297,8 @@
     {
       "screens": "文書内の質問",
       "sites": [
-        "reader_ai:reader_panel:select:'reader-scope'",
-        "reader_ai:reader_panel:field:'reader-question'"
+        "actions.reader_ai:reader_panel:select:'reader-scope'",
+        "actions.reader_ai:reader_panel:field:'reader-question'"
       ],
       "inputs": [
         "reader-scope",
@@ -325,9 +325,9 @@
     {
       "screens": "規程判定",
       "sites": [
-        "review_ui:reviews:choices:f'source-{i}' | (i, check) in enumerate(rule['checks'])",
-        "review_ui:reviews:field:f'quote-{i}' | (i, check) in enumerate(rule['checks'])",
-        "review_ui:reviews:choices:f'truth-{i}' | (i, check) in enumerate(rule['checks'])"
+        "pages.review_ui:reviews:choices:f'source-{i}' | (i, check) in enumerate(rule['checks'])",
+        "pages.review_ui:reviews:field:f'quote-{i}' | (i, check) in enumerate(rule['checks'])",
+        "pages.review_ui:reviews:choices:f'truth-{i}' | (i, check) in enumerate(rule['checks'])"
       ],
       "inputs": [
         "source-{i}",
@@ -359,9 +359,9 @@
     {
       "screens": "規程の提案",
       "sites": [
-        "review_ui:reviews:field:'rule-title'",
-        "review_ui:reviews:choices:'rule-project'",
-        "review_ui:reviews:field:'checks'"
+        "pages.review_ui:reviews:field:'rule-title'",
+        "pages.review_ui:reviews:choices:'rule-project'",
+        "pages.review_ui:reviews:field:'checks'"
       ],
       "inputs": [
         "rule-title",
@@ -393,7 +393,7 @@
     {
       "screens": "過去判定の再生",
       "sites": [
-        "review_ui:reviews:field:'review-id'"
+        "pages.review_ui:reviews:field:'review-id'"
       ],
       "inputs": [
         "review-id"
@@ -445,7 +445,7 @@
     {
       "screens": "ヘッダー検索",
       "sites": [
-        "shell:header:input:'screen-search'"
+        "components.shell:header:input:'screen-search'"
       ],
       "inputs": [
         "screen-search"
@@ -467,7 +467,7 @@
     {
       "screens": "表示モード",
       "sites": [
-        "shell:header:select:'表示モード'"
+        "components.shell:header:select:'表示モード'"
       ],
       "inputs": [
         "表示モード"
@@ -484,9 +484,9 @@
     {
       "screens": "共通入力部品",
       "sites": [
-        "ui:field:textarea:key",
-        "ui:field:input:key",
-        "ui:choices:select:key"
+        "components.ui:field:textarea:key",
+        "components.ui:field:input:key",
+        "components.ui:choices:select:key"
       ],
       "inputs": [
         "field(key): textarea",
@@ -507,8 +507,8 @@
     {
       "screens": "承認経路選択部品",
       "sites": [
-        "ui:sequential_input:choices:key + '-choice'",
-        "ui:sequential_input:field:key"
+        "components.ui:sequential_input:choices:key + '-choice'",
+        "components.ui:sequential_input:field:key"
       ],
       "inputs": [
         "{key}-choice",
@@ -531,7 +531,7 @@
     {
       "screens": "閲覧承認省略の選択",
       "sites": [
-        "ui:auto_values:choices:'auto-values'"
+        "components.ui:auto_values:choices:'auto-values'"
       ],
       "inputs": [
         "auto-values"
@@ -560,9 +560,9 @@
     {
       "screens": "カバー・添付",
       "sites": [
-        "workspace:cover_picker:select:'cover-attachment'",
-        "workspace:edit_page:choices:'keep-files'",
-        "workspace:edit_page:input:'files'"
+        "pages.workspace:cover_picker:select:'cover-attachment'",
+        "pages.workspace:edit_page:choices:'keep-files'",
+        "pages.workspace:edit_page:input:'files'"
       ],
       "inputs": [
         "cover-attachment",
@@ -591,10 +591,10 @@
     {
       "screens": "閲覧範囲・文書公開設定",
       "sites": [
-        "workspace:restrictions:choices:'viewers'",
-        "workspace:restrictions:route_input:'step-order'",
-        "workspace:restrictions:route_input:'access-order'",
-        "workspace:restrictions:choices:'read-mode'"
+        "pages.workspace:restrictions:choices:'viewers'",
+        "pages.workspace:restrictions:route_input:'step-order'",
+        "pages.workspace:restrictions:route_input:'access-order'",
+        "pages.workspace:restrictions:choices:'read-mode'"
       ],
       "inputs": [
         "viewers",
@@ -630,7 +630,7 @@
     {
       "screens": "公開承認の差戻し",
       "sites": [
-        "workspace:edit_page:field:'vote-reason'"
+        "pages.workspace:edit_page:field:'vote-reason'"
       ],
       "inputs": [
         "vote-reason"
@@ -659,10 +659,10 @@
     {
       "screens": "直接編集・個人下書き",
       "sites": [
-        "workspace:edit_page:field:'title'",
-        "workspace:edit_page:field:'body'",
-        "workspace:edit_page:choices:'doc-metadata'",
-        "workspace:edit_page:field:'revision-reason'"
+        "pages.workspace:edit_page:field:'title'",
+        "pages.workspace:edit_page:field:'body'",
+        "pages.workspace:edit_page:choices:'doc-metadata'",
+        "pages.workspace:edit_page:field:'revision-reason'"
       ],
       "inputs": [
         "title",
@@ -702,7 +702,7 @@
     {
       "screens": "文書作成",
       "sites": [
-        "workspace:edit_page:choices:'project'"
+        "pages.workspace:edit_page:choices:'project'"
       ],
       "inputs": [
         "project"
@@ -734,9 +734,9 @@
     {
       "screens": "組織管理変更",
       "sites": [
-        "workspace:change_controls:choices:'change-action'",
-        "workspace:change_controls:field:'change-target'",
-        "workspace:change_controls:choices:'change-parent'"
+        "pages.workspace:change_controls:choices:'change-action'",
+        "pages.workspace:change_controls:field:'change-target'",
+        "pages.workspace:change_controls:choices:'change-parent'"
       ],
       "inputs": [
         "change-action",
@@ -769,8 +769,8 @@
     {
       "screens": "本人プロフィール",
       "sites": [
-        "workspace:organizations:field:'my-name'",
-        "workspace:organizations:field:'my-display'"
+        "pages.workspace:organizations:field:'my-name'",
+        "pages.workspace:organizations:field:'my-display'"
       ],
       "inputs": [
         "my-name",
@@ -800,9 +800,9 @@
     {
       "screens": "利用者招待",
       "sites": [
-        "workspace:organizations:field:'invite-email'",
-        "workspace:organizations:field:'invite-name'",
-        "workspace:organizations:field:'invite-display_name'"
+        "pages.workspace:organizations:field:'invite-email'",
+        "pages.workspace:organizations:field:'invite-name'",
+        "pages.workspace:organizations:field:'invite-display_name'"
       ],
       "inputs": [
         "invite-email",
@@ -835,11 +835,11 @@
     {
       "screens": "組織作成・変更",
       "sites": [
-        "workspace:organizations:choices:'kind'",
-        "workspace:organizations:field:'name'",
-        "workspace:organizations:choices:'parent'",
-        "workspace:organizations:field:'leaders'",
-        "workspace:organizations:field:'members'"
+        "pages.workspace:organizations:choices:'kind'",
+        "pages.workspace:organizations:field:'name'",
+        "pages.workspace:organizations:choices:'parent'",
+        "pages.workspace:organizations:field:'leaders'",
+        "pages.workspace:organizations:field:'members'"
       ],
       "inputs": [
         "kind",
@@ -878,7 +878,7 @@
     {
       "screens": "属性値の辞書",
       "sites": [
-        "workspace:organizations:field:key | (key, label) in (('aliases', '別名'), ('keywords', '判定語'), ('exclusions', '除外語'))"
+        "pages.workspace:organizations:field:key | (key, label) in (('aliases', '別名'), ('keywords', '判定語'), ('exclusions', '除外語'))"
       ],
       "inputs": [
         "aliases",
@@ -910,7 +910,7 @@
     {
       "screens": "文書承認経路の試行",
       "sites": [
-        "workspace:approval_preview_controls:field:'approval-preview-applicant'"
+        "pages.workspace:approval_preview_controls:field:'approval-preview-applicant'"
       ],
       "inputs": [
         "approval-preview-applicant"
@@ -936,10 +936,10 @@
     {
       "screens": "全体・組織・文書の並列承認経路",
       "sites": [
-        "approval_ui:editor:input:k | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', '')); k=f'{key}-{index}-{name}'",
-        "approval_ui:editor:input:name | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', ''))",
-        "approval_ui:editor:select:key + '-mode'",
-        "approval_ui:editor:textarea:key"
+        "components.approval_ui:editor:input:k | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', '')); k=f'{key}-{index}-{name}'",
+        "components.approval_ui:editor:input:name | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', ''))",
+        "components.approval_ui:editor:select:key + '-mode'",
+        "components.approval_ui:editor:textarea:key"
       ],
       "inputs": [
         "方式",
@@ -1002,7 +1002,7 @@
     {
       "screens": "承認実行段階の選択",
       "sites": [
-        "approval_ui:stage_selection:select:key"
+        "components.approval_ui:stage_selection:select:key"
       ],
       "inputs": [
         "{key}（判断する承認段階）"
