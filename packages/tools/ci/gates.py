@@ -352,6 +352,16 @@ def references(out=Path("build/evidence")):
             "links": {},
         }
     validate_registry(catalog(), public_operations(app.routes), previous)
+    from packages.tools.ci import obligation_scope
+
+    lock = str(obligation_scope.LOCK)
+    if git("ls-tree", comparison, "--", lock):
+        original = json.loads(git("show", f"{comparison}:{lock}"), object_pairs_hook=obligation_scope.unique)
+        obligation_scope.compare(
+            original,
+            obligation_scope.load(obligation_scope.LOCK),
+            record["declaration"]["links"] if base else None,
+        )
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]
     formal_scope.verify(catalog(), current, old, set(paths), lambda path: git("show", f"{base}:{path}"))
     # 全G1検査が成功して初めて最終receiptにする。途中診断は公開前再照合で採用されない。
