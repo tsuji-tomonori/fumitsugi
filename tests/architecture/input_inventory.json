@@ -447,7 +447,10 @@
       "contract": "整形操作とリンク入力はローカル。本文をMarkdownへ変換してRevision/PersonalDraft保存の検査対象とする。",
       "non_form_reason": "本文の編集支援。",
       "evidence": [
-        "tests/e2e/rich_editor.cjs#rich-body",
+        "tests/e2e/rich_editor.cjs#page.locator(\"#rich-body",
+        "tests/e2e/rich_editor.cjs#page.locator('#rich-body",
+        "tests/e2e/rich_editor.cjs#assert.ok(observations.includes(reading) && observations.includes(converted))",
+        "tests/e2e/rich_editor.cjs#[ime-draft-roundtrip]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
         "tests/e2e/flows/link_input115.cjs#[link-input-cancel-source]",
         "tests/e2e/flows/link_input115.cjs#[link-input-invalid-source]",
