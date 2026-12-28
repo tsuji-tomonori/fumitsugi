@@ -1386,6 +1386,84 @@ def test_incident_delivery_binding(template, tmp_path, monkeypatch, expected_err
         write_log_inventory(tmp_path, duplicate, spec)
     assert inventory.read_text() == original
 
+    # 通知経路のIAMが正しくても、生成された購読先・ポリシーの追加は
+    # 配送先の権限確認をすり抜けてはならない。
+    def reject_recipient(altered):
+        with expected_error(ValueError, match="通知経路または配送権限"):
+            write_log_inventory(tmp_path, altered, spec)
+        assert inventory.read_text() == original
+
+    endpoint = "https://fixture.invalid/private-notification"
+    inline_subscription = deepcopy(source)
+    inline_subscription["Resources"][topic]["Properties"]["Subscription"] = [
+        {"Protocol": "https", "Endpoint": endpoint}
+    ]
+    reject_recipient(inline_subscription)
+    standalone_subscription = {
+        "Type": "AWS::SNS::Subscription",
+        "Properties": {"TopicArn": {"Ref": topic}, "Protocol": "https", "Endpoint": endpoint},
+    }
+    broad_policy = {
+        "Version": "2012-10-17",
+        "Statement": [{"Effect": "Allow", "Principal": "*", "Action": "sns:Subscribe", "Resource": "*"}],
+    }
+    for resource in (
+        standalone_subscription,
+        {
+            "Type": "AWS::SNS::TopicPolicy",
+            "Properties": {"Topics": [{"Ref": topic}], "PolicyDocument": broad_policy},
+        },
+        {
+            "Type": "AWS::SNS::TopicInlinePolicy",
+            "Properties": {"TopicArn": {"Ref": topic}, "PolicyDocument": broad_policy},
+        },
+        {
+            "Type": "AWS::SNS::Subscription",
+            "Properties": {"TopicArn": {"Fn::Sub": "${UnknownArn}"}, "Protocol": "https", "Endpoint": endpoint},
+        },
+        {
+            "Type": "AWS::SNS::Subscription",
+            "Properties": {"TopicArn": {"Ref": "UndeclaredTopic"}, "Protocol": "https", "Endpoint": endpoint},
+        },
+        {"Type": "AWS::SNS::TopicPolicy", "Properties": {"Topics": [], "PolicyDocument": broad_policy}},
+        {
+            "Type": "AWS::SNS::TopicPolicy",
+            "Properties": {"Topics": {"Ref": topic}, "PolicyDocument": broad_policy},
+        },
+        {
+            "Type": "AWS::SNS::TopicPolicy",
+            "Properties": {"Topics": [{"Ref": "UndeclaredTopic"}], "PolicyDocument": broad_policy},
+        },
+    ):
+        altered = deepcopy(source)
+        altered["Resources"]["SyntheticAudienceChange"] = deepcopy(resource)
+        reject_recipient(altered)
+
+    # 無関係な、合成済みの別トピックの購読を通知先の変更とみなさない。
+    unrelated_topic = deepcopy(source)
+    unrelated_topic["Resources"]["SyntheticOtherTopic"] = {"Type": "AWS::SNS::Topic", "Properties": {}}
+    unrelated_topic["Resources"]["SyntheticOtherSubscription"] = deepcopy(standalone_subscription)
+    unrelated_topic["Resources"]["SyntheticOtherSubscription"]["Properties"]["TopicArn"] = {
+        "Ref": "SyntheticOtherTopic"
+    }
+    unrelated_policy = {
+        "Version": "2012-10-17",
+        "Statement": [{"Effect": "Deny", "Principal": "*", "Action": "sns:Subscribe", "Resource": "*"}],
+    }
+    unrelated_topic["Resources"]["SyntheticOtherPolicy"] = {
+        "Type": "AWS::SNS::TopicPolicy",
+        "Properties": {"Topics": [{"Ref": "SyntheticOtherTopic"}], "PolicyDocument": unrelated_policy},
+    }
+    unrelated_topic["Resources"]["SyntheticOtherInlinePolicy"] = {
+        "Type": "AWS::SNS::TopicInlinePolicy",
+        "Properties": {"TopicArn": {"Ref": "SyntheticOtherTopic"}, "PolicyDocument": unrelated_policy},
+    }
+    write_log_inventory(tmp_path, unrelated_topic, spec)
+    assert inventory.read_text() == original
+    # 一つのポリシーで他トピックと通知先を同時に扱う場合も拒否する。
+    unrelated_topic["Resources"]["SyntheticOtherPolicy"]["Properties"]["Topics"].append({"Ref": topic})
+    reject_recipient(unrelated_topic)
+
     # 合成定義で固定された参照先を隔離したSDKスタブに結び、実ハンドラーを実行する。
     synthetic_arn = "arn:aws:states:ap-northeast-1:111111111111:stateMachine:fixture-delivery"
     synthetic_group = "/fixture/" + group
@@ -1502,7 +1580,9 @@ def test_incident_delivery_binding(template, tmp_path, monkeypatch, expected_err
             json.dumps(
                 {
                     "synth_bindings": 5,
-                    "rejected_mutations": len(mutations) + 1,
+                    "rejected_mutations": len(mutations) + 11,
+                    "audience_mutations": 10,
+                    "unrelated_topic_preserved": True,
                     "isolated_sdk_calls": len(delivered),
                     "unique_incidents": len(by_name),
                     "max_notice_utf8_bytes": max(len(msg.encode()) for msg in by_name.values()),
@@ -1536,6 +1616,30 @@ def test_resource_ownership_inventory(template, tmp_path, expected_error):
     report = "\n".join(inventory(data))
     assert "CDK補助" in report and "タグ非対応" in report and "FumitsugiPurpose=portal" in report
     assert "構築パス未確認" not in report and "用途未登録" not in report
+    from packages.tools.ci.capacity import service_quota_scope
+
+    quotas = {row["service"]: row for row in service_quota_scope(data)}
+    assert set(quotas) == {
+        "CloudFormation",
+        "S3",
+        "DSQL",
+        "IAM",
+        "SecretsManager",
+        "SQS",
+        "Logs",
+        "SNS",
+        "StepFunctions",
+        "Lambda",
+        "ApiGatewayV2",
+        "CloudFront",
+        "Cognito",
+    }
+    assert sum(sum(row["resource_types"].values()) for row in quotas.values()) == len(resources)
+    assert all(row["official"] and row["account"]["remaining"] is None for row in quotas.values())
+    assert quotas["S3"]["official"][0]["stack_configured"] == 3
+    assert quotas["IAM"]["official"][0]["stack_configured"] == 10
+    assert quotas["StepFunctions"]["explicit_iam_permission"]
+    assert quotas["Lambda"]["explicit_iam_permission"]
     # 分割や改名で新しい物理資源へ置換することを、未証明の移行として拒否する。
     changed = deepcopy(data)
     changed["Resources"]["NewSite"] = changed["Resources"].pop("SiteE53D7754")

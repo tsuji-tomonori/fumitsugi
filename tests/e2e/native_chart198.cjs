@@ -17,6 +17,10 @@ module.exports=async function nativeChart198(browser,origin,width,external,error
       for(const [col,kind,value] of [[1,"text",dep],[2,"text",product],[3,"date",day],[4,"number",price]])cells.push({row:"r"+i,column:"c"+col,input:{kind,value}});
       cells.push({row:"r"+i,column:"c5",input:{kind:"blank",value:null},formula:"=D"+i+"*1",result:{kind:"number",value:price}});
     }
+    // Distinct numeric, text and absent X values exercise scatter inclusion without treating text as zero.
+    cells.push({row:"r1",column:"c6",input:{kind:"text",value:"測定値"}},
+      {row:"r2",column:"c6",input:{kind:"number",value:10}},
+      {row:"r3",column:"c6",input:{kind:"text",value:"未測定"}});
     for(const [c,formula] of [[4,"=SUM(E2:E4)"],[5,"=SUBTOTAL(9,E2:E4)"],[6,"=SUBTOTAL(109,E2:E4)"]])cells.push({row:"r6",column:"c"+c,input:{kind:"blank",value:null},formula,result:{kind:"number",value:6500}});
     const book={format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"帳票",sheets:[{
       id:"sheet",name:"明細",rows:Array.from({length:24},(_,i)=>({id:"r"+(i+1)})),columns:Array.from({length:18},(_,i)=>({id:"c"+(i+1)})),calculation_version:1,cells,data_tables:[{id:"details",name:"部門明細",range:{first_row:"r1",last_row:"r4",first_column:"c1",last_column:"c5"},filters:[]}],pivot_views:[{id:"pv",source:null,table:"details",destination:{row:"r9",column:"c1"},rows:[{column:"c1",group:"value",direction:"asc"}],columns:[],values:[{column:"c5",aggregate:"sum",ratio:"none"}],filters:[],scope:"all",row_depth:1,column_depth:0}]
@@ -101,6 +105,42 @@ module.exports=async function nativeChart198(browser,origin,width,external,error
     await c("x-max").fill("1");await button("グラフをプレビュー").click();assert.match(await c("status").innerText(),/X軸範囲/);assert.equal(await preview.locator("svg").count(),0);
     if(mobile)await capture(page,"native-chart-axis-error-320",c("status"));else await capture(page,"native-chart-axis-error",c("status"));
     await c("x-max").fill("");await button("グラフをプレビュー").click();assert.equal(await preview.locator("svg circle[data-chart-mark]").count(),3);
+    // The preview must distinguish missing data from actual zero and reject an invalid chart
+    // without changing the document or making any write request.
+    const chartBoundaryBook=await page.locator("#native-book").inputValue(),chartBoundaryBody=await body.inputValue(),chartBoundaryWrites=[...formWrites];
+    async function chartUnchanged(){
+      assert.equal(await page.locator("#native-book").inputValue(),chartBoundaryBook);
+      assert.equal(await body.inputValue(),chartBoundaryBody);assert.deepEqual(formWrites,chartBoundaryWrites);
+    }
+    await c("source").selectOption("range");
+    for(const range of ["A1:E1","A4:E1","A1:S25"]){
+      await c("range").fill(range);await button("参照する項目を更新").click();
+      await c("status").filter({hasText:"明細を含む範囲"}).waitFor();
+      assert.equal(await c("range").getAttribute("aria-invalid"),"true");
+      assert.equal(await c("range").evaluate(e=>document.activeElement===e),true);
+      assert.equal(await c("range").inputValue(),range);await chartUnchanged();
+    }
+    await c("range").fill("A1:F4");await button("参照する項目を更新").click();
+    await c("category").selectOption("");await c("series-0").selectOption("c5");await button("グラフを本文へ反映").click();
+    await c("status").filter({hasText:"項目またはX軸を指定"}).waitFor();
+    assert.equal(await c("category").getAttribute("aria-invalid"),"true");
+    assert.equal(await c("category").evaluate(e=>document.activeElement===e),true);await chartUnchanged();
+    await c("category").selectOption("c6");await c("kind").selectOption("scatter");
+    await button("グラフをプレビュー").click();
+    assert.deepEqual(await preview.locator("svg circle[data-chart-mark]").allTextContents(),["部署の金額 / 10: 1000"],"[chart-scatter-nonnumeric-X-excluded]");
+    assert.deepEqual(await preview.locator("tbody tr").allTextContents(),["101000"]);
+    assert.equal(await preview.getByRole("status").innerText(),"散布図のX値が数値ではありません。");
+    await chartUnchanged();
+    await c("category").selectOption("c2");await button("グラフを本文へ反映").click();
+    await c("status").filter({hasText:"表示できる数値データがありません"}).waitFor();
+    await chartUnchanged();
+    await c("kind").selectOption("bar");await c("series-1").selectOption("c1");await c("name-1").fill("部門");
+    await button("グラフをプレビュー").click();
+    assert.deepEqual(await preview.locator("tbody tr").evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),[[longCategory,"1000","欠測"],["C","3000","欠測"],["B","2500","欠測"]],"[chart-nonnumeric-series-missing-not-zero]");
+    assert.equal(await preview.locator("rect[data-chart-mark]").count(),3);
+    assert.equal(await preview.getByRole("status").innerText(),"系列に文字列またはエラーがあります（欠測として表示）。");
+    await chartUnchanged();
+    await c("series-1").selectOption("");
     await c("source").selectOption("pivot:pv");await button("参照する項目を更新").click();await c("category").selectOption("p:label");await c("series-0").selectOption("p:総計 / 合計 E 金額");
     await c("scope").selectOption("visible");await c("kind").selectOption("bar");await button("グラフを本文へ反映").click();
     const chartId=await c("existing").inputValue();assert.ok(chartId);

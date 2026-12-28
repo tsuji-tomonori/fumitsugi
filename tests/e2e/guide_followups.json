@@ -293,6 +293,18 @@
     "#/documents",
     "PUB-047"
   ],
+  "100-cover-reader-pin": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-047"
+  ],
+  "100-cover-reader-obsolete": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-047"
+  ],
   "110-publication-controls": [
     "執筆する人",
     "編集・承認",
@@ -474,6 +486,18 @@
     "UI-052"
   ],
   "100-intake-preview": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-065"
+  ],
+  "100-intake-preview-imported-new": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-065"
+  ],
+  "100-intake-preview-retained-new": [
     "執筆する人",
     "編集・承認",
     "#/workspace",
@@ -952,5 +976,29 @@
     "文書",
     "#/documents",
     "UI-054"
+  ],
+  "100-inquiry-reader-notice": [
+    "閲覧する人",
+    "公開通知",
+    "#/notices",
+    "OPS-045"
+  ],
+  "100-inquiry-reader-complete": [
+    "閲覧する人",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-045"
+  ],
+  "100-share-publication-task": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "ACCESS-035"
+  ],
+  "100-share-access-task": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-035"
   ]
 }

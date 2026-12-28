@@ -58,7 +58,7 @@ READS = {
     "inquiry-reader-board332": {"SELECT audit", "SELECT inquiry"},
     "inquiry-confirm332": {"SELECT inquiry"},
 }
-SCREENS = dict.fromkeys(ACTIONS, "activity-history")
+SCREENS = dict.fromkeys(ACTIONS, "activity-history") | {"inquiry-reader-board332": "notices"}
 
 
 def query_shape(query):
@@ -110,7 +110,7 @@ def report_rows(events, checks):
         "",
         "## 本人履歴・問い合わせ受付・回答完了（QA-332）",
         "",
-        "本人履歴の要求IDから同一問い合わせ受付・再送、管理者競合拒否・引継・回答・本人完了までの全通信と実SQL・確定行を照合する。",
+        "本人履歴の要求IDから同一問い合わせ受付・再送、管理者競合拒否・引継・回答、公開通知からの本人完了までの全通信と実SQL・確定行を照合する。",
         "再送・旧世代の拒否は確定行差分0件。回答時のみ通知行を1件追加する。登録済の旧画面区間とは独立。",
         "",
         "| 操作区間 | 開始画面 | 全通信 | 確定行差分 |",

@@ -236,7 +236,131 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer,scenario};
 }
 
-module.exports = { markdownIntake, workbookFixture, travel };
+// UI-065: 取込・新規追加と公開済み添付の引継ぎ・新規追加は別々の編集経路。
+async function attachmentPreviewSources100(browser,portal,guideCapture) {
+  const context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
+  try {
+    const actor="editor-fixture",owner="browser-fixture",outsider="document-recovery-reader-fixture";
+    async function request(endpoint,method="GET",data,token=actor){
+      return context.request.fetch(new URL("api/"+endpoint,portal).href,{method,data,headers:{Authorization:"Bearer "+token}});
+    }
+    async function api(endpoint,method="GET",data,token=actor,status=200){
+      const result=await request(endpoint,method,data,token);
+      assert.equal(result.status(),status,endpoint+" "+await result.text());
+      return result.json();
+    }
+    const identity=await api("me");
+    assert.equal(identity.subject,"writer");assert.equal(identity.admin,false);
+    const group=await api("groups","POST",{kind:"プロジェクト",name:"添付の選択と引継ぎ（受入用）",leaders:["browser-user"],members:["writer"]},owner,201);
+    const page=await context.newPage(),errors=[],external=[],writes=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("request",r=>{
+      if(!r.url().startsWith(portal))external.push(r.url());
+      if(r.url().startsWith(portal+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))writes.push(r);
+    });
+    await page.addInitScript(()=>localStorage.setItem("access","editor-fixture"));
+    await page.goto(new URL("#/workspace",portal).href);
+    await page.locator("details.create > summary").click();await page.locator("#project").selectOption(group.id);
+    await page.getByText("文書の公開条件・閲覧範囲　上位設定を継承",{exact:true}).click();
+    await page.locator("#viewers").selectOption(group.id);
+    const imported={name:"取り込み資料.txt",mimeType:"text/plain",buffer:Buffer.from("取込された原本")};
+    const added={name:"補足資料.txt",mimeType:"text/plain",buffer:Buffer.from("追加した原本")};
+    const next={name:"改訂補足.txt",mimeType:"text/plain",buffer:Buffer.from("改訂時の追加原本")};
+    const title="添付選択の引継ぎ検証",text="## 確認\n|項目|担当|\n|---|---|\n|資料|執筆者|\n";
+    const link=file=>"[参照 "+file.name+"](./"+file.name+")";
+    const source={name:"添付選択.md",mimeType:"text/markdown",buffer:Buffer.from("# "+title+"\n"+text+link(imported)+"\n")};
+    await page.getByLabel("ファイルを選択",{exact:true}).setInputFiles([source,imported]);
+    const creation=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/documents");
+    await page.getByRole("button",{name:"取り込んで編集",exact:true}).click();
+    const created=await creation;assert.equal(created.status(),201);const doc=await created.json();
+    assert.deepEqual(created.request().postDataJSON().viewers,[group.id]);
+    assert.equal(doc.project,group.id);assert.equal(doc.owner,"writer");assert.deepEqual(doc.viewers,[group.id]);
+    const resource="documents/"+doc.id,body=page.locator("#body"),fileInput=page.getByLabel("追加する添付",{exact:true});
+    const selected=page.getByRole("checkbox",{name:/取り込み資料.txt/}),preview=page.locator("#preview-content");
+    const button=name=>page.getByRole("button",{name,exact:true});
+    const previewLink=file=>preview.locator(".attachment-link").filter({hasText:"参照 "+file.name});
+    const names=files=>files.map(file=>file.name);
+    async function show(files){
+      const expected=files.map(file=>"添付："+file.name);
+      await page.waitForFunction(expected=>Array.from(document.querySelectorAll("#preview-content .attachment-link")).map(x=>x.title).join("\n")===expected.join("\n"),expected);
+      assert.deepEqual(await preview.locator("th").allTextContents(),["項目","担当"]);
+      assert.deepEqual(await preview.locator("td").allTextContents(),["資料","執筆者"]);
+    }
+    async function draft(files,expectedText){
+      const pending=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/"+resource+"/personal-draft");
+      await button("下書きを保存").click();const reply=await pending;assert.equal(reply.status(),200);
+      await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+      const stored=(await api(resource+"/personal-draft")).draft;
+      assert.equal(stored.text,expectedText);
+      assert.deepEqual(stored.attachments,files.map(file=>({name:file.name,data:file.buffer.toString("base64")})));
+      assert.deepEqual(reply.request().postDataJSON().attachments,stored.attachments);
+      return stored;
+    }
+    async function publish(files){
+      const dialog=await openPublication(page);
+      const before=writes.length;await dialog.getByRole("button",{name:"キャンセル",exact:true}).click();assert.equal(writes.length,before);
+      const pending=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+resource+"/revisions");
+      await submitPublication(page);const reply=await pending;assert.equal(reply.status(),201);
+      const publishedACL=await reply.json();assert.equal(publishedACL.project,group.id);assert.deepEqual(publishedACL.viewers,[group.id]);
+      await page.getByText("公開しました。",{exact:true}).waitFor();
+      const view=await api(resource);
+      assert.deepEqual(view.attachments,names(files));
+      for(const file of files){
+        const path=resource+"/attachments/"+encodeURIComponent(file.name);
+        const result=await request(path+"?revision="+view.id);assert.equal(result.status(),200);
+        assert.deepEqual(await result.body(),file.buffer);
+        assert.equal((await request(path+"?revision="+view.id,"GET",undefined,outsider)).status(),404);
+      }
+      return view;
+    }
+    await body.waitFor();assert.equal(await page.locator("#title").inputValue(),title);
+    assert.deepEqual(writes.map(r=>r.method()),["POST"]);
+    const firstText=(await body.inputValue())+"\n"+link(added);
+    await body.fill(firstText);await fileInput.setInputFiles(added);
+    await page.getByText("保存前のプレビュー",{exact:true}).click();await show([imported,added]);
+    assert.equal(await selected.isChecked(),true);
+    if(guideCapture)await guideCapture(page,"100-intake-preview-imported-new",previewLink(added));
+    assert.equal(await body.inputValue(),firstText);
+    await selected.uncheck();await show([added]);assert.equal(await previewLink(imported).count(),0);
+    await submitPublication(page);await page.getByText(imported.name+"：リンク先の添付を追加してください。",{exact:true}).waitFor();
+    assert.deepEqual(writes.map(r=>r.method()),["POST"],"[intake-two-sources-import-no-write]");
+    await selected.check();await fileInput.setInputFiles([]);await show([imported]);assert.equal(await previewLink(added).count(),0);
+    await fileInput.setInputFiles(added);await show([imported,added]);assert.equal(await body.inputValue(),firstText);
+    assert.equal((await request(resource,"GET",undefined,outsider)).status(),404);
+    await draft([imported,added],firstText);assert.deepEqual(writes.map(r=>r.method()),["POST","PUT"],"[intake-two-sources-import-saved]");
+    const initial=await publish([imported,added]);assert.deepEqual(writes.map(r=>r.method()),["POST","PUT","POST"]);
+    await page.goto(new URL("#/workspace/"+doc.id,portal).href);await body.waitFor();
+    const keep=page.locator("#keep-files");assert.deepEqual(await keep.locator("option:checked").allTextContents(),names([imported,added]));
+    assert.equal(await selected.count(),0,"公開済みの文書には取込チェック欄を重複表示しない");
+    const secondText=(await body.inputValue())+"\n"+link(next);
+    await body.fill(secondText);await fileInput.setInputFiles(next);
+    await page.getByText("保存前のプレビュー",{exact:true}).click();await show([imported,added,next]);
+    if(guideCapture)await guideCapture(page,"100-intake-preview-retained-new",previewLink(next));
+    await keep.selectOption([added.name]);await show([added,next]);assert.equal(await previewLink(imported).count(),0);
+    const cancellation=await openPublication(page);
+    await cancellation.getByRole("button",{name:"キャンセル",exact:true}).click();
+    await fileInput.setInputFiles([next,{...next,name:added.name}]);
+    await button("下書きを保存").click();
+    await page.getByText(added.name+"：名前が重複しています。",{exact:true}).waitFor();
+    assert.deepEqual(writes.map(r=>r.method()),["POST","PUT","POST"],"[intake-two-sources-retained-no-write]");
+    assert.equal(await body.inputValue(),secondText);
+    assert.deepEqual(await api(resource),initial);
+    await keep.selectOption(names([imported,added]));await fileInput.setInputFiles([]);await show([imported,added]);assert.equal(await previewLink(next).count(),0);
+    await fileInput.setInputFiles(next);await show([imported,added,next]);assert.equal(await body.inputValue(),secondText);
+    const stored=await draft([imported,added,next],secondText);
+    assert.deepEqual(writes.map(r=>r.method()),["POST","PUT","POST","PUT"]);
+    assert.deepEqual(await api(resource),initial,"[intake-two-sources-public-unchanged]");
+    assert.equal((await request(resource+"/personal-draft","GET",undefined,outsider)).status(),403);
+    await page.reload();await button("自分の作業を読み込む").click();
+    await page.getByText("保存前のプレビュー",{exact:true}).click();await show([imported,added,next]);
+    assert.deepEqual((await api(resource+"/personal-draft")).draft,stored,"[intake-two-sources-retained-saved]");
+    const revised=await publish([imported,added,next]);
+    assert.notEqual(revised.id,initial.id);assert.deepEqual(writes.map(r=>r.method()),["POST","PUT","POST","PUT","POST"]);
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+  }finally{await context.close()}
+}
+
+module.exports = { markdownIntake, workbookFixture, travel, attachmentPreviewSources100 };
 if (require.main === module) {
   const { chromium } = require("playwright");
   (async () => {
@@ -271,6 +395,7 @@ if (require.main === module) {
       }
       const comparison = process.env.UI_COMPARISON_DIR;
       const {captureOn,complete}=require("./guide_capture.cjs").createCapture("intake");
+      await attachmentPreviewSources100(browser,portal,captureOn);
       const original = await journey(travel,{},comparison,false,undefined,captureOn);
       const alternate = await journey(inspection,narrow);
       assert.notEqual(alternate.document,original.document);

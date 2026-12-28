@@ -63,6 +63,95 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
       assert.deepEqual(Buffer.from(await n("file").evaluate(async el=>Array.from(new Uint8Array(await el.files[0].arrayBuffer())))),raw);
       await unchanged();await cancelSecurity();
     }
+    // CSV syntax and physical capacity are different from encoding failures.
+    const csvLine=Array(100).fill("x").join(",");
+    for(const [key,raw,message] of [
+      ["nul",Buffer.from("a,b\n1,\0"),"CSVにNUL文字が含まれます。"],
+      ["quote",Buffer.from('a,b\n"abc'),"CSVの文字コードまたは引用符を確認してください。"],
+      ["uneven",Buffer.from("a,b\n1"),"CSVの列数が揃っていません。"],
+      ["no-columns",Buffer.from("\n"),"CSVの列数が揃っていません。"],
+      ["rows",Buffer.from(Array(1001).fill("x").join("\n")),"CSVの行列数が上限を超えています。"],
+      ["columns",Buffer.from(Array(101).fill("x").join(",")),"CSVの行列数が上限を超えています。"],
+      ["cells",Buffer.from(Array(51).fill(csvLine).join("\n")),"CSVは5,000セル以内です。"]
+    ]){
+      await readBytes(key+".csv",raw,"text/csv");
+      assert.equal(await n("status").innerText(),message,"[import-csv-structure-refused] "+key);
+      assert.equal(await n("encoding").getAttribute("aria-invalid"),null);
+      assert.equal(await n("types").locator("select").count(),0);
+      assert.equal(await n("apply").isDisabled(),true);
+      assert.equal(await n("preview").innerText(),"");
+      assert.deepEqual(Buffer.from(await n("file").evaluate(async el=>Array.from(new Uint8Array(await el.files[0].arrayBuffer())))),raw);
+      await unchanged();await cancelSecurity();
+    }
+    await readBytes("cell-length.csv",Buffer.from("x".repeat(8001)),"text/csv");
+    await button("取込プレビューを作成").click();
+    assert.equal(await n("status").innerText(),"セルは8,000文字以内にしてください。");
+    assert.equal(await n("encoding").getAttribute("aria-invalid"),null);
+    assert.equal(await n("apply").isDisabled(),true);assert.equal(await n("preview").innerText(),"");
+    await unchanged();await cancelSecurity();
+    if(!mobile){
+      // Each individual cell is legal, but the normalized stored workbook exceeds 500 KB.
+      const oversized=Buffer.from(Array(64).fill("x".repeat(7900)).join("\n"));
+      await readBytes("normalized-cap.csv",oversized,"text/csv");
+      await button("取込プレビューを作成").click();
+      assert.match(await n("issues").innerText(),/正規化した表計算データが保存上限500 KBを超えるため取込不可/);
+      assert.equal(await n("status").innerText(),"確定できない項目があります。範囲を変更するか中止してください。");
+      assert.equal(await n("apply").isDisabled(),true);assert.equal(await n("loss").getAttribute("aria-required"),null);
+      await unchanged();await cancelSecurity();
+    }
+    // Exact independent typed expectations, including invalid values that must be preserved literally.
+    const typed=Buffer.from("時刻;日時;真偽値;数値;日付;備考\n12:30;2024-02-29T23:59;TRUE;-12.5;2024-02-29;\n25:00;2023-02-29T09:00;false;1000000000000001;2023-02-29;=1+2\n23:59:59;2024-01-01T00:00:00;maybe;1e3;2024-01-01;@2\n00:00;2024-01-02T12:15;FALSE;@99;2024-02-29;001\n00:01;2024-01-02T12:16;true;1000000000000000;2024-02-29;終");
+    await readBytes("typed-semicolon.csv",typed,"text/csv");
+    await n("delimiter").selectOption("semicolon");
+    await n("header").check();
+    for(const [i,kind] of ["time","datetime","boolean","number","date","text"].entries())
+      await page.locator("#native-import-column-"+(i+1)).selectOption(kind);
+    await button("取込プレビューを作成").click();
+    const typedPreview=(await n("preview").innerText()).split("\n");
+    const expectedTyped=[
+      [2,1,"time","12:30:00"],[2,2,"datetime","2024-02-29T23:59:00"],[2,3,"boolean",true],[2,4,"number",-12.5],[2,5,"date","2024-02-29"],
+      [3,1,"text","25:00"],[3,2,"text","2023-02-29T09:00"],[3,3,"boolean",false],[3,4,"text","1000000000000001"],[3,5,"text","2023-02-29"],[3,6,"text","=1+2"],
+      [4,1,"time","23:59:59"],[4,2,"datetime","2024-01-01T00:00:00"],[4,3,"text","maybe"],[4,4,"number",1000],[4,5,"date","2024-01-01"],[4,6,"text","@2"],
+      [5,1,"time","00:00:00"],[5,2,"datetime","2024-01-02T12:15:00"],[5,3,"boolean",false],[5,4,"text","@99"],[5,5,"date","2024-02-29"],[5,6,"text","001"],
+      [6,4,"number",1000000000000000]
+    ];
+    for(const [r,c,kind,value] of expectedTyped){
+      const rendered=typeof value==="boolean"?(value?"True":"False"):String(value);
+      assert.ok(typedPreview.includes("r"+r+"/c"+c+": "+kind+" "+rendered), "[import-typed-preview] "+r+"/"+c);
+    }
+    assert.match(await n("preview").innerText(),/r2\/c6: blank/);
+    assert.deepEqual((await n("issues").innerText()).split("\n"),[
+      "A3: 列型 time から文字列へ保持","B3: 列型 datetime から文字列へ保持","D3: 列型 number から文字列へ保持",
+      "E3: 列型 date から文字列へ保持","C4: 列型 boolean から文字列へ保持","D5: 列型 number から文字列へ保持"
+    ]);
+    assert.equal(await n("loss").getAttribute("aria-required"),"true");
+    await button("新規表として取り込む").click();
+    assert.match(await n("status").innerText(),/同意/);await unchanged();
+    await n("loss").check();await body.evaluate(e=>e.setSelectionRange(e.value.length,e.value.length));
+    await button("新規表として取り込む").click();assert.match(await n("status").innerText(),/新規の表/);
+    const typedBook=await book();assert.equal(typedBook.tables.length,1);
+    const typedSheet=typedBook.tables[0].sheets[0];assert.equal(typedSheet.data_tables.length,1);
+    for(const [r,c,kind,value] of expectedTyped){
+      const cell=typedSheet.cells.find(x=>x.row==="r"+r&&x.column==="c"+c);
+      assert.deepEqual(cell.input,{kind,value},"[import-typed-applied] "+r+"/"+c);assert.ok(!cell.formula);
+    }
+    assert.equal(typedSheet.cells.some(x=>x.row==="r2"&&x.column==="c6"),false);
+    assert.deepEqual(writes,[]);
+    if(!await button("表計算の操作を元に戻す").isVisible())await page.locator("#native-tools summary").click();
+    await button("表計算の操作を元に戻す").click();await unchanged();
+    // Duplicate/empty headers may retain values but never manufacture a named table.
+    await n("delimiter").selectOption("comma");await cancelSecurity();
+    for(const [name,raw,delimiter] of [
+      ["duplicate-header.tsv",Buffer.from("A\tA\nx\ty"),"tab"],
+      ["blank-header.csv",Buffer.from("A,\n1,2"),"comma"]
+    ]){
+      await readBytes(name.replace(".tsv",".csv"),raw,"text/csv");
+      await n("delimiter").selectOption(delimiter);await n("header").check();
+      await button("取込プレビューを作成").click();
+      assert.match(await n("issues").innerText(),/空欄・重複見出しのため明細テーブル化せずセル値を保持/);
+      assert.equal(await n("loss").getAttribute("aria-required"),"true");await unchanged();
+      await n("delimiter").selectOption("comma");await cancelSecurity();
+    }
     const unknown=Buffer.from(fixtures.security.unknown,"base64");
     await readBytes("unknown.xlsx",unknown,xlsxMime);await n("sheet").selectOption("明細 1");
     await n("range").fill("A1:B1");await button("取込プレビューを作成").click();
@@ -83,6 +172,21 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
     assert.equal(await page.locator('label[for="native-import-range"] .required').isVisible(),true);assert.equal(await n("range").getAttribute("aria-required"),"true");
     await n("range").fill("");await button("取込プレビューを作成").click();await n("status").filter({hasText:"A1形式"}).waitFor();
     assert.equal(await n("range").getAttribute("aria-invalid"),"true");assert.equal(await n("range").evaluate(e=>document.activeElement===e),true,"[import-range-focus]");assert.equal(await n("range").inputValue(),"");assert.equal(await book(),null);assert.equal(await body.inputValue(),original);assert.deepEqual(writes,[]);
+    for(const [invalid,message] of [
+      ["B2:A1","範囲の前後を確認してください。"],
+      ["XFE1","Excelセル範囲を超えています。"],
+      ["A1048577","Excelセル範囲を超えています。"],
+      ["A1:A1001","取込範囲は1,000行・100列・5,000セル以内です。"],
+      ["A1:CW1","取込範囲は1,000行・100列・5,000セル以内です。"],
+      ["A1:CV51","取込範囲は1,000行・100列・5,000セル以内です。"],
+      ["A1:B2:C3","範囲はA1またはA1:B2で指定してください。"]
+    ]){
+      await n("range").fill(invalid);await button("取込プレビューを作成").click();
+      assert.equal(await n("status").innerText(),message,"[import-xlsx-range-refused] "+invalid);
+      assert.equal(await n("range").getAttribute("aria-invalid"),"true");assert.equal(await n("range").evaluate(e=>document.activeElement===e),true);
+      assert.equal(await n("range").inputValue(),invalid);assert.equal(await n("preview").innerText(),"");
+      assert.equal(await n("apply").isDisabled(),true);assert.equal(await n("loss").isChecked(),false);await unchanged();
+    }
     await n("range").fill("A1:D4");await button("取込プレビューを作成").click();assert.equal(await n("range").getAttribute("aria-invalid"),null);
     assert.match(await n("preview").innerText(),/number 30 数式 =SUM\(B2:B3\)/);assert.match(await n("preview").innerText(),/text 001/);assert.match(await n("preview").innerText(),/date 2024-01-01/);assert.match(await n("preview").innerText(),/結合/);assert.match(await n("preview").innerText(),/117px/);
     if(mobile)await capture(page,"native-import-xlsx-preview-320",n("preview"));else await capture(page,"native-import-xlsx-preview",n("preview"));

@@ -112,6 +112,8 @@ OBSERVATIONS = [
     "隔離先の削除確認",
     "同じ業務復元点から中断・破損を片付けて再試行",
     "公開判断と閲覧判断の理由・監査行との対応を維持",
+    "復旧後の公開版・消失版・作業版・公開履歴・旧版直URL・添付を個別HTTPで照合",
+    "失効後の全拒否で物理DB・本文原本を変更しない",
 ]
 
 
@@ -183,7 +185,7 @@ def check_revocation(db, doc_id, grant_id, generation):
     return True
 
 
-def verify_reopened_http(key, version, sections):
+def verify_reopened_http(key, version, sections, lost):
     from fastapi.testclient import TestClient
 
     from packages.backend.src.api import app, principal
@@ -200,12 +202,37 @@ def verify_reopened_http(key, version, sections):
             and current.json()["id"] == version
             and current.json()["sections"] == sections
         )
+        explicit = client.get(path, params={"revision": version})
+        assert (
+            explicit.status_code == 200
+            and explicit.json()["id"] == version
+            and explicit.json()["sections"] == sections
+        )
+        assert client.get(path, params={"revision": lost}).status_code == 404
+        assert client.get(path + "/attachments/手順.txt", params={"revision": lost}).status_code == 404
         file = client.get(path + "/attachments/手順.txt", params={"revision": version})
         assert file.status_code == 200 and file.content == b"abc"
+        assert file.headers["Cache-Control"] == "private, no-store"
+        # 拒否時の物理DB・原本不変を、正常閲覧の監査行を保存した後に確認する。
+        db_path = Path(os.environ["WIKI_DB"])
+        objects_path = Path(os.environ["WIKI_OBJECTS"])
+        before = sha256(db_path.read_bytes()).hexdigest(), inventory(objects_path)
         actor[0] = "reader"
-        assert client.get(path).status_code == 404
-        denied = client.get(path + "/attachments/手順.txt", params={"revision": version})
-        assert denied.status_code == 404 and b"abc" not in denied.content
+        denied_requests = (
+            (path, {}, 404),
+            (path, {"revision": version}, 404),
+            (path, {"revision": lost}, 404),
+            (path, {"workspace": "true", "revision": version}, 403),
+            (path + "/versions", {}, 403),
+            (path + "/versions/" + version, {}, 403),
+            (path + "/attachments/手順.txt", {"revision": version}, 404),
+            (path + "/attachments/手順.txt", {"revision": version, "workspace": "true"}, 403),
+        )
+        for denied_path, params, status in denied_requests:
+            denied = client.get(denied_path, params=params)
+            assert denied.status_code == status and b"abc" not in denied.content
+            assert "sections" not in denied.json() and "settings" not in denied.json()
+        assert before == (sha256(db_path.read_bytes()).hexdigest(), inventory(objects_path))
 
 
 def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restore=LOCAL_POINT):
@@ -396,7 +423,7 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
                 notice_index_count = len(db.rows("notice"))
                 assert notice_index_count == len(db.rows("index")) == 1
                 decision_count = len(db.rows("decision"))
-            verify_reopened_http(key, version, original["sections"])
+            verify_reopened_http(key, version, original["sections"], lost)
         checkpoint_unchanged = checkpoint_unchanged and inventory(checkpoint) == manifest
         assert checkpoint_unchanged
         resumed = time_ns()

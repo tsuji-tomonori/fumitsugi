@@ -357,6 +357,24 @@ def delivery_binding(template, functions, receiver, group):
         [topic] = [key for key in references if key in topics]
         if references != ["AWS::Partition", topic]:
             raise ValueError(failure)
+
+        # 通知先の追加は別の権限判断を必要とする。現行の配備定義には
+        # 購読者を登録していないため、生成資材から暗黙に通知先を増やせない。
+        # 実環境の購読者・既存ポリシー・閲覧者を確認したことにはしない。
+        if topics[topic].get("Subscription", []) != []:
+            raise ValueError(failure)
+        for kind in ("AWS::SNS::Subscription", "AWS::SNS::TopicInlinePolicy"):
+            for item in resources(template, kind).values():
+                target = ref(item["TopicArn"])
+                if target == topic or target not in topics:
+                    raise ValueError(failure)
+        for item in resources(template, "AWS::SNS::TopicPolicy").values():
+            targets = item["Topics"]
+            if not isinstance(targets, list) or not targets:
+                raise ValueError(failure)
+            for target in map(ref, targets):
+                if target == topic or target not in topics:
+                    raise ValueError(failure)
         expected = {
             "StartAt": "SendFailure",
             "States": {
@@ -499,6 +517,7 @@ def write_log_inventory(out, template, spec, *, source_root=None):
         "",
         f"通知対象のロググループ：`{group}`。配送関数：`{receiver}`。",
         f"発行経路：`{delivery}` → `{topic}`（合成済みの購読元制限、同一配備アカウントの信頼関係と配送権限を照合）。",
+        "この配備定義には通知先の購読設定・トピックポリシーを含めません。",
         "この台帳ではSNSの実購読者・受信やCloudWatchの実利用者の権限を確認していません。",
         "",
         "対象ロググループの購読条件（CloudFormation）：",

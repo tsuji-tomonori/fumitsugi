@@ -2258,8 +2258,16 @@ def test_recent_product_guide_guard(expected_error):
     followups = load(Path("tests/e2e/guide_followups.json"))
     guides = {shot: (role, page, instruction) for role, rows in GUIDES.items() for page, shot, instruction in rows}
     sources = browser_sources()
-    assert len(RECENT_PRODUCT_STEPS) == 27
-    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {"QA-133", "QA-134", "QA-141", "UI-053", "UI-054", "UI-055"}
+    assert len(RECENT_PRODUCT_STEPS) == 29
+    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {
+        "ACCESS-035",
+        "QA-133",
+        "QA-134",
+        "QA-141",
+        "UI-053",
+        "UI-054",
+        "UI-055",
+    }
     validate_recent_guides(manifest, guides, followups, sources)
     for shot, cid, role, slug, file, marker, cues in RECENT_PRODUCT_STEPS:
         bad, steps, registered = deepcopy(manifest), guides.copy(), followups.copy()

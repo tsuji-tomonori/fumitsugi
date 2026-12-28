@@ -3135,6 +3135,43 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
         ("workspace_sql165", json.dumps(receipt, ensure_ascii=False, sort_keys=True))
     )
 
+    # ページ外の候補でも作業版の所属を照合する。順位を推測して原本取得を遅らせると
+    # 先頭ページだけ成功し、旧一覧の404と不一致になる。
+    from packages.tools.testing.storage_trace import object_snapshot
+
+    original_objects = object_snapshot()
+    first_params = {"view": "workspace", "number": 1}
+    last_params = {"view": "workspace", "number": 5}
+    first = client.get("/api/catalog", params=first_params)
+    last = client.get("/api/catalog", params=last_params)
+    assert first.status_code == last.status_code == 200
+    outside = last.json()["rows"][-1]["id"]
+    assert outside not in {row["id"] for row in first.json()["rows"]}
+    with store.transaction(True) as db:
+        document = db.get("doc", outside)
+        revision = db.get("rev", document["latest"])
+        assert revision["document"] == outside
+        db.put("rev", {**revision, "document": "0" * 32})
+    damaged = db_snapshot()
+    for path, params in (
+        ("/api/catalog", first_params),
+        ("/api/catalog", last_params),
+        ("/api/documents", {"workspace": True}),
+    ):
+        denied = client.get(path, params=params)
+        assert denied.status_code == 404
+        assert "対象の作業版がありません" in denied.text
+        assert db_snapshot() == damaged
+        assert object_snapshot() == original_objects
+    with store.transaction(True) as db:
+        db.get("rev", revision["id"])
+        db.put("rev", revision)
+    repaired = db_snapshot()
+    assert client.get("/api/catalog", params=first_params).content == first.content
+    assert client.get("/api/catalog", params=last_params).content == last.content
+    assert db_snapshot() == repaired
+    assert object_snapshot() == original_objects
+
 
 def test_storage_write_call_shapes(tmp_path, expected_error):
     """書込み・SQLの未登録別名や動的呼出しを静的台帳から消さず、既存の実参照と正規API定義を維持する。"""

@@ -222,6 +222,54 @@ def test_capacity_construct_reference_and_quota_binding(tmp_path, expected_error
     published = "\n".join(capacity.inventory(template, report["limits"], report["observations"]))
     assert "|同時実行|未取得|アカウント|未取得|未判定|" in published
     assert capacity.validate_report(template, report, source, sha) == report
+    scope = {row["service"]: row for row in report["service_quota_scope"]}
+    assert set(scope) == {"CloudFormation", "Cognito", "DSQL", "Lambda", "S3"}
+    assert scope["S3"]["resource_types"] == {"AWS::S3::Bucket": 3}
+    assert scope["S3"]["official"][0]["stack_configured"] == 3
+    assert scope["DSQL"]["official"][0]["stack_configured"] is None
+    assert all(
+        row["account"] == {"status": "未取得", "quota": None, "usage": None, "remaining": None}
+        for row in scope.values()
+    )
+    assert all(row["official"][0]["source"].startswith("https://docs.aws.amazon.com/") for row in scope.values())
+    assert "構成数はアカウント全体の使用量ではなく" in published
+    for defect in ("missing", "account", "default", "configured"):
+        forged = deepcopy(report)
+        [s3] = [row for row in forged["service_quota_scope"] if row["service"] == "S3"]
+        if defect == "missing":
+            forged["service_quota_scope"].remove(s3)
+        elif defect == "account":
+            s3["account"].update(status="取得済み", quota=10000, usage=3, remaining=9997)
+        elif defect == "default":
+            s3["official"][0]["value"] += 1
+        else:
+            s3["official"][0]["stack_configured"] = 0
+        with expected_error(ValueError, match="容量証跡"):
+            capacity.validate_report(template, forged, source, sha)
+    # 未構成サービスの明示IAM許可を一覧に含め、未知の許可を無制限と表示しない。
+    added = deepcopy(template)
+    added["Resources"]["Policy"] = {
+        "Type": "AWS::IAM::Policy",
+        "Properties": {
+            "PolicyDocument": {
+                "Statement": [
+                    {"Effect": "Allow", "Action": "states:StartExecution"},
+                    {"Effect": "Allow", "Action": ["unknown:Operation", "s3:GetObject"]},
+                    {"Effect": "Deny", "Action": "unneeded:Operation"},
+                ]
+            }
+        },
+    }
+    added_scope = {row["service"]: row for row in capacity.service_quota_scope(added)}
+    assert (
+        added_scope["StepFunctions"]["explicit_iam_permission"]
+        and not added_scope["StepFunctions"]["resource_types"]
+    )
+    assert added_scope["S3"]["explicit_iam_permission"]
+    unknown = added_scope["未登録IAMサービス"]
+    assert unknown["official_status"] == "未取得" and unknown["official"] == []
+    assert unknown["account"]["remaining"] is None
+    assert "unneeded" not in str(added_scope)
 
 
 def test_capacity_tag_shape(tmp_path, expected_error):

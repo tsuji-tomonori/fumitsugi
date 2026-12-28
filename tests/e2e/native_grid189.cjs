@@ -112,6 +112,107 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     await dialog.waitFor();
     const cell=(r,c)=>grid.locator(`[data-grid-row="${r}"][data-grid-column="${c}"]`);
     const select=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
+
+    if(width===1280||width===320){
+      // 行列の入力誤りと表示境界では、選択・値・寸法・固定を変更せず通信もしない。
+      const mutations=[];
+      const observe=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))mutations.push(r.url())};
+      const draftBefore=await api("documents/"+doc.id+"/personal-draft");
+      const originalBefore=await api("documents/"+doc.id);
+      const bookBefore=await page.locator("#native-book").inputValue();
+      const snapshot=()=>grid.locator('[role=gridcell]').evaluateAll(cells=>cells.map(c=>[
+        c.dataset.gridRow,c.dataset.gridColumn,c.textContent,c.style.width,c.style.height,c.style.position,c.getAttribute("tabindex"),c.getAttribute("aria-selected")
+      ]));
+      const message=page.locator("#grid-message");
+      const undo=button("行列・セルの操作を元に戻す"),redo=button("表計算の操作をやり直す");
+      const extend=async(r,c)=>{
+        await button("タッチ範囲の終点を選択").click();
+        await select(r,c);
+      };
+      const reject=async(action,expected)=>{
+        const prior=await snapshot();
+        await action();
+        assert.match(await message.innerText(),expected);
+        assert.deepEqual(await snapshot(),prior);
+      };
+      page.on("request",observe);
+      await reject(()=>undo.click(),/戻せる操作がありません/);
+      await reject(()=>redo.click(),/やり直せる操作がありません/);
+      for(const [axis,label,last] of [["row","行",2],["column","列",3]]){
+        const coord=i=>axis==="row"?[i,0]:[0,i];
+        const summary=dialog.getByText(label+"の操作",{exact:true});
+        await summary.click();
+        const size=page.locator("#grid-size-"+axis),fixed=page.locator("#grid-frozen-"+axis);
+        const sizeOriginal=await size.inputValue(),fixedOriginal=await fixed.inputValue();
+        await select(...coord(0));
+        let prior=await snapshot();
+        await button(label+"を前へ移動").click();
+        assert.deepEqual(await snapshot(),prior);
+        await select(...coord(last));
+        prior=await snapshot();
+        await button(label+"を後へ移動").click();
+        assert.deepEqual(await snapshot(),prior);
+        await reject(()=>undo.click(),/戻せる操作がありません/);
+        await select(...coord(0));await extend(...coord(last));
+        assert.match(await message.innerText(),axis==="row"?/A1:A3/:/A1:D1/);
+        await reject(()=>button(label+"を非表示").click(),/表示する行列を一つ以上残してください/);
+        await reject(async()=>{
+          page.once("dialog",prompt=>{assert.match(prompt.message(),/行列と値を削除/);return prompt.accept()});
+          await button(label+"を削除").click();
+        },/表示する行列を一つ以上残してください/);
+        await select(...coord(0));
+        // 1行/列を隠した状態で「残り全表示」を消すことも拒否する。
+        const visibleBefore=await snapshot();
+        await button(label+"を非表示").click();
+        assert.equal(await cell(...coord(0)).count(),0);
+        await select(...coord(1));await extend(...coord(last));
+        await reject(()=>button(label+"を非表示").click(),/表示する行列を一つ以上残してください/);
+        await reject(async()=>{
+          page.once("dialog",prompt=>prompt.accept());
+          await button(label+"を削除").click();
+        },/表示する行列を一つ以上残してください/);
+        await undo.click();
+        assert.deepEqual(await snapshot(),visibleBefore);
+        await redo.click();
+        assert.equal(await cell(...coord(0)).count(),0);
+        await undo.click();
+        assert.deepEqual(await snapshot(),visibleBefore);
+        for(const [box,action,values,error] of [
+          [size,button(label+"の寸法を設定"),["0","2001","1.5"],/寸法は1〜2000pxです/],
+          [fixed,button(label+"の固定を設定"),["-1",String(last+2),"1.5"],/固定する行列数を確認してください/]
+        ]){
+          for(const value of values){
+            await box.fill(value);
+            await reject(()=>action.click(),error);
+            assert.equal(await box.inputValue(),value);
+            assert.equal(await box.getAttribute("aria-invalid"),"true");
+            assert.equal(await box.evaluate(el=>document.activeElement===el),true);
+          }
+        }
+        // 同じ入力欄の訂正でエラーを解除し、端の寸法を反映・undo/redo・復元。
+        const dimension=axis==="row"?"height":"width";
+        for(const value of ["1","2000"]){
+          const old=await snapshot();
+          await size.fill(value);await button(label+"の寸法を設定").click();
+          assert.equal(await size.getAttribute("aria-invalid"),null);
+          assert.equal(await cell(...coord(0)).evaluate((el,key)=>el.style[key],dimension),value+"px");
+          await undo.click();assert.deepEqual(await snapshot(),old);
+        }
+        await fixed.fill("1");await button(label+"の固定を設定").click();
+        assert.equal(await fixed.getAttribute("aria-invalid"),null);
+        assert.equal(await cell(...coord(0)).evaluate(el=>el.style.position),"sticky");
+        await undo.click();
+        assert.deepEqual(await snapshot(),visibleBefore);
+        await size.fill(sizeOriginal);await fixed.fill(fixedOriginal);
+        await summary.click();
+      }
+      // 境界での操作は文書に適用していない。後続の実保存だけが永続化する。
+      assert.equal(await page.locator("#native-book").inputValue(),bookBefore);
+      assert.deepEqual(await api("documents/"+doc.id+"/personal-draft"),draftBefore);
+      assert.deepEqual(await api("documents/"+doc.id),originalBefore);
+      assert.deepEqual(mutations,[]);
+      page.off("request",observe);
+    }
     if(width===320){
       await select(0,0);
       const session=await context.newCDPSession(page);

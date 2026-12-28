@@ -4,6 +4,8 @@
   "100-intake-missing": "intake",
   "100-intake-duplicate": "intake",
   "100-intake-preview": "intake",
+  "100-intake-preview-imported-new": "intake",
+  "100-intake-preview-retained-new": "intake",
   "100-reader-deadline-inline": "demo",
   "100-reader-deadline-drawer": "demo"
 }

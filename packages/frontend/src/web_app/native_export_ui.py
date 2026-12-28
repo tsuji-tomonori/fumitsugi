@@ -79,15 +79,21 @@ def print_preview(parent, projected, pages, revision, measuring=False):
         thead = append(tab, "thead") if pages["repeat"] else None
         tbody = append(tab, "tbody")
         blocked = set()
+        vertically_merged = set()
         anchors = {}
         for a, b, c, d in projected["merges"]:
             if all(r in rows for r in range(a, b + 1)):
                 anchors[(a, c)] = (b - a + 1, d - c + 1)
+                if b > a:
+                    vertically_merged.update((r, col) for r in range(a, b + 1) for col in range(c, d + 1))
                 blocked.update((r, col) for r in range(a, b + 1) for col in range(c, d + 1) if (r, col) != (a, c))
         for r in rows:
             row = append(thead if thead is not None and r == 0 else tbody, "tr", data_export_row_index=r)
             if height := projected["row_sizes"][r]:
                 row.style.height = f"{height}px"
+            elif all((r, c) in vertically_merged for c in range(len(projected["columns"]))):
+                # 全列が縦結合の行も独立したレイアウト行。実測と印刷で同じ最小高さを確保する。
+                row.style.height = "1px"
             for c in range(len(projected["columns"])):
                 if (r, c) in blocked:
                     continue

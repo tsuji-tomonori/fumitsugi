@@ -500,6 +500,10 @@ def test_writer_journey_receipt(expected_error):
 
     for query in ("", "catalog=true", "workspace=true"):
         assert query_shape(query) == query
+    assert query_shape("", "reviewer", "writer-publication-stale-vote") == ""
+    for actor in (None, "writer", "reader", "browser-user"):
+        with expected_error(ValueError):
+            query_shape("", actor, "writer-publication-stale-vote")
     for invalid in ("workspace=false", "revision=abc", "workspace=true&x=a"):
         with expected_error(ValueError):
             query_shape(invalid)
@@ -521,6 +525,8 @@ def test_writer_journey_receipt(expected_error):
             )
     checked_actions(events, checks)
     assert "最終承認と新版切替" in "\n".join(report_rows(events, checks))
+    assert "取下げ後に別版が申請された古い公開承認を拒否" in "\n".join(report_rows(events, checks))
+    assert ACTIONS["writer-publication-stale-vote"][("POST", "/api/documents/{key}/votes", 409, "")] == 1
     assert "確認中に執筆所属を失った本人の公開申請を拒否" in "\n".join(report_rows(events, checks))
     assert list(ACTIONS["writer-publication-revoked"].elements()) == [
         ("POST", "/api/documents/{key}/revisions", 403, "")
@@ -550,6 +556,15 @@ def test_writer_journey_receipt(expected_error):
             "INSERT outbox"
         ),
         lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked").__setitem__(3, 201),
+        lambda rows: next(row for row in rows if row[5] == "writer-publication-stale-vote" and row[1] == "POST")[
+            4
+        ].append("INSERT outbox"),
+        lambda rows: next(
+            row for row in rows if row[5] == "writer-publication-stale-vote" and row[1] == "POST"
+        ).__setitem__(3, 200),
+        lambda rows: rows.remove(
+            next(row for row in rows if row[5] == "writer-publication-stale-vote" and row[1] == "GET")
+        ),
     ):
         altered = copy.deepcopy(events)
         change(altered)
@@ -563,6 +578,9 @@ def test_writer_journey_receipt(expected_error):
         ("writer-publication-revoked", "new_objects", 1),
         ("writer-publication-revoked", "delta", ["C audit"]),
         ("writer-publication-revoked", "publication_unchanged", False),
+        ("writer-publication-stale-vote", "new_objects", 1),
+        ("writer-publication-stale-vote", "delta", ["U rev"]),
+        ("writer-publication-stale-vote", "publication_unchanged", False),
     ):
         altered = copy.deepcopy(checks)
         next(row for row in altered if row["action"] == action)[field] = value
@@ -1248,6 +1266,8 @@ def test_inquiry_action_receipt(expected_error):
     report = "\n".join(report_rows(events, checks))
     assert "QA-332" in report and "再送・旧世代の拒否" in report
     assert "inquiry-stale332" in report and "409" in report
+    assert SCREENS["inquiry-reader-board332"] == "notices"
+    assert "|inquiry-reader-board332|notices|" in report
     assert "inquiry-stale332" in report and delta_for("inquiry-stale332") == []
     for altered in (checks[:-1], checks + [checks[-1]]):
         with expected_error(ValueError, match="欠落または重複"):
@@ -1265,6 +1285,12 @@ def test_inquiry_action_receipt(expected_error):
         (lambda rows: rows.pop(), "全通信"),
         (lambda rows: rows.append(rows[0]), "全通信"),
         (lambda rows: rows[0].__setitem__(0, "documents"), "起点"),
+        (
+            lambda rows: next(x for x in rows if x[5] == "inquiry-reader-board332").__setitem__(
+                0, "activity-history"
+            ),
+            "起点",
+        ),
         (lambda rows: rows[0][4].append("UPDATE doc"), "読込に更新"),
         (
             lambda rows: next(x for x in rows if x[1] == "POST" and x[5] == "inquiry-create332")[4].append(

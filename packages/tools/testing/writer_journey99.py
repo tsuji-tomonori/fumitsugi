@@ -14,12 +14,15 @@ ACTIONS = {
     "writer-intake-close": WORK + Counter({("POST", DOC + "/publication", 200, ""): 1}),
     "writer-republish": WORK + Counter({("POST", DOC + "/publication", 200, ""): 1}),
     "writer-intake-reopen": WORK + Counter({("POST", DOC + "/publication", 200, ""): 1}),
+    "writer-publication-stale-vote": WORK + Counter({("POST", DOC + "/votes", 409, ""): 1}),
     "writer-publication-approve": WORK + Counter({("POST", DOC + "/votes", 200, ""): 1}),
     "writer-publication-revoked": Counter({("POST", DOC + "/revisions", 403, ""): 1}),
 }
 
 
-def query_shape(query):
+def query_shape(query, actor=None, action=None):
+    if action == "writer-publication-stale-vote" and actor != "reviewer":
+        raise ValueError("古い公開承認の審査担当者が不一致です。")
     if query not in ("", "catalog=true", "workspace=true", "view=workspace&number=1"):
         raise ValueError("執筆者の操作区間に未登録の照会条件があります。")
     return query
@@ -110,6 +113,7 @@ def report_rows(events, checks):
         "writer-intake-close": "受付停止（既存閲覧承認は維持）",
         "writer-republish": "掲載停止後の再公開（旧閲覧承認は復活しない）",
         "writer-intake-reopen": "受付再開（閲覧承認は復活しない）",
+        "writer-publication-stale-vote": "取下げ後に別版が申請された古い公開承認を拒否",
         "writer-publication-approve": "最終承認と新版切替（outboxと承認・公開監査を確定）",
         "writer-publication-revoked": "確認中に執筆所属を失った本人の公開申請を拒否",
     }
@@ -117,7 +121,7 @@ def report_rows(events, checks):
         "",
         "## 執筆者・審査担当者の追加操作区間（QA-129）",
         "",
-        "合成ブラウザーで個人下書き復元・属性付き申請・差戻し・取下げ・受付と再公開・最終承認を実行。全通信、確定原本・対象版・監査索引・閲覧承認を独立照合する。旧公開版は最終承認まで不変。著者の自己承認ボタン・審査者の取下げボタンは表示せず、一般読者の直接取下げ拒否後も保存不変。公開確認中の執筆者の所属を剥奪し、その確定後を基準として本人の公開申請403と全行・本文・通知・監査・outbox不変を照合する。旧版の公開履歴を選択復元するUI/APIは未実装であり、個人下書き復元との混同はしない。実AWSへのキュー配送は対象外。",
+        "合成ブラウザーで個人下書き復元・属性付き申請・差戻し・取下げ・受付と再公開・最終承認を実行。全通信、確定原本・対象版・監査索引・閲覧承認を独立照合する。旧公開版は最終承認まで不変。取下げ前の審査担当画面を別版再申請後に操作した公開承認409には新旧申請・公開版・全確定行・監査・通知・outbox・原本の変化がないことを独立照合する。著者の自己承認ボタン・審査者の取下げボタンは表示せず、一般読者の直接取下げ拒否後も保存不変。公開確認中の執筆者の所属を剥奪し、その確定後を基準として本人の公開申請403と全行・本文・通知・監査・outbox不変を照合する。旧版の公開履歴を選択復元するUI/APIは未実装であり、個人下書き復元との混同はしない。実AWSへのキュー配送は対象外。",
         "",
         "| 操作区間 | 全HTTP通信（手動・自動） | 確定行の差分 | 新しい本文 |",
         "|---|---|---|---:|",

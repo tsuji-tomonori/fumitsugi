@@ -60,6 +60,31 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
       await p("destination").fill(value);await button("集計を反映").click();await p("status").filter({hasText:message}).waitFor();
       assert.equal(await p("destination").inputValue(),value);assert.equal(await p("destination").getAttribute("aria-invalid"),"true");assert.equal(await p("destination").evaluate(e=>document.activeElement===e),true,"[pivot-destination-focus]");assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
     }
+    // 同じ公開明細で、非数値の集計と行・列総計比を独立した期待値に照合する。
+    await p("destination").fill("A9");
+    const metricRow=label=>p("preview").locator("tbody tr").filter({has:page.getByRole("cell",{name:label,exact:true})});
+    async function metric(i,col,method,ratio="none"){
+      await p("value-"+i).selectOption(col);await p("aggregate-"+i).selectOption(method);await p("ratio-"+i).selectOption(ratio);
+    }
+    for(const [i,col,method,ratio] of [[0,"c5","count_numbers"],[1,"c5","min"],[2,"c5","max"],[3,"c2","count_numbers"],[4,"c2","average"],[5,"c2","sum","row"]])await metric(i,col,method,ratio);
+    await button("集計を更新・プレビュー").click();
+    assert.deepEqual(await metricRow("営業").locator("summary").allTextContents(),["2","1000","2500","0","空欄","#DIV/0!"]);
+    assert.deepEqual(await metricRow("総務").locator("summary").allTextContents(),["1","3000","3000","0","空欄","#DIV/0!"]);
+    assert.deepEqual(await metricRow("総計").locator("summary").allTextContents(),["3","1000","3000","0","空欄","#DIV/0!"]);
+    await metricRow("営業").locator("summary").nth(1).click();
+    assert.match(await metricRow("営業").innerText(),/根拠明細 2件/);
+    assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
+    for(let i=2;i<6;i++)await metric(i,"","sum");
+    await metric(0,"c5","sum","row");await metric(1,"c5","sum","column");
+    await p("column-0").selectOption("c2");
+    await button("集計を更新・プレビュー").click();
+    assert.deepEqual(await metricRow("営業").locator("summary").allTextContents(),["28.57%","100.00%","71.43%","100.00%","該当なし","該当なし","100.00%","53.85%"]);
+    assert.deepEqual(await metricRow("総務").locator("summary").allTextContents(),["該当なし","該当なし","該当なし","該当なし","100.00%","100.00%","100.00%","46.15%"]);
+    assert.deepEqual(await metricRow("総計").locator("summary").allTextContents(),["15.38%","100.00%","38.46%","100.00%","46.15%","100.00%","100.00%","100.00%"]);
+    assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
+    await p("column-0").selectOption("");
+    for(const [i,method] of [[0,"sum"],[1,"count"],[2,"average"]])await metric(i,"c5",method);
+    assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await p("destination").fill("A9");await button("集計を更新・プレビュー").click();const preview=p("preview");
     assert.equal(await p("destination").getAttribute("aria-invalid"),null);assert.equal(await p("value-0").getAttribute("aria-invalid"),null);
     assert.match(await preview.innerText(),/集計 3 \/ 全 3件/);const sales=preview.locator("tbody tr").filter({has:page.getByRole("cell",{name:"営業",exact:true})});
