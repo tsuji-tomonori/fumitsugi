@@ -468,7 +468,211 @@ def check_precise_registered_references(tmp_path, monkeypatch):
     }
 
 
-def test_pr_impact_declaration(expected_error):
+def check_product_pr_impact(tmp_path, monkeypatch, expected_error):
+    from packages.tools.ci.gates import validate_direct_impact
+    from packages.tools.ci.history_impact import pr_impact, validate_pr_impact_partition
+
+    root = tmp_path / "direct-pr"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    registry = {"QA": {"operations": [], "conditions": {"QA-001": "test_actual", "QA-002": "test_other"}}}
+    put("packages/tools/ci/conditions.json", json.dumps(registry))
+    helper = "def actual(): return 1\ndef unused(): return 2\n"
+    file = "packages/backend/src/helper.py"
+    put(file, helper)
+    put("packages/backend/src/service.py", "from .helper import actual as step\ndef action(): return step()\n")
+    source = (
+        "from packages.backend.src.service import action\n"
+        "def test_actual(): return action()\n"
+        "def test_other():\n    action = lambda: 0\n    return action()\n"
+    )
+    put("tests/test_actual.py", source)
+    before = commit("Introduce explicit helper chain")
+    put(file, helper.replace("return 1", "return 3").replace("return 2", "return 4"))
+    put("packages/frontend/public/generated.js", "const value = 1;\n")
+    after = commit("Change product only")
+    report = pr_impact(before, after)
+    first, second = "tests/test_actual.py::test_actual", "tests/test_actual.py::test_other"
+    tests = {first: "actual", second: "unrelated"}
+    assert report["source"] == after and report["base"] == before
+    assert report["required"] == {"QA-001": first}
+    assert report["direct"]["QA-001"]["symbols"] == ["packages.backend.src.helper.actual"]
+    assert set(report["full"]["untraced"]) == {
+        "packages.backend.src.helper.unused",
+        "packages/frontend/public/generated.js",
+    }
+    assert report["full"]["changes"]["packages/frontend/public/generated.js"] == "追加"
+    assert report["full"]["unparsed"] == [] and report["direct_not_required"] == []
+    assert report["paths"] == [file, "packages/frontend/public/generated.js"]
+    with expected_error(ValueError, match="分母・未追跡"):
+        validate_pr_impact_partition(report | {"full": report["full"] | {"untraced": []}})
+    with expected_error(ValueError, match="分母・未追跡"):
+        validate_pr_impact_partition(report | {"required": {}})
+    # 同じbase/headのPR本文editedを想定し、別の登録済みIDへの付替えも拒否する。
+    good = f"要件への影響：機能変更\n受入変更理由：判定値を変更\n要件対応：QA-001 {first}"
+    bad = f"要件への影響：機能変更\n受入変更理由：判定値を変更\n要件対応：QA-002 {second}"
+    valid = validate_impact_declaration(good, registry, tests, registry, tests)
+    validate_direct_impact(good, valid, report)
+    edited = validate_impact_declaration(bad, registry, tests, registry, tests)
+    with expected_error(ValueError, match="明示呼出に対応する受入IDが不足"):
+        validate_direct_impact(bad, edited, report)
+    unchanged = "要件への影響なし：既存契約のまま内部処理を変更"
+    decision = validate_impact_declaration(unchanged, registry, tests, registry, tests)
+    with expected_error(ValueError, match="維持理由が不足"):
+        validate_direct_impact(unchanged, decision, report)
+    with expected_error(ValueError, match="不一致"):
+        validate_direct_impact(unchanged + f"\n影響候補維持理由：QA-002 {second} 誤対応", decision, report)
+    validate_direct_impact(
+        unchanged + f"\n影響候補維持理由：QA-001 {first} 呼出先の契約は同じとする宣言", decision, report
+    )
+    # 同一GitでPR本文・第一親を独立特定し、候補receiptの改変/欠測を拒否する。
+    import hashlib
+
+    from packages.tools.ci import gates
+
+    producer = {"sha": after, "repository": "org/repo", "run": "7", "pr": "2", "event": "pull_request"}
+    assert gates.impact_base(before, producer) == (after, before)
+    for kind in ("push", "schedule"):
+        assert gates.impact_base(None, producer | {"event": kind}) == (after, before)
+    assert gates.impact_base(None, None) == (after, before)
+    with expected_error(ValueError, match="基準と実行種別"):
+        gates.impact_base(None, producer)
+    with expected_error(ValueError, match="基準と実行種別"):
+        gates.impact_base(before, producer | {"event": "push"})
+    with expected_error(ValueError, match="実行種別"):
+        gates.impact_base(None, producer | {"event": "workflow_dispatch"})
+    with expected_error(ValueError, match="未確定"):
+        gates.impact_base(before, producer | {"sha": before})
+    put(file, helper)
+    with expected_error(ValueError, match="未確定"):
+        gates.impact_base(before, producer)
+    command("checkout", "--", file)
+    with monkeypatch.context() as context:
+        original_git = gates.git
+        context.setattr(
+            gates,
+            "git",
+            lambda *args: "true" if args == ("rev-parse", "--is-shallow-repository") else original_git(*args),
+        )
+        with expected_error(ValueError, match="完全なGit履歴"):
+            gates.impact_base(before, producer)
+    event = tmp_path / "event.json"
+    event_body = {"pull_request": {"head": {"sha": after}, "base": {"sha": before}, "body": good}}
+    event.write_text(json.dumps(event_body))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    assert gates.impact_body(after, before) == good
+    with expected_error(ValueError, match="比較版"):
+        gates.impact_body(after, after)
+    with expected_error(ValueError, match="比較版"):
+        gates.impact_body(before, before)
+    event_body["pull_request"]["body"] = None
+    event.write_text(json.dumps(event_body))
+    assert gates.impact_body(after, before) == ""
+    event_body["pull_request"]["body"] = True
+    event.write_text(json.dumps(event_body))
+    with expected_error(ValueError, match="本文が不正"):
+        gates.impact_body(after, before)
+    event_body["pull_request"]["body"] = good
+    event.write_text(json.dumps(event_body))
+    receipt = report | {
+        "producer": producer,
+        "attempt": 1,
+        "declaration": {
+            "status": "照合済み",
+            "body_sha256": hashlib.sha256(good.encode()).hexdigest(),
+            "classification": valid["classification"],
+            "links": valid["links"],
+        },
+    }
+    directory = tmp_path / "pr-impact-artifact"
+    directory.mkdir()
+    saved = directory / "pr-impact.json"
+    saved.write_text(gates.impact_bytes(receipt))
+    monkeypatch.setenv("VERIFIED_COMMIT", after)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+
+    def replay(out):
+        # 本体の直接関数追跡を実Gitから再計算する。全製品registryを要するG1の代りに
+        # この隔離正本では同じ宣言検査とreceiptを構成する。
+        assert out != directory
+        fresh = pr_impact(before, after)
+        body = gates.impact_body(after, before)
+        declare = validate_impact_declaration(body, registry, tests, registry, tests)
+        validate_direct_impact(body, declare, fresh)
+        data = fresh | {
+            "producer": producer,
+            "attempt": 1,
+            "declaration": {
+                "status": "照合済み",
+                "body_sha256": hashlib.sha256(body.encode()).hexdigest(),
+                "classification": declare["classification"],
+                "links": declare["links"],
+            },
+        }
+        (out / "pr-impact.json").write_text(gates.impact_bytes(data))
+
+    with monkeypatch.context() as context:
+        context.setattr(gates, "references", replay)
+        gates.verify_impact_saved(saved, 1)
+        for bad_receipt in (
+            receipt | {"source": before},
+            receipt | {"base": after},
+            receipt | {"producer": producer | {"run": "8"}},
+            receipt | {"attempt": 2},
+            receipt | {"full": report["full"] | {"untraced": []}},
+            receipt | {"declaration": receipt["declaration"] | {"status": "未検証"}},
+            receipt | {"declaration": receipt["declaration"] | {"body_sha256": "0" * 64}},
+        ):
+            saved.write_text(gates.impact_bytes(bad_receipt))
+            with expected_error(ValueError, match="独立再計算"):
+                gates.verify_impact_saved(saved, 1)
+        saved.write_text(gates.impact_bytes(receipt))
+        event_body["pull_request"]["body"] = good + "\n追記した説明"
+        event.write_text(json.dumps(event_body))
+        with expected_error(ValueError, match="独立再計算"):
+            gates.verify_impact_saved(saved, 1)
+        event_body["pull_request"]["body"] = good
+        event.write_text(json.dumps(event_body))
+        for wrong_attempt in (0, 2, True):
+            with expected_error(ValueError, match="試行"):
+                gates.verify_impact_saved(saved, wrong_attempt)
+        context.delenv("VERIFIED_COMMIT")
+        with expected_error(ValueError, match="試行"):
+            gates.verify_impact_saved(saved, 1)
+        context.setenv("VERIFIED_COMMIT", after)
+        extra = directory / "extra.json"
+        extra.write_text("{}")
+        with expected_error(ValueError, match="余剰"):
+            gates.verify_impact_saved(saved, 1)
+        extra.unlink()
+        saved.unlink()
+        with expected_error(ValueError, match="欠落"):
+            gates.verify_impact_saved(saved, 1)
+        saved.symlink_to(event)
+        with expected_error(ValueError, match="欠落"):
+            gates.verify_impact_saved(saved, 1)
+        saved.unlink()
+        saved.write_text(gates.impact_bytes(receipt))
+        alias = tmp_path / "impact-link"
+        alias.symlink_to(directory, target_is_directory=True)
+        with expected_error(ValueError, match="欠落"):
+            gates.verify_impact_saved(alias / "pr-impact.json", 1)
+        with expected_error(ValueError, match="欠落"):
+            gates.verify_impact_saved(directory / "wrong.json", 1)
+    # ソースの意味が変わらない移動は除外するが、未知資材や読取不能は全量に残す。
+    put(file, "# comment\n\n" + Path(file).read_text())
+    moved = commit("Move only")
+    clean = pr_impact(after, moved)
+    assert not clean["required"] and not clean["full"]["changes"]
+    put("packages/backend/src/broken.py", "def ???\n")
+    broken = commit("Malformed source")
+    assert pr_impact(moved, broken)["full"]["unparsed"] == ["packages/backend/src/broken.py: SyntaxError"]
+
+
+def test_pr_impact_declaration(expected_error, tmp_path, monkeypatch):
     """機能追加・変更を要件・検査先に結び付け、影響なしの根拠欠落や受入IDの付け漏れを拒否する。"""
     previous = {"PUB": {"operations": ["POST /items"], "conditions": {"PUB-001": "test_save"}}}
     current = {
@@ -561,6 +765,8 @@ def test_pr_impact_declaration(expected_error):
     }
     assert {"reason_changed", "dependency_reason_changed", "validate_impact_declaration"} <= calls
     assert "要件対応：" in Path(".github/pull_request_template.md").read_text()
+    assert "validate_direct_impact" in calls and "pr_impact" in calls
+    check_product_pr_impact(tmp_path, monkeypatch, expected_error)
 
 
 def test_typed_and_browser_history_candidates(tmp_path, monkeypatch):

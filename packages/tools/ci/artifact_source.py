@@ -27,7 +27,15 @@ def producers(jobs, attempt):
     return data
 
 
-def report_sources(jobs, attempt, *, require_native=False, require_native_pure=False, require_native_parts=False):
+def report_sources(
+    jobs,
+    attempt,
+    *,
+    require_native=False,
+    require_native_pure=False,
+    require_native_parts=False,
+    require_pr_impact=False,
+):
     """既存の配布証跡と独立計測を紐付け、以前の公開済み生成元台帳との互換性を保つ。"""
     if not {"architecture", "replay"} <= jobs.keys():
         raise ValueError("独立計測の生成元が不足しています。")
@@ -52,12 +60,38 @@ def report_sources(jobs, attempt, *, require_native=False, require_native_pure=F
     )
     coverage = producer_output("architecture", jobs["architecture"], attempt)
     cli = producer_output("replay", jobs["replay"], attempt)
-    reachability = producer_output("references", jobs["references"], attempt)
+    references = jobs["references"]
+    output = references["outputs"]
+    reachability = producer_output(
+        "references",
+        references | {"outputs": {key: output[key] for key in ("artifact", "digest", "attempt")}},
+        attempt,
+    )
     optional = (
         {"native_coverage": producer_output("native-coverage", jobs["native-coverage"], attempt)}
         if "native-coverage" in jobs
         else {}
     )
+    if require_pr_impact or {"impact_artifact", "impact_digest"} & output.keys():
+        if not {"impact_artifact", "impact_digest"} <= output.keys():
+            raise ValueError("PR影響証跡の生成元が不足しています。")
+        impact = producer_output(
+            "pr-impact",
+            references
+            | {
+                "outputs": {
+                    "artifact": output["impact_artifact"],
+                    "digest": output["impact_digest"],
+                    "attempt": output["attempt"],
+                }
+            },
+            attempt,
+        )
+        if int(impact["attempt"]) != attempt:
+            raise ValueError("PR影響証跡の過去試行を採用できません。")
+        if impact["digest"].removeprefix("sha256:") == reachability["digest"].removeprefix("sha256:"):
+            raise ValueError("PR影響証跡と到達性のハッシュが重複しています。")
+        optional["pr_impact"] = impact
     if "native-pyodide-unit" in jobs:
         pure = producer_output("native-pyodide-unit", jobs["native-pyodide-unit"], attempt)
         if int(pure["attempt"]) != attempt:
@@ -165,6 +199,7 @@ if __name__ == "__main__":
             require_native=os.getenv("NATIVE_PRODUCER_REQUIRED") == "1",
             require_native_pure=os.getenv("NATIVE_PURE_PRODUCER_REQUIRED") == "1",
             require_native_parts=os.getenv("NATIVE_PART_PRODUCERS_REQUIRED") == "1",
+            require_pr_impact=os.getenv("PR_IMPACT_PRODUCER_REQUIRED") == "1",
         )
         report = {"source": identity(), "attempt": attempt, **data}
         Path("build/evidence/producers.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

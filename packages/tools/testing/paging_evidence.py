@@ -61,6 +61,7 @@ def base_report(report):
         "version_plan",
         "equivalent",
         "dsql_sql_contract",
+        "metadata_pages",
     }:
         raise ValueError("ページ計測の観測項目が欠落しています。")
     data, plans = report["measurements"], report["plans"]
@@ -222,7 +223,7 @@ def base_report(report):
             *[f"- `{plan}`" for plan in version_plan],
         ]
     )
-    return result + sample_lines(sorted(data.items()))
+    return result + sample_lines(sorted(data.items())) + metadata_report(report["metadata_pages"])
 
 
 def sample_lines(measured):
@@ -485,3 +486,172 @@ def workspace_report(report):
                 f"{row['p95_ms']}|{row['version_rows']['doc']}|"
             )
     return lines + plan_lines(report["plan"]) + sample_lines(measured)
+
+
+def metadata_report(report):
+    """分類付き公開一覧の旧新HTTP同値と、原本・投影・再照合を分けた実測。"""
+    import re
+
+    expected = [
+        [f"{i + 1:032x}", f"{i + 1000:032x}"]
+        for i in range(805)
+        if (i % 2 == 0 or i < 9) and i not in (10, 12) and i % 3 == 0
+    ]
+    positions = {"first": 1, "middle": len(expected) // 20 + 1, "last": math.ceil(len(expected) / 10)}
+    if (
+        not isinstance(report, dict)
+        or set(report) != {"dataset_documents", "object_reads", "dsql_execution", "pages"}
+        or type(report["dataset_documents"]) is not int
+        or report["dataset_documents"] != 805
+        or type(report["object_reads"]) is not int
+        or report["object_reads"] != 0
+        or report["dsql_execution"] is not False
+        or not isinstance(report["pages"], dict)
+        or set(report["pages"]) != positions.keys()
+    ):
+        raise ValueError("分類付きページ計測の欠落または母集団が不正です。")
+    lines = [
+        "#### 分類付き公開一覧の旧新実HTTP計測（PUB-052）",
+        "同一805文書の分類一致を先頭・中間・末尾で旧新交互11回。全HTTP bytes同値、本文読取0。"
+        "SQLiteのSQL返却・復号論理bytesを観測し、実DSQL・物理走査・RPU・実ネットワーク転送量は未測定。",
+        "投影では版原本の取得量を減らすが、候補キーの投影と全候補の物理世代照合は必要。"
+        "総論理bytesやp95、SQL発行数が常に減るとは限らない。",
+        "|頁/比較|SQL|文書原本行|版原本行|版原本bytes|投影行|投影bytes|版再照合行|版再照合bytes|"
+        "版原本+投影bytes|HTTP bytes|p95 ms|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    samples = []
+    plan_lines_ = []
+    comparisons = []
+    for label, page in positions.items():
+        item = report["pages"][label]
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"page", "total", "rows", "costs"}
+            or type(item["page"]) is not int
+            or item["page"] != page
+            or type(item["total"]) is not int
+            or item["total"] != len(expected)
+            or item["rows"] != expected[(page - 1) * 10 : page * 10]
+            or not isinstance(item["costs"], dict)
+            or set(item["costs"]) != {"before", "after"}
+        ):
+            raise ValueError("分類付きページの件数・順序・旧新応答が不正です。")
+        for mode in ("before", "after"):
+            row = item["costs"][mode]
+            if (
+                not isinstance(row, dict)
+                or set(row)
+                != {
+                    "samples",
+                    "elapsed_ms",
+                    "p95_ms",
+                    "sql",
+                    "window_sql",
+                    "projection_sql",
+                    "rows",
+                    "decoded_bytes",
+                    "version_rows",
+                    "version_logical_bytes",
+                    "query_rows",
+                    "query_bytes",
+                    "http_bytes",
+                    "http_sha256",
+                    "plans",
+                }
+                or any(type(row[k]) is not int or row[k] < 1 for k in ("sql", "window_sql", "http_bytes"))
+                or type(row["projection_sql"]) is not int
+                or not 0 <= row["projection_sql"] <= row["window_sql"]
+                or row["sql"] < row["window_sql"] + row["projection_sql"]
+                or not isinstance(row["http_sha256"], str)
+                or not re.fullmatch("[a-f0-9]{64}", row["http_sha256"])
+            ):
+                raise ValueError("分類付きページの観測項目が欠落または不正です。")
+            check_timing(row, 11)
+            positive_counts(row["rows"], row["decoded_bytes"])
+            if any(row["decoded_bytes"][k] < count for k, count in row["rows"].items()):
+                raise ValueError("分類付きページの原本論理bytesが不正です。")
+            if (
+                "doc-summary" in row["rows"]
+                or row["rows"].get("doc") != 407
+                or row["rows"].get("rev") != (405 if mode == "before" else len(expected))
+            ):
+                raise ValueError("分類付きページの候補原本読取りが退行しています。")
+            versions, bytes_ = row["version_rows"], row["version_logical_bytes"]
+            if (
+                not isinstance(versions, dict)
+                or not isinstance(bytes_, dict)
+                or set(versions) != set(bytes_)
+                or any(type(v) is not int or v < 0 for v in versions.values())
+                or any(
+                    type(v) is not int or v < versions[k] or (v == 0) != (versions[k] == 0)
+                    for k, v in bytes_.items()
+                )
+                or versions.get("rev") != 405
+                or any(versions.get(k, 0) != v for k, v in row["rows"].items() if k != "rev")
+            ):
+                raise ValueError("分類付きページの全候補物理世代照合が不足しています。")
+            queries, query_bytes = row["query_rows"], row["query_bytes"]
+            if mode == "after":
+                positive_counts(queries, query_bytes)
+                if (
+                    queries != {"metadata-key": 405}
+                    or query_bytes["metadata-key"] < queries["metadata-key"]
+                    or row["projection_sql"] < 1
+                ):
+                    raise ValueError("分類付きページの投影行・SQLが不足しています。")
+            elif queries != {} or query_bytes != {} or row["projection_sql"] != 0:
+                raise ValueError("分類付きページの旧読取り経路が不正です。")
+            plans = row["plans"]
+            roles = {"window", "revision", "revision-version"} | ({"projection"} if mode == "after" else set())
+            if not isinstance(plans, dict) or set(plans) != roles:
+                raise ValueError("分類付きページの実SQL計画が欠落しています。")
+            for role, alternatives in sorted(plans.items()):
+                if (
+                    not isinstance(alternatives, list)
+                    or not alternatives
+                    or any(
+                        not isinstance(plan, list) or not plan or any(not isinstance(v, str) for v in plan)
+                        for plan in alternatives
+                    )
+                    or len({tuple(plan) for plan in alternatives}) != len(alternatives)
+                ):
+                    raise ValueError("分類付きページの実SQL計画が不正です。")
+                for plan in alternatives:
+                    needle = "kind=? AND id>?" if role == "window" else "kind=? AND id=?"
+                    if not any(
+                        "SEARCH entries USING INDEX" in detail and needle in detail for detail in plan
+                    ) or any("SCAN entries" in detail or "TEMP B-TREE FOR ORDER BY" in detail for detail in plan):
+                        raise ValueError("分類付きページの実SQLで主キー索引が利用されていません。")
+                    plan_lines_.append(f"- {label}/{mode}/{role}: " + " / ".join(f"`{detail}`" for detail in plan))
+            projected = query_bytes.get("metadata-key", 0)
+            rev_bytes = row["decoded_bytes"]["rev"]
+            lines.append(
+                f"|{label}/{mode}|{row['sql']}|{row['rows']['doc']}|{row['rows']['rev']}|{rev_bytes}|"
+                f"{queries.get('metadata-key', 0)}|{projected}|{versions['rev']}|{bytes_['rev']}|"
+                f"{rev_bytes + projected}|{row['http_bytes']}|{row['p95_ms']}|"
+            )
+            samples.append((f"metadata-{label}/{mode}", row))
+        before, after = item["costs"]["before"], item["costs"]["after"]
+        if (
+            before["http_bytes"] != after["http_bytes"]
+            or before["http_sha256"] != after["http_sha256"]
+            or before["window_sql"] != after["window_sql"]
+            or before["version_rows"] != after["version_rows"]
+            or before["version_logical_bytes"] != after["version_logical_bytes"]
+            or after["decoded_bytes"]["rev"] >= before["decoded_bytes"]["rev"]
+            or after["sql"] > before["sql"] + after["projection_sql"]
+        ):
+            raise ValueError("分類付きページの旧新HTTP応答・原本削減・SQL上限が不一致です。")
+        old_bytes = before["decoded_bytes"]["rev"]
+        new_bytes = after["decoded_bytes"]["rev"] + after["query_bytes"]["metadata-key"]
+        comparisons.append(
+            f"- {label}: 版原本+投影 {old_bytes}→{new_bytes} bytes ({(new_bytes - old_bytes) / old_bytes:+.1%})、"
+            f"SQL {before['sql']}→{after['sql']}、p95 {before['p95_ms']}→{after['p95_ms']} ms。"
+            "原本行削減とは別の計測結果。"
+        )
+    return (
+        lines
+        + ["旧新の総量比較:", *comparisons, "実際に発行されたSQLの実行計画（SQLite）:", *plan_lines_]
+        + sample_lines(samples)
+    )

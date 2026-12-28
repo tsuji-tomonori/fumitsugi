@@ -427,12 +427,69 @@ def tuple_flow(node, imported, owner):
     return result, tuple(observed)
 
 
+def direct_function_bindings(tree, owner):
+    """同じモジュールの関数と明示from importの単一名だけを候補にする。"""
+    bindings, counts = {}, defaultdict(int)
+    for statement in tree.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            counts[statement.name] += 1
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                bindings[statement.name] = owner + "." + statement.name
+            continue
+        for item in own_scope(statement):
+            if isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)):
+                counts[item.id] += 1
+            elif isinstance(item, (ast.Import, ast.ImportFrom)):
+                for name in item.names:
+                    if name.name == "*":
+                        return {}
+                    counts[name.asname or name.name.split(".")[0]] += 1
+        if isinstance(statement, ast.ImportFrom):
+            bindings.update(import_bindings([statement], owner.rpartition(".")[0]))
+        elif isinstance(statement, (ast.If, ast.Try, ast.With, ast.For, ast.While, ast.Match)):
+            # 条件付きの名前束縛の可能性がある場合は新しい必須候補へ昇格しない。
+            for item in ast.walk(statement):
+                if isinstance(item, (*DEFS, ast.MatchAs, ast.MatchStar, ast.MatchMapping, ast.ExceptHandler)):
+                    name = getattr(item, "name", None) or getattr(item, "rest", None)
+                    if name:
+                        counts[name] += 1
+    return {name: target for name, target in bindings.items() if counts[name] == 1}
+
+
+def direct_function_calls(node, bindings):
+    """名前のshadowや反射・型推定を使わない明示呼出だけを取り出す。"""
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return set()
+    local = set()
+    for item in ast.walk(node):
+        if item is node:
+            continue
+        if isinstance(item, (*DEFS, ast.Lambda, ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal)):
+            return set()
+        if isinstance(item, ast.arg):
+            local.add(item.arg)
+        elif isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)):
+            local.add(item.id)
+        elif isinstance(item, (ast.MatchAs, ast.MatchStar, ast.MatchMapping, ast.ExceptHandler)):
+            local.add(getattr(item, "name", None) or getattr(item, "rest", None))
+    return {
+        bindings[item.func.id]
+        for statement in node.body
+        for item in own_scope(statement)
+        if isinstance(item, ast.Call)
+        and isinstance(item.func, ast.Name)
+        and item.func.id in bindings
+        and item.func.id not in local
+    }
+
+
 def scan(path, source):
     """ASTの定義単位の指紋と、実際に現れる参照・HTTP登録を取り出す。"""
     tree = ast.parse(source)
     owner = module_name(path)
     package = owner.rpartition(".")[0]
     outer = import_bindings(tree.body, package)
+    direct_bindings = direct_function_bindings(tree, owner)
     path_bindings = {}
     lines = source.splitlines()
     for assignment in tree.body:
@@ -646,6 +703,8 @@ def scan(path, source):
             source_names=names,
             source_hash_reads=source_identity_paths(walked, constants, bindings, owner),
             tuple_flow=tuple_flow(node, imported, owner),
+            direct_calls=direct_function_calls(node, direct_bindings) if cls is None else set(),
+            direct_function=cls is None and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)),
             text="\n".join(lines[node.lineno - 1 : node.end_lineno]) if getattr(node, "lineno", None) else "",
         )
 
@@ -1470,7 +1529,10 @@ def impact(parent, sha):
             "untraced": [],
             "unparsed": [],
         }
-    before, after = collect(parent), collect(sha)
+    return compare_impact(collect(parent), collect(sha))
+
+
+def compare_impact(before, after):
     a, b = before[4], after[4]
     changed = {ref for ref in a.keys() | b.keys() if a.get(ref) != b.get(ref)}
     changes = {ref: "追加" if ref not in a else "廃止" if ref not in b else "変更" for ref in sorted(changed)}
@@ -1500,3 +1562,86 @@ def impact(parent, sha):
         "untraced": sorted(changed - traced),
         "unparsed": errors,
     }
+
+
+def pr_impact(parent, sha):
+    """静的候補全量を保持し、明示関数呼出の部分集合だけを宣言照合対象にする。"""
+    from packages.tools.ci.history import git
+
+    before, after = collect(parent), collect(sha)
+    full = compare_impact(before, after)
+    direct = defaultdict(lambda: {"test": set(), "symbols": set()})
+    for side in (before, after):
+        nodes, edges, _routes, registry, hashes, errors, _source, _browser, _sources = side
+        product = {
+            symbol
+            for symbol in full["changes"]
+            if symbol in nodes
+            and nodes[symbol]["direct_function"]
+            and nodes[symbol]["path"].startswith("packages/")
+            and not nodes[symbol]["path"].startswith("packages/tools/")
+        }
+        # 原本SHA・資材・公開操作の所属のみ・推定型・実行時dispatchを必須IDへ拡張しない。
+        calls = {
+            name: {
+                target
+                for target in entry["direct_calls"] & edges.get(name, set())
+                if nodes[target]["direct_function"]
+            }
+            for name, entry in nodes.items()
+        }
+        narrow = (nodes, calls, {}, registry, hashes, errors, {}, {}, {})
+        found, _, _ = trace_links(narrow, product)
+        for cid, row in found.items():
+            direct[cid]["test"].update(row["test"])
+            direct[cid]["symbols"].update(row["symbols"])
+    candidates = {cid: {key: sorted(values) for key, values in row.items()} for cid, row in sorted(direct.items())}
+    # 現行登録先が一意のものだけを必須宣言へ接続する。廃止・改名候補を推測しない。
+    nodes, registry = after[0], after[3]
+    current = defaultdict(list)
+    for entry in nodes.values():
+        if entry["path"].startswith("tests/") and entry["symbol"].startswith("test_"):
+            current[entry["symbol"]].append(entry["path"] + "::" + entry["symbol"])
+    required = {}
+    for area in (registry or {}).values():
+        for cid, name in area["conditions"].items():
+            points = current.get(name, [])
+            if cid in candidates and len(points) == 1 and candidates[cid]["test"] == points:
+                required[cid] = points[0]
+    review = {
+        "source": sha,
+        "base": parent,
+        "paths": sorted(git("diff", "--name-only", parent, sha).splitlines()),
+        "scope": "既存静的解析対象の候補全量と明示単一名関数呼出の部分集合。全変更パスは別記。業務意味・検査実行の証明ではない。",
+        "full": full,
+        "direct": candidates,
+        "required": required,
+        "direct_not_required": sorted(candidates.keys() - required.keys()),
+    }
+
+    validate_pr_impact_partition(review)
+    return review
+
+
+def validate_pr_impact_partition(review):
+    """元の分母を維持し、未追跡や宣言対象外を落とした集計を拒否する。"""
+    full = review["full"]
+    linked = {symbol for row in full["links"].values() for symbol in row["symbols"]}
+    untraced = set(full["untraced"])
+    direct = review["direct"]
+    required = review["required"]
+    others = set(review["direct_not_required"])
+    if (
+        len(untraced) != len(full["untraced"])
+        or linked & untraced
+        or linked | untraced != full["changes"].keys()
+        or required.keys() & others
+        or len(others) != len(review["direct_not_required"])
+        or required.keys() | others != direct.keys()
+        or any(
+            cid not in full["links"] or set(row["symbols"]) - set(full["links"][cid]["symbols"])
+            for cid, row in direct.items()
+        )
+        or any(direct[cid]["test"] != [point] for cid, point in required.items())
+    ):
+        raise ValueError("PR影響候補の分母・未追跡・宣言対象の分類が不一致です。")

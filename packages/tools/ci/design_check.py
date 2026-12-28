@@ -43,6 +43,7 @@ INPUTS = (
     "native-guides",
     "native-print",
     "reachability.json",
+    "pr-impact.json",
     "encoder.json",
     "capacity.json",
     "encoder-unit-coverage.json",

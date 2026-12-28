@@ -1857,7 +1857,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     reads, read_bytes, version_reads, version_bytes = Counter(), Counter(), Counter(), Counter()
     query_rows, query_bytes = Counter(), Counter()
     statements = []
-    from tests.paging125 import count_versions, measure
+    from tests.paging125 import count_versions, measure, metadata_pages
 
     decode, decode_summary, sql = store.Store.decode, store.Store.decode_summary, store.Store.sql
 
@@ -1949,6 +1949,20 @@ def test_catalog_pages(checked_response, monkeypatch, request):
         version_bytes,
         query_rows,
         query_bytes,
+        monkeypatch,
+    )
+    receipt["metadata_pages"] = metadata_pages(
+        app,
+        reads,
+        read_bytes,
+        statements,
+        version_reads,
+        version_bytes,
+        query_rows,
+        query_bytes,
+        tags,
+        tag_id,
+        project["id"],
         monkeypatch,
     )
     receipt["original_candidate_bytes"] = original_candidate_bytes
