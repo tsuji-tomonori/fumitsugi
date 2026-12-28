@@ -46,6 +46,8 @@ def evidence(junit, source, attempt):
             "decision_cases": props["decision_cases"],
             "operation_contract": props["operation_contract"],
             "sql_execution": props["sql_execution"],
+            "spec_paths": props["spec_paths"],
+            "regression_run": props["regression_run"],
             **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {

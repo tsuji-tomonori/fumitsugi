@@ -143,10 +143,13 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.history import history
         from packages.tools.ci.obligations import write as obligation_report
         from packages.tools.ci.operation_report import write as operation_report
+        from packages.tools.ci.spec_coverage import write as spec_coverage
 
         write(out)
         history(out)
         graph = obligation_report(out, infrastructure)
+        spec_coverage(out, graph)
+        links.append(("仕様網羅と生成した回帰", "spec-coverage.md"))
         decision_report(out, graph)
         links.append(("判定表と独立した業務例", "decision-space.md"))
         links.append(("主張・実行箇所・検証義務の逆引き", "obligations.md"))
