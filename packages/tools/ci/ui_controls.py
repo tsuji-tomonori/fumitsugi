@@ -141,7 +141,11 @@ def inspect(trees):
         }
         calls = {node.func for node in ast.walk(tree) if isinstance(node, ast.Call)}
         for node in ast.walk(tree):
-            if path not in SPECIAL and unregistered(node, imported, calls):
+            if (
+                path not in SPECIAL
+                and isinstance(node, (ast.ImportFrom, ast.Attribute, ast.Name, ast.Call))
+                and unregistered(node, imported, calls)
+            ):
                 raise ValueError(f"汎用ボタンの直接生成です。{path}:{node.lineno}")
             if isinstance(node, ast.Call) and (found := classified(node, names)):
                 rows.append([path, node.lineno, *found])
