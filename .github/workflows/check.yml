@@ -156,8 +156,14 @@ jobs:
           git -C "$LEAN4LEAN" checkout --detach FETCH_HEAD
           (cd "$LEAN4LEAN" && lake build Main)
           uv run --locked python -m packages.tools.ci.lean_proofs build/lean-proofs.json --base "$base"
-          postgres=$(pg_config --bindir)
+          postgres=""
+          if command -v pg_config >/dev/null; then postgres=$(pg_config --bindir); fi
+          if [[ ! -x "$postgres/initdb" ]]; then
+            postgres=$(find /usr/lib/postgresql -type f -path '*/bin/initdb' -executable -printf '%h\n' | sort -V | tail -n 1)
+          fi
+          test -n "$postgres"
           test -x "$postgres/initdb"
+          test -x "$postgres/pg_ctl"
           uv run --locked python -m packages.tools.ci.sql_proofs build/sql-meaning.json --postgres "$postgres"
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
         run: uv run --locked pytest -q --junitxml=build/model-joint-graph-native.xml tests/test_approval_graph.py::test_joint_graph_native_off_transition
