@@ -4,8 +4,11 @@ import json
 import os
 import runpy
 import shlex
+import signal
+import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import yaml
 
@@ -168,22 +171,32 @@ jobs:
         entries.inventory(tmp_path)
 
 
-def test_local_portal_isolation(monkeypatch):
+def test_local_portal_isolation(monkeypatch, expected_error):
     """ローカル起動で合成用サーバーに認証値と外部の保存先を渡さず、終了時に一時データを消去する。"""
     sessions = []
+    server = MagicMock()
+    server.wait.side_effect = [0, KeyboardInterrupt(), 1]
+    server.__enter__.return_value = server
 
-    def simulate(command, env, check):
-        assert command == [sys.executable, "-m", "tests.e2e.server"] and check
+    def simulate(command, env, start_new_session):
+        assert command == [sys.executable, "-m", "tests.e2e.server"] and start_new_session
         assert set(env) == {"HOME", "PATH", "WIKI_DB", "WIKI_OBJECTS", "AWS_EC2_METADATA_DISABLED"}
         assert env["AWS_EC2_METADATA_DISABLED"] == "true" and env["PATH"] == os.defpath
         folder = Path(env["HOME"])
         assert folder.is_dir() and Path(env["WIKI_DB"]).parent == Path(env["WIKI_OBJECTS"]).parent == folder
         Path(env["WIKI_DB"]).write_text("fixture")
         sessions.append(folder)
+        return server
 
     monkeypatch.setenv("DSQL_HOST", "unavailable.invalid")
     monkeypatch.setenv("WIKI_DB", "external.sqlite")
-    monkeypatch.setattr(local_portal.subprocess, "run", simulate)
+    monkeypatch.setattr(local_portal.subprocess, "Popen", simulate)
     local_portal.run()
-    runpy.run_path(local_portal.__file__, run_name="__main__")
-    assert len(set(sessions)) == 2 and all(not root.exists() for root in sessions)
+    with monkeypatch.context() as cli:
+        cli.setattr(signal, "signal", MagicMock())
+        runpy.run_path(local_portal.__file__, run_name="__main__")
+        assert signal.signal.call_args.args == (signal.SIGTERM, signal.default_int_handler)
+    assert server.terminate.call_count == 1
+    with expected_error(subprocess.CalledProcessError):
+        local_portal.run()
+    assert len(set(sessions)) == 3 and all(not root.exists() for root in sessions)

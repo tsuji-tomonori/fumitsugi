@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
-import yaml
+from packages.tools.ci.development import definition
 
 ROOT = Path(__file__).resolve().parents[3]
 ACTIONS = {
@@ -107,13 +107,6 @@ def commands(root, files, source):
     return result
 
 
-def definition(source):
-    data = yaml.safe_load(source)
-    if not isinstance(data, dict):
-        raise ValueError("設定には名前付きの項目が必要です。")
-    return data
-
-
 def tasks(root, files):
     raw = definition((root / "Taskfile.yml").read_text())["tasks"]
     if raw.keys() != ACTIONS.keys():
@@ -189,7 +182,7 @@ def workflows(root, files):
         source = (root / name).read_text()
         workflow = definition(source)
         jobs = workflow["jobs"]
-        entries = {}
+        entries: dict[str, list[dict]] = {}
         env = dict(workflow.get("env", {}))
         bindings("", env)
         for key, job in jobs.items():

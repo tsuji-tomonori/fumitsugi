@@ -230,10 +230,17 @@ def inspect_checks(rules, tests, graph):
     return results
 
 
+def definition(source):
+    data = yaml.safe_load(source)
+    if not isinstance(data, dict):
+        raise ValueError("設定には名前付きの項目が必要です。")
+    return data
+
+
 def collect(graph):
     rules = validate(*declarations())
     paths, tests = inventory()
-    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    workflow = definition(Path(".github/workflows/check.yml").read_text())
     return dict(
         source=graph["source"],
         attempt=graph["attempt"],
