@@ -511,7 +511,7 @@
     "QA-564": ["tests/architecture/test_static_checks.py::test_static_areas", 1, 18, 6, "324ab16ce0258ae5a4fa04ec03fc876f5673804762779c5528c4f9e8cb2db135"],
     "QA-565": ["tests/architecture/test_static_checks.py::test_static_diagnostics", 1, 9, 7, "3a8e5ff97a69ae537083df787de17e03eab657e7d17a9b1a44bb3788caf9b874"],
     "QA-566": ["tests/architecture/test_static_checks.py::test_static_record", 1, 7, 16, "f6562c67ea7266e0a5bf12894b99371e6780010afddd20dc39b318d98e64a9b8"],
-    "QA-567": ["tests/architecture/layout/test_boundaries.py::test_layout_http", 1, 14, 1, "676c8ac1c70cfad6207191609532f8ce21977988f88ceb4769968836b1cb0ec5"],
+    "QA-567": ["tests/architecture/layout/test_boundaries.py::test_layout_http", 4, 16, 1, "d61d1bdf2e8180201aa9d4dc5c3f22f0f780ef7131e8d131412ff9b16dd1017f"],
     "QA-568": ["tests/architecture/layout/test_boundaries.py::test_layout_routes", 1, 8, 1, "6b2bc5ecbaa6c71d3544ac33834fe10eb16ff5f21cca1bf9a093ed3eacc6db4b"],
     "QA-569": ["tests/architecture/layout/test_boundaries.py::test_indexed_citations", 1, 10, 0, "d9bf9a317b4d69b8fe95fb29bbfb252b863353b4693a193744e1534d5bb08bea"],
     "UI-001": ["tests/architecture/test_portal.py::test_required_fields_match_models", 1, 14, 0, "19a8eefb258d835472f3b430e40e58dbde58a1a9e6f1d8bcdb80258c130bb46e"],
