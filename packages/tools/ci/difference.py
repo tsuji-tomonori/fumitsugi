@@ -8,8 +8,9 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+from packages.tools.ci.development import COMPARISON, POLICIES
 from packages.tools.ci.gates import git, selection
-from packages.tools.ci.obligation_scope import digest, unique
+from packages.tools.ci.obligation_scope import LOCK, digest, unique
 from packages.tools.ci.provenance import identity
 from packages.tools.ci.suite_layout import SUITES
 
@@ -22,7 +23,11 @@ DOCS = {
     ARCH + "test_verification.py",
     ARCH + "test_quality_gates.py",
 }
-RULE = "verification-architecture-1"
+REGISTRIES = {
+    LOCK.as_posix(): {ARCH + "test_obligations.py", ARCH + "test_quality_gates.py"},
+    **{path: DOCS | {ARCH + "test_python_policy.py"} for path in (*POLICIES, COMPARISON)},
+}
+RULE = "verification-architecture-2"
 SCOPE = "過去の観測は分割順序だけに使用。異なるSHA・同一tree・再試行とも判定、計測値、配備資材は流用しない。"
 
 
@@ -96,7 +101,10 @@ def split(paths, observed):
     paths = set(paths)
     docs = paths & GUIDES
     priority = set(DOCS) if docs else set()
-    unknown = paths - docs - set(SUITES)
+    records = paths.intersection(REGISTRIES)
+    for path in records:
+        priority.update(REGISTRIES[path])
+    unknown = paths - docs - records - set(SUITES)
     modules = {p for p in unknown if p.startswith("packages/") and p.endswith(".py")}
     if not paths or unknown - modules or not observed:
         return {"full": SUITE}, [], "比較不能・依存変更・影響不明"
@@ -109,7 +117,7 @@ def split(paths, observed):
                 direct.add(node.partition("::")[0])
     if hits != modules:
         return {"full": SUITE}, [], "変更した実装の観測不足"
-    if code := sorted(paths - docs):
+    if code := sorted(paths - docs - records):
         priority.update(selection(code)["impacted_suites"])
     priority.update(direct)
     priority.update(paths)
