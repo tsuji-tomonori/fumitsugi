@@ -469,7 +469,11 @@ def controls(doc, book, editor, latest_href, enabled):
         ],
         chart_preview,
     )
-    editor.native_inline.commit = lambda table: update_table(table, rebuild=False)
+
+    def commit_inline(table):
+        return update_table(table, rebuild=False)
+
+    editor.native_inline.commit = commit_inline
     editor.native_inline.expand = grid_editor.open
 
     def open_grid(_event):

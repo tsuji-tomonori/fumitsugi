@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import yaml
 
-from packages.tools.ci import assurance, requirements
+from packages.tools.ci import assurance, python_policy, requirements
 from packages.tools.ci.registry import catalog
 from packages.tools.ci.suite_layout import SUITES
 from packages.tools.design_docs import save
@@ -48,8 +48,8 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "281176b24140ff392cd6a13a2e3a1d288791154434f1d0335f56978d3e5ec207"
-REFERENCE_DIGEST = "c13328eabfc524e57432cd975feb29527e99f2fa44c4fa89fdf1028ecdfb0e42"
+RULE_DIGEST = "df4515baa663f762d7707b0296d532da887fb519dc02eab8fb44b4f052255a2b"
+REFERENCE_DIGEST = "a4ea9093419c36e13801bcb2e772c237df68f0e52e9b89914f08a5c3217bf96d"
 
 
 def checksum(data):
@@ -147,9 +147,13 @@ def suppression_checks(source, path):
         for alias in n.names
     }
     for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Attribute) and dec.attr in {"skip", "xfail"}:
+                    raise ValueError(f"追跡先と理由がない試験の除外です。{path} L{dec.lineno}")
         if not isinstance(node, ast.Call):
             continue
-        name = ast.unparse(node.func).split(".")[-1]
+        name = getattr(node.func, "id", getattr(node.func, "attr", ""))
         method = aliases.get(name, name)
         if method not in ("skip", "skipif", "importorskip", "xfail"):
             continue
@@ -237,6 +241,7 @@ def collect(graph):
         files=targets(rules, paths),
         steps=assigned(rules, workflow["jobs"]),
         checks=inspect_checks(rules, tests, graph),
+        syntax=python_policy.inspect_all(paths, tests),
     )
 
 
@@ -250,6 +255,7 @@ def details(data):
     yield ""
     yield header(data)
     yield "[完了条件と検査・工程・適用ファイルからの逆引き](development-done.md)"
+    yield "[配布Pythonの責務・規模と個別上限](development-python.md)"
     yield ""
     yield "出典は一般原則や計測方法の参考資料。固有の数値と適用範囲の根拠は規則ごとに示す。"
     for key, row in data["rules"].items():
@@ -318,4 +324,5 @@ def write(out, graph):
     data = collect(graph)
     save(out / "development-rules.md", details(data))
     save(out / "development-done.md", done(data))
+    python_policy.write(out, data["syntax"])
     (out / "development-rules.json").write_text(json.dumps(data, ensure_ascii=False, sort_keys=True) + "\n")

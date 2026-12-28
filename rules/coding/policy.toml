@@ -29,3 +29,67 @@ step = "書式と型を検査"
 command = "packages.tools.testing.type_detection"
 basis = "project"
 threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-056"
+name = "配布するモジュールと関数の規模と分岐を上限内に保つ"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "複数の責務が混ざり変更に伴う検査が漏れる"
+reason = "構文木で責務分割を検討する範囲を抽出して個別に確認する"
+exception = "既存の超過は構文実測表に示す関数とモジュールに限定する"
+positive = "末尾行・分岐数・関数長が上限と一致"
+negative = "1超過と登録上限の無断変更"
+conditions = ["QA-561", "QA-563", "QA-001", "QA-002", "QA-003", "QA-034", "QA-049", "QA-100"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "継手の850最終行と65分岐を同じ構文単位で比較できるよう採る。関数320行は画面遷移関数315行を含め、構成とグリッドの既存大関数だけを個別確認するための運用値。いずれも外部標準や研究が最適値を裏付けた数ではない。"
+
+[[rule]]
+id = "DEV-057"
+name = "関数とクラスを区別できる英語名を使い、テストの目的を日本語で記述する"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py", "tests/**/*.py"]
+risk = "処理の入口や検査の目的を特定しにくい"
+reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
+exception = "引数に直接渡す無名関数と生成した配布資材は別名を強制しない"
+positive = "名前付き関数と説明・理由をともなう試験"
+negative = "名前付きlambda・説明欠落・理由のない除外"
+conditions = ["QA-562", "QA-563", "QA-559"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "pep8"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-058"
+name = "例外を握りつぶさず具体的な処理を実装する"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "処理の失敗を結果なしと誤認する"
+reason = "例外節を検査し、広い捕捉に続く空結果と未実装例外を拒否する"
+exception = "既に診断を集約する旧版固定の数式処理だけを構文実測表に示す"
+positive = "限定した回復と記録した障害"
+negative = "空の捕捉と障害を記録しない空結果"
+conditions = ["QA-562", "QA-563"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "pep8"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-059"
+name = "HTTP処理から直接の同期ファイル操作を排除し、外部通信には有限の期限を置く"
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py"]
+risk = "外部サービスの停止で受付処理が終了しない"
+reason = "ルート関数の直接呼出しとPythonの外部HTTP接続・単発要求の引数を構文から調べる"
+exception = "保存先アダプター、SDKの再試行設定、ブラウザー固有の通信は各担当の実装検査で確認する"
+positive = "有限の正の秒数と保存先アダプターへの委譲"
+negative = "タイムアウト欠落と受付中のファイル走査"
+conditions = ["QA-562", "QA-563"]
+job = "architecture"
+step = "全パッケージの配置・依存・生成規約を検査"
+command = "pytest -q tests/architecture"
+basis = "ssdf"
+threshold = "0秒や無限大は待ち時間の上限として使えない。具体的な秒数を一律には指定しない。"
