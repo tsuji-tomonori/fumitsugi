@@ -546,7 +546,9 @@ def test_writer_journey_receipt(expected_error):
             4
         ].remove("INSERT outbox"),
         lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked")[4].remove("SELECT group"),
-        lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked")[4].append("INSERT outbox"),
+        lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked")[4].append(
+            "INSERT outbox"
+        ),
         lambda rows: next(row for row in rows if row[5] == "writer-publication-revoked").__setitem__(3, 201),
     ):
         altered = copy.deepcopy(events)
