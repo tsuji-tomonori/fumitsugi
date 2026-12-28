@@ -1,0 +1,5287 @@
+{
+  "0006153b4c999d59ad2eb777d91f29af7995a1be836278be6449f2db0166d4cb": {
+    "owner": "reader_ai.reader_panel",
+    "call": "state.get('reader_panel_open', False)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "025367c57a81d4eded27f2775c6aa2c9020ccf513bcc315cc3e216c3ff62e70a": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p('参照元の閲覧権限を確認できませんでした。もう一度質問してください。' if turn.get('unverified') else '引用した版を参照できません。', role='status')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "body",
+        "not (result := turn.get('result'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "039d6b8bab68f56d9bff34d358318cbd51c60b992a8e4c224591f9503045029e": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-sheet', on_change=self.switch_sheet, aria_required='true', aria_describedby='native-export-status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "043093a48b07ab85284be73ba84a19e0dcf6ad03f11648ac400eb0f7b59d030a": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-columns', type='text', on_input=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "04653d32f88e6a3048d5e08d2d8f775d1ac0f40a8acfab2db86564b1b7efcbb2": {
+    "owner": "reader.reader",
+    "call": "t.div(classes='reading-layout')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "0466d3f33fc50de1d16271f3d717b7680d8f40f10ad64fb2bdd8d6dc0ceaefe0": {
+    "owner": "app.documents",
+    "call": "t.strong(row['title'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('requires_request')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "047b34923729028550fc783f982cad6510bec9fd0ae3a282488263d82f62760e": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "t.small(classes='reader-file-status', data_reader_attachment=name, data_file_transfer='idle', hidden=True, aria_hidden='true')",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "063b9e18f439437f0896c99b22583acacb45625cde18f264f116e3c6a0f708a6": {
+    "owner": "app.documents",
+    "call": "button('検索', filter_documents, style='primary', validate=True, preserve_on_error=True)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "06c6c752c9d4629aa23f6d5b07befe0f8f126d242a1f840e5760e0116f1d0513": {
+    "owner": "app.documents",
+    "call": "t.span(' · '.join(row['metadata'].values()))",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('metadata')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "070d0964e3614f1ec29770c426443bfcf31ee1df9bed561deb40e031027d2395": {
+    "owner": "reader.reader",
+    "call": "enumerate(doc['sections'])",
+    "context": [
+      [
+        "For",
+        "iter",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-source', hidden=True)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "0750c19025f29ac21cabf145b54aa85c043d171bd9ee08433186752f8055b895": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p('引用箇所：' + (ref.get('range') or 'グラフ数値表') + (' · 元表 ' + (ref.get('source_sheet_name') or '') + ' ' + ref['source_range'] if ref.get('source_range') else ''))",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ],
+      [
+        "If",
+        "body",
+        "(ref := hit.get('native'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "09074728e089b88b38a4024394eeb445047fc97d29fd3e6c621b814b8641e1c0": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-' + key, type='checkbox', checked=True, on_change=self.invalidate)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('fit', '用紙の横幅に合わせる'), ('repeat', '各ページに1行目の見出しを繰り返す'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "091723efdce0f4c95571e1acc063dcfab8509a2450459aaae34997e27ff3121f": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "required_label('native-export-margin', '余白（5〜30mm）')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "09369f25edee76368a2d760ab1ad5a1346bda99f9b4b6d12e0335d781df9e027": {
+    "owner": "reader_ai.reader_panel",
+    "call": "state.get('reader_question', '')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "0a0acf44d5c59c7daa7873f229180c5966d8a5b847911a4cf97e623b1eee96f2": {
+    "owner": "workspace.content",
+    "call": "doc.get('id')",
+    "context": [
+      [
+        "If",
+        "test",
+        "not work and scope == 'reader' and doc.get('spreadsheet') and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "0a462ab5d617234123315b70f6894b035804e5fe4003105dd661e36a7c92563c": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('改ページを始める出力順の行 (例 4,7)', for_='native-export-breaks')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "0a9fcf105dc7d9c6acb71cb5f1793c4b066783b67b20f43c08f22935700fb046": {
+    "owner": "reader.reader",
+    "call": "choose_heading(state, n)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)",
+      "t.nav(aria_label='文書の目次')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "0aaee6343d741ef18ceec87b9f1060576fd98b86d58a8655e7af86388b84ed71": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('UTF-8 BOM付き', value='utf-8-sig')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-encoding', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "0b6fbefe7525be7dd5491d5dd917fa310e37087a7373bdbce0b651f29539a0f4": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "self.run('preview')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "0eeba03ca46faff214e11120b2f711ebba675b92024f4027f6d30e0204d4501c": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-ack', type='checkbox', on_change=self.consent_changed, aria_required='true', aria_describedby='native-export-status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "100a743237c077115ed2bfc100345fa3e0cba24612dadb810c2dca39f5d588bb": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.div(classes='reader-turn')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "11c71ac292edae1bc9d26946c116d3e1799fd99f57493bea5d01d611d36bfa0b": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "asyncio.ensure_future(perform(fetch_and_show, (trigger, feedback), trigger, keep_view=True))",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "11f4017bce41f45f76e31f54e564a000bf0edef7c181e314bd71904baa5df851": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-encoding', on_change=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-encoding', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "152cd9442746d080db02c57220ac61b1eb9843cd0a430788bf1cbe06fcca4659": {
+    "owner": "app.documents",
+    "call": "notifications()",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1989fb8839d69c448edb0b0c8f518bab7d392cd30c0a7b78a5e9c5b71815e8c4": {
+    "owner": "reader_ai.reader_panel",
+    "call": "ref.get('range')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ],
+      [
+        "If",
+        "body",
+        "(ref := hit.get('native'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1ba2795d1c69479c79dca2cbd4bc56fa2924df286c909b89e823c52daee63d3d": {
+    "owner": "reader_ai.reader_panel",
+    "call": "button('引用した版と節を開く', select_citation, result, hit)",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "1be375c78778bf7a0299d9d853b6e3578b5faa22d661e263d402b80e0552c630": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p('質問を入力してください。', id='validation-for-reader-question', classes='required', hidden=True, role='status', data_inline_validation='true', data_required_hint='質問を入力してください。')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "1d0950472f521fdb12e6b378a70013d6d3a8c6ef44c8f21ceba11a856da31216": {
+    "owner": "app.documents",
+    "call": "state.get('list_url')",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1d153aba5a2e16e7cac35cd43ddf2b7828768934c2967a9a0ca32118495fd75a": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('横', value='landscape')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-orientation', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "1dbbd70b4645c58cdcdb33238cc6dbbc0af6e7af0c61fe492ef696acdf32f88d": {
+    "owner": "app.documents",
+    "call": "state.get('space')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters or state.get('space')"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1df1edae363f310cda3fb36ab45294c660a94f3ee9aa7e6a7330f49b6a03f4ed": {
+    "owner": "app.documents",
+    "call": "link('最新の一覧を開く', address('公開通知'))",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['cursor']"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "1e48b881d0597dadb00bde1520f27f7e8d9fe85c17a609a3b14b7e7133ce495e": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p(result['answer'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "else",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "1f84717a89df905933f9f6ca3389574819293bad0bf172b80c85281e64bf8bd7": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "status.scrollIntoView(False)",
+    "context": [
+      [
+        "If",
+        "body",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ],
+      [
+        "If",
+        "body",
+        "bounds.bottom > 0 and bounds.top < limit and (status.getBoundingClientRect().bottom > limit)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1fa681071b66384572dcd06047f6e40f32dcb9ddb89004e31895b7a62c7c0afa": {
+    "owner": "workspace.attachment_list",
+    "call": "details.get(name)",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ],
+      [
+        "If",
+        "test",
+        "(item := details.get(name))"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "1fc2ce772ff9cac8ef8e2489479a68f2c9529535f5e6900b05f6304f608cf5b1": {
+    "owner": "app.reader_side",
+    "call": "t.div(classes='panel', aria_label='文書の添付')",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='panel', aria_label='文書の添付')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "20bb9eca2cb7a93513d376c06c6994188e36dcf030a596777c7352ca3a276f89": {
+    "owner": "reader.drawer_controls",
+    "call": "open_drawer(state, doc, name)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(kind, label)",
+        "(('toc', '目次'), ('ai', 'AI'))"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "2197d5be772992577b7e1d40fa17f3ac228a56ef706deef88165ece71af2ea0e": {
+    "owner": "app.documents",
+    "call": "reader(view, lambda data: content(data, show_attachments=False, show_revision=False), reader_side, reader_panel, state)",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "22c5ce6e0ae4241561660909fd0fb104f9514e0741ac6c17c6e0b6d530a6a951": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.span('* ', classes='required', title='出力時必須', aria_hidden='true')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "23ffaf5a0c4e0d3468a64a269e8a856dc1b306ae2122c7aba0427f5efade40c5": {
+    "owner": "reader.reader",
+    "call": "doc.get('published_on')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row reader-metadata')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "244b14c1296660ce10cc61eb395524e880831e1fd273282e80b5d13e1f0eefab": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.p(f'{self.title} / 表示中の公開版 {self.revision}。保存データは変更しません。')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "24c54cbd700c82e66b3572aa78a05050f6d9e7c069952c9b9f4d4cb17466de20": {
+    "owner": "reader.reader",
+    "call": "switch_mode(True)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "256a03efbe8a74a2e1f566d764bd3bec4684ac98bf45e921bf3e9de2131bd545": {
+    "owner": "app.documents",
+    "call": "row.get('organizations')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "test",
+        "row.get('organizations')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "28533e7bf8265c547627bf3d4f25e8b2cb12e44b75a22329fef25d2b2dd233ca": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.option('閲覧できるすべての公開文書', value='all', selected=all_documents)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.select(id='reader-scope', on_change=select_scope)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "2944ca1f99c5ad3103e37680b68d4598fceab11caed8ce3cb549b9506a9e567c": {
+    "owner": "app.documents",
+    "call": "link('一覧に戻る', state.get('list_url') or address(page))",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "2954c04e3cf41ab6d25dffbff3d2f9a676fe2fdce4ef5d45900a1298db4c7cd5": {
+    "owner": "app.documents",
+    "call": "bool(state['query'] or state['metadata_filter'])",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "2c86a12ce85fe953e58109191d256e2e9ef721804ceeab1532cdbb12cdb80610": {
+    "owner": "reader.drawer_controls",
+    "call": "doc.get('attachments')",
+    "context": [
+      [
+        "If",
+        "test",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "2cde7a53ae9eaefd4afec816222067b902d3263a9a4ed539e8d49a26231aebc2": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "scope.querySelectorAll('[data-reader-attachment]')",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "2dc25728f016e8d6132266bacf19a57c0abad02b03e0b83d31b3122acf0d326d": {
+    "owner": "app.documents",
+    "call": "state.get('space')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "test",
+        "has_filters or state.get('space')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "2fda4ae9bb8678c78756513199e826930d5b10eb8968879e5e0e2885fbb8e67d": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('値のみ・書式を保持', value='value')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-formula', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "306e4bfca74366d6e5556b072eb467ddfdf406b07568cdf1370621010897fb3b": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "any((not s.get('hidden') for s in table['sheets']))",
+    "context": [
+      [
+        "For",
+        "body",
+        "table",
+        "self.book['tables']"
+      ],
+      [
+        "If",
+        "test",
+        "any((not s.get('hidden') for s in table['sheets']))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-table', on_change=self.switch_table, aria_required='true', aria_describedby='native-export-status')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "30da874565ac1c475eef634f321d7dd9e308c4a8d58e21a240bcb1f22330ff74": {
+    "owner": "reader.drawer_controls",
+    "call": "t.button(label, id='reader-open-' + kind, type='button', aria_label=label + 'を開く', aria_haspopup='dialog', aria_expanded='false', aria_controls='reader-drawer', on_click=lambda _, name=kind: open_drawer(state, doc, name))",
+    "context": [
+      [
+        "For",
+        "body",
+        "(kind, label)",
+        "(('toc', '目次'), ('ai', 'AI'))"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "321b9ba1f97c9fb18a2c9c0d9016adc65b0fb6267de9799251cf51ce9a4c2cd3": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "show('loading', '取得中…')",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "33196b930753f4ef10a8d1890c62a0196caaf7f7bbb8dafe2bafc644174af766": {
+    "owner": "workspace.attachment_list",
+    "call": "doc.get('attachment_details', [])",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "34063b66a589b562dc86d7594429114c619aee4cab5f21912b3b984591526c8b": {
+    "owner": "reader_ai.reader_panel",
+    "call": "field('reader-question', '質問を入力', state.get('reader_question', ''), True, required=True, count_characters=True)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "35291ce885df233b59887b0c36de0be6db27b53352725b483184bd013d714bde": {
+    "owner": "app.documents",
+    "call": "address('操作ガイド', role='閲覧する人')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "else",
+        "has_filters or state.get('space')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "3547c15389f669cfaf8c004d99999b8d11788286d655b1c26495c25b5a030c71": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "trigger.getBoundingClientRect()",
+    "context": [
+      [
+        "If",
+        "body",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "3660e66be4cfaca89484375ae5e135f179c4222dc0f5b8e1b63209158cd9e34e": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option(table['name'], value=table['id'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "table",
+        "self.book['tables']"
+      ],
+      [
+        "If",
+        "body",
+        "any((not s.get('hidden') for s in table['sheets']))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-table', on_change=self.switch_table, aria_required='true', aria_describedby='native-export-status')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "385215f60bd41b71d22ae09e822d6ebc3366c3f0275dea318bf1b8ad207a00fe": {
+    "owner": "reader.reader",
+    "call": "draw_side(doc)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "393233fe0535ade4c26687e85e69d5f8c86ba5f15cb9f757a682a06bbdb07207": {
+    "owner": "app.documents",
+    "call": "t.p('スペース： ' + label, classes='badge space-badge')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "(key := state.get('space'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3a1281782db98e2bd6d529be94246f86751db39766c5c5ea5f966eb6a3125ce6": {
+    "owner": "app.documents",
+    "call": "t.p('公開通知はまだありません。')",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3a982fb00eb9cbd09262de457a15396c8c689c40eb1f9613968a85b61abcfe16": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-delimiter', on_change=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-delimiter', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "3add214db573aff395fc448b349a6ea1cc7ea3e557b27719b2e294e11aa93f0f": {
+    "owner": "app.reader_side",
+    "call": "attachment_list(doc)",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='panel', aria_label='文書の添付')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "3cd0cb8be110ec5d70247e819eb4cd31b885f01a34d5a82d2fd7c0da05e84383": {
+    "owner": "workspace.content",
+    "call": "state.get('reader_excerpt')",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "IfExp",
+        "body",
+        "targeted"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "3d3233eec1d3a700d5f098983f0a2dcae398f8b7bce5b795718e7bba6fca23ea": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('出力列 (A,C など。空欄は全可視列)', for_='native-export-columns')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3d952bf80b542a05379c36e1f2805811d263a17c72089a57593e72f21cd0fd15": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-table', on_change=self.switch_table, aria_required='true', aria_describedby='native-export-status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-table', on_change=self.switch_table, aria_required='true', aria_describedby='native-export-status')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "3dc97a94c806c29cc489a04bcacaddbb84ad20ad815f1649983f3b761d91d99a": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('用紙', for_='native-export-paper')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3de9949ff79d4331c73bd30ed5165f8d9d7e37e2a99c4def8cbcd010c4d6ec4f": {
+    "owner": "app.documents",
+    "call": "citation(hit)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "list_page(rows)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "3e7fbc98689018ec633c50353ec2586fcaa06bb7fbe3b4e4d20ac26df4817c7d": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.summary('表の出力・印刷', on_click=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "3ed2ddf72f1c3a07b34601e2ee0198742d578283ac88b106ad49af4bc3ce55b9": {
+    "owner": "reader.reader",
+    "call": "t.nav(aria_label='文書の目次')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)",
+      "t.nav(aria_label='文書の目次')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3ed7e61c68840442c48767aa8bf4ec5f72e583701c36bbd6a02c269ea7f39d7f": {
+    "owner": "app.documents",
+    "call": "t.div(classes='row detail-actions')",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "3ff6891f10cd95d45c16e0575ddc800f9286cc36d61da38b12bddc6189a81ee7": {
+    "owner": "workspace.content",
+    "call": "draw_body_section(section, excerpt, doc, work)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "else",
+        "book"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "40cd7963b8bb8504a2ad558daa422a2073408841b6aa77028d46fb171212d169": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p(classes='reader-answer-feedback', data_reader_answer_feedback=True, aria_hidden='true')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "4249b2e7416f20a3441ceae0d4c1946024ad797e46d2a5d7029b5d6d2bcfe5d6": {
+    "owner": "app.documents",
+    "call": "button('お気に入りに追加', shelf_change, view['document'], view['id'], '追加')",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "424cd1693e113136e13f6e16d677f60261de150401cd02ca316d4b0dddca1146": {
+    "owner": "reader.reader",
+    "call": "close_drawer(state)",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))",
+      "t.div(classes='row reader-drawer-heading')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "4441a3f31c5c3ad46e718f1fd070f2d90d558781bb82339a318b1f6096abc1d4": {
+    "owner": "reader.reader",
+    "call": "enumerate(doc['sections'])",
+    "context": [
+      [
+        "For",
+        "iter",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)",
+      "t.nav(aria_label='文書の目次')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "45314bf5e8544a20895c73922f608977228e7ea367dd6ccbbdd523adbc180031": {
+    "owner": "app.documents",
+    "call": "list_page(rows)",
+    "context": [
+      [
+        "For",
+        "iter",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "IfExp",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "45695543356d30c179c6f817371fc3701c57b4c14ca737e4adbce443fd230b5b": {
+    "owner": "app.documents",
+    "call": "choices('metadata-filter', 'メタデータ', tags, state.get('metadata_filter'), optional=True)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "tags"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "4615fd0e9cdecd3ea79a03a545b0cbb4a6733be7cba778902020224b6e26c07f": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "trigger.closest('.reading-layout')",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "46b6ac96922ceb5b30349f58da033214041b587b5903f8b7d496669970ac6597": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.div(id='native-export-preview', aria_label='印刷プレビュー')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.div(id='native-export-preview', aria_label='印刷プレビュー')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "4b3d516d75dae89eb66ad54cc76b51edd1c5ceaa03001a9e89a71db424a8f528": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label()",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('fit', '用紙の横幅に合わせる'), ('repeat', '各ページに1行目の見出しを繰り返す'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "4d88e46e08abf091efc6f3febe05ac1e24ec85f4b218a6af56c46127f1f69b3f": {
+    "owner": "reader.reader",
+    "call": "switch_mode(False)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "50754b328bc82b141a3e8f8ebc9008f11eb5f859de555ba8d858fdc1fd8cac89": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p(f\"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}\")",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "51699873b100ff4f89a18d1b4d3814be1c1e393d5c1723fb1f5244ecd8cfbec5": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "required_label('native-export-table', '表')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "542c8a829c88f53aad81b572209082ba4b4f02c0b4785a8183827f92763c0d06": {
+    "owner": "workspace.attachment_list",
+    "call": "t.h3('添付ファイル')",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc['attachments']"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "54e99d347a35f7dd57cfaea16f9021314a68b142b0c2fa612ef84899517fea0b": {
+    "owner": "reader.reader",
+    "call": "drawer_controls(state, doc)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "562e491e1868bff1e0a0f8e442c23656b6d013b47f64dc3b030dd3b8208c2828": {
+    "owner": "reader_ai.reader_panel",
+    "call": "inline(result['answer'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "body",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')",
+      "t.p()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "56be3354f1c5241dfd714d513c4b92d0db17b5e717603abaf24b646119b25dfe": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.h3('回答' if result['citations'] else '根拠不足')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "5711aba48737a9c7223656469974e168e5fa96cfa793b82638f3aeeb1aa69950": {
+    "owner": "workspace.content",
+    "call": "draw_body_section({'text': section['text'][pos:]}, excerpt, doc, work)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "57739b6194454e909de9c5175dac1c07558861809b2646ed994dc04a99c1173e": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('CSV文字コード', for_='native-export-encoding')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "58d27a0e9b767228a8cceda241b67ba5b7fe0ed35f4b3f941d1f35f4b1340304": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "t.button(**attrs)",
+    "context": [
+      [
+        "If",
+        "body",
+        "render_label"
+      ]
+    ],
+    "containers": [
+      "t.button(**attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "59d2e0617708cd2a42aec407bce06ba7914193b74323c6529a5ebf591e849683": {
+    "owner": "app.documents",
+    "call": "' · '.join(row['organizations'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('organizations')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5a0ea3932babf85e7566c5040df1d68c32cb801d5ecb72f337537bf1a8780806": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.p(id='native-export-status', role='status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "5c0add082c4e82a87ee64b3c13058e07b43dd0f3ac8713235022f9fdc2f23c60": {
+    "owner": "app.documents",
+    "call": "row.get('metadata')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "test",
+        "row.get('metadata')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5c634044adedf88d1fd00d233fce22443a12d535bb726a615bd9b5884151e5b3": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "self.run(kind)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(kind, label)",
+        "(('xlsx', 'Excelを取得'), ('csv', 'CSVを取得'), ('charts', 'グラフ画像を取得'), ('print', '印刷・PDFへ'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5c703c311d6294994750e47e03bf8cb2cd02fb46b57f545e176e66ea45ac8581": {
+    "owner": "app.documents",
+    "call": "address('文書', shelf=state.get('shelf'), space=state.get('space'))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters or state.get('space')"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5cb1fd2a9ba5ce0d12d89d0c73d7267c16fee58bef67b588048dafc64e49058c": {
+    "owner": "reader.reader",
+    "call": "draw_content(doc)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-preview')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5d3f607061113907e45e2d93978a7a3c629064e04acc2247ef2230c39e62f564": {
+    "owner": "app.documents",
+    "call": "' · '.join(row['metadata'].values())",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('metadata')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5deb5ed6727af13adc64d8a464f661a60338f495e857b38726b8ffd1dca28860": {
+    "owner": "workspace.content",
+    "call": "shown.add(identifier)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "body",
+        "(start, end, identifier, is_chart)",
+        "all_locations(section['text'])"
+      ],
+      [
+        "If",
+        "else",
+        "is_chart and identifier in charts"
+      ],
+      [
+        "If",
+        "body",
+        "identifier in tables"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "5e8ac7bdc37f7081735e536b43787c8c24d834d2b44236e9ef9d2503d5543a79": {
+    "owner": "reader.reader",
+    "call": "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "602b15d5d63401eaf1224bcece115382d589506e1a10ba40088978c0145dedea": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.small(turn['scope'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "608d2205f719d6cbb09fc52c200b101f7391b2a483896470c9ea4aeb94be0570": {
+    "owner": "app.documents",
+    "call": "button('文書名とリンクをコピー', copy_link, view['title'], '文書', view['document'])",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "案内・実結果の静的対応",
+    "reason": "同一閲覧者の共有コピーと実clipboard本文を照合",
+    "occurrences": 1
+  },
+  "6095a2147e41cbfdb0e007b8bcb45105b7df4a387b94656101c1782ba2d1d49c": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "show('failed', '取得できませんでした。ボタンから再試行できます。')",
+    "context": [
+      [
+        "Try",
+        "handlers"
+      ],
+      [
+        "except",
+        "Exception",
+        ""
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "644f1cdd1d6884a1d9df183b209aba8f2cf52bcf95be54e14ab9852c026b363f": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p(turn['question'], classes='reader-question')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "670670fe20455370af849afd44339e90a4bc69650aefe4544ae7177dd07c5bbd": {
+    "owner": "app.documents",
+    "call": "t.small(f\"第{row['sequence']}版\")",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "6766f6d3b265c5880107c1de7509d4eb45f211ecf455f9eefc14424caa998b4f": {
+    "owner": "workspace.content",
+    "call": "Export(doc, save_attachment)",
+    "context": [
+      [
+        "If",
+        "body",
+        "not work and scope == 'reader' and doc.get('spreadsheet') and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "679a94fac60b9c607e380db403fe9d62c866a20e242b1b3b7e3ff1503ea9c6eb": {
+    "owner": "reader.reader",
+    "call": "t.div(classes='reading reader-card')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "6a404a265870347494aa089668daaaa1160b8802cc16fb8970f92c129a30b9bb": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-breaks', type='text', on_input=self.invalidate, aria_describedby='native-export-status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "6d4da5e0e7b3ca25e8ab16be0f65efb289d645cc4705108a24b613b9b1f73ab2": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "trigger.closest('.reading-side')",
+    "context": [
+      [
+        "If",
+        "test",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "6dc4f9257906eff92ca730a1a8bb3857a38b9ad2f99cd57769095cc048a21095": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-range', type='text', on_input=self.invalidate, aria_required='true', aria_describedby='native-export-status')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "6ddfb5a8549d0c4e093bfa3b0e193d49c3ba0f88a6269faf1718bdc0bd12bfe2": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.label('検索範囲', for_='reader-scope')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "6ea81b83aea0beea17ca1715fe300eaf8e4eaf77897c962c21bfbba8a5d6f01a": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "side.getBoundingClientRect()",
+    "context": [
+      [
+        "If",
+        "body",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "6eb0a44ee7e28ef0143df642888f00e636517bfd3f73b89b3f7c9b641bb31013": {
+    "owner": "workspace.content",
+    "call": "doc.get('spreadsheet')",
+    "context": [
+      [
+        "If",
+        "test",
+        "not work and scope == 'reader' and doc.get('spreadsheet') and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "6f2665b3033ab3c1d2b780fdaa22371173346fa7a8ef9b833ad719f36c9bb101": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('向き', for_='native-export-orientation')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "6f4290f732ff744a445a59eccd721ef4f50c090053894722d5b9c382cbeddadf": {
+    "owner": "reader.reader",
+    "call": "t.small(f\"第{doc['number']}版 · 現行 · {publication}\")",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row reader-metadata')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "723f391384baae2a491d6cf9429df0eeb0dcb64df5e8678365916522b3228ec3": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.span(text)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('fit', '用紙の横幅に合わせる'), ('repeat', '各ページに1行目の見出しを繰り返す'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "75db23fa577555b0ac2179c9491952828d67f3674a8602c4a57630670bfda3ab": {
+    "owner": "app.documents",
+    "call": "t.div(classes='entry')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "76ba2374d54446916c1ba13459d3517eb7c8d11b415488427b268c3990d5032d": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.summary('文継 AI')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "782a35e0a07a5a6e3fddb45d8369b11f061377911cf69837685be87207522d9c": {
+    "owner": "app.documents",
+    "call": "link(row['title'], address('文書', row['id']), style='actionlink')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "793e58e302e75d9d9a4608c77152b28da7bba43cc00557eb1653e5ebea92933a": {
+    "owner": "reader.reader",
+    "call": "t.button('プレビュー', type='button', id='view-preview', aria_pressed='true', aria_controls='reading-preview', on_click=lambda _: switch_mode(False))",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "79a21756e62b014372d8004787e0959419c7742112fe9efb88bd9f0900f0e6b1": {
+    "owner": "reader_ai.reader_panel",
+    "call": "draw_evidence(inline(result['answer']), None)",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "body",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')",
+      "t.p()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7af0295228cb961eba1d719a35cd4c5484dd19a00cdcc4e16feaa43bd4019c04": {
+    "owner": "app.documents",
+    "call": "address('文書', hit['document'], source='検索')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "list_page(rows)"
+      ],
+      [
+        "If",
+        "else",
+        "hit.get('native')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7b2feae437393c996741ab73fc466e910e64b40d62d0fadbf72ea0b8d98ac8b3": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "min(window.innerHeight, side.getBoundingClientRect().bottom)",
+    "context": [
+      [
+        "If",
+        "body",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "7b634dcc581e773698079ef172075ceaea354d03c5987c48ddd7ad572cf4819c": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "download(doc['document'], name, False, doc['id'])",
+    "context": [
+      [
+        "Try",
+        "body"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7b68b89bbc535abfd250db18b4add29eb67719e45466b58f7288fbb844089512": {
+    "owner": "workspace.content",
+    "call": "doc.get('id')",
+    "context": [
+      [
+        "If",
+        "test",
+        "show_revision and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7bb5947b78f97993c51a21568d7f0d5bf9a54f5580ebbd564b4b31d726561c7e": {
+    "owner": "workspace.content",
+    "call": "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認動的",
+    "reason": "動的タグ/可変引数/属性展開を実行せず、操作の有無も未確認",
+    "occurrences": 1
+  },
+  "7d08e6591986ea3ea641063fb2d1eebc0048cc3ac8eadfa9b8bf81ba280fcc37": {
+    "owner": "app.documents",
+    "call": "address('文書', shelf=select, space=state.get('space'))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "For",
+        "body",
+        "(label, select)",
+        "(('すべての文書', ''), ('最近開いた文書', '最近'), ('お気に入り', 'お気に入り'))"
+      ]
+    ],
+    "containers": [
+      "t.nav(classes='row', aria_label='文書の表示範囲')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7e2ab7883083463ff3f0e2503c4344697a898ab500adc4f467047a5cd623568c": {
+    "owner": "workspace.content",
+    "call": "draw_chart(book, charts[identifier], scope, reference=reference)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "body",
+        "(start, end, identifier, is_chart)",
+        "all_locations(section['text'])"
+      ],
+      [
+        "If",
+        "body",
+        "is_chart and identifier in charts"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7e4d16a27d968b1a106080e2a6013a1e09bf4639e2a8f2b6e6b6f037519e3b39": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.div(on_input=keep_question)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "7ef659fff1078828b2693ed3f2ca4d71b5002f58b3540623404c1e0987615b76": {
+    "owner": "workspace.content",
+    "call": "attachment_list(doc, work)",
+    "context": [
+      [
+        "If",
+        "body",
+        "show_attachments"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "7fbd890eb16cb675de13f218174172d84e6e3947e90ced49d0bdaa9b62859485": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('CSV区切り', for_='native-export-delimiter')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "7ff9fa15086103e596fb7996b7ce2ddd905090f096ed24cfab70f88a10142875": {
+    "owner": "app.documents",
+    "call": "field('search', '文書名・本文を検索', state['query'], count_characters=True)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "803a250638ab0adcf14388abbb12f5a28cd25541c72656e72a04196cb72ee949": {
+    "owner": "reader.reader",
+    "call": "t.button('本文に戻る', id='reader-drawer-close', type='button', on_click=lambda _: close_drawer(state))",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))",
+      "t.div(classes='row reader-drawer-heading')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "80ed07ddc2199672187775a4828ea4384d068384a4f5cf1d8d40cfc057926ae3": {
+    "owner": "reader.reader",
+    "call": "t.button('原文', type='button', id='view-source', aria_pressed='false', aria_controls='reading-source', on_click=lambda _: switch_mode(True))",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "81b2bb28cc36767905c4daf91b074c0fed90a8da34a93641539ca1b3c321bcc5": {
+    "owner": "app.documents",
+    "call": "t.p('該当する文書はありません。' if state.get('shelf') else '閲覧できる公開文書はまだありません。')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "else",
+        "has_filters or state.get('space')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "8267d37c01468d914d987a6a03a1bf838906bb8581cf477a03a1743619ad0ca1": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.option('この文書 · ' + doc['title'], value='document', selected=not all_documents)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.select(id='reader-scope', on_change=select_scope)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "82ad6afaaa52b3dcf6f31a4fdbd916427142b69238bd6d38964b12d8ac703d95": {
+    "owner": "reader.reader",
+    "call": "draw_ai(doc)",
+    "context": [
+      [
+        "If",
+        "body",
+        "not narrow"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "8316121b5fe833906f7239128d5a86b212e61ca84ebc3fcebf69e4e7cccc52b9": {
+    "owner": "app.documents",
+    "call": "state.get('space')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "For",
+        "body",
+        "(label, select)",
+        "(('すべての文書', ''), ('最近開いた文書', '最近'), ('お気に入り', 'お気に入り'))"
+      ]
+    ],
+    "containers": [
+      "t.nav(classes='row', aria_label='文書の表示範囲')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "84501b9dc14fbebea3ee6ef416ad77617065c8dc88010550134d89405ef52c61": {
+    "owner": "workspace.content",
+    "call": "doc.get('metadata')",
+    "context": [
+      [
+        "If",
+        "test",
+        "doc.get('metadata')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "84ca8d3f57d24d441438d7d74ec1da6e92c2eaef3dd60727ab7456afe1081554": {
+    "owner": "app.documents",
+    "call": "state.get('metadata_filter')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "tags"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "864481c5e070d602c97612c8a503b873f3185aa040cdf546ef7c3b07eba49525": {
+    "owner": "ui.copy_link",
+    "call": "share_text(str(window.location.origin), title, page, key, **params)",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認動的",
+    "reason": "動的タグ/可変引数/属性展開を実行せず、操作の有無も未確認",
+    "occurrences": 1
+  },
+  "8665b8f1a13355047e90992ce6adf374267855b6f4ab86f2ae10c8bd4c623347": {
+    "owner": "workspace.content",
+    "call": "t.h2(doc['title'])",
+    "context": [
+      [
+        "If",
+        "body",
+        "work and doc['title']"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "872312c17fe295a92d64659e5884612cbbb0b572f428cda3a75ddee1f956fe80": {
+    "owner": "app.documents",
+    "call": "t.nav(classes='row', aria_label='文書の表示範囲')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.nav(classes='row', aria_label='文書の表示範囲')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "877dfe96468bb617b0d045c557b5350945f99be7cf66d48e283c31291f8082c7": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label()",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('pivots', '集計は表示値として出力'), ('charts', '範囲内グラフは画像として出力'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "897f0de02c53e7895f4f7c0a8b8830bf5dc4f36f933afbcc5918be6ca99b1643": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.p()",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "body",
+        "result['citations']"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')",
+      "t.p()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "8a64200007197e9be92b9ccad0001ee442b2f52efdc9d4323f85369ee3cf3b15": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.span('出力変換・除外内容を確認しました（出力時必須）')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "90ec61e404529bd4bc510be697a55c8dceceb9d71f670c173f6c2cc4aff212a6": {
+    "owner": "reader.reader",
+    "call": "draw_ai(doc)",
+    "context": [
+      [
+        "If",
+        "body",
+        "narrow"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "9147368bd254da9b7ad68fbfbac8bd98b5b1fc6c99cf6f7547cb54ff234fa4f6": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "show('unavailable', UNAVAILABLE)",
+    "context": [
+      [
+        "Try",
+        "handlers"
+      ],
+      [
+        "except",
+        "ResourceUnavailable",
+        ""
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "929d765d4db376b975cf9bffcf29ecaf598fc3e0ad0d9ae3333d8284840d4a8d": {
+    "owner": "app.documents",
+    "call": "button('閲覧を申請', apply_access, row['id'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('requires_request')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "9362788160b2ed271bd2a02340bee21c81c1c05df74f2ef2e46488d00c31bdde": {
+    "owner": "reader.reader",
+    "call": "t.small('作成者：' + doc['author'])",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row reader-metadata')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "947685bff41730f94b8ecb40709c0a52d03b120ee95d69162f52dd96149482f4": {
+    "owner": "app.documents",
+    "call": "row['metadata'].values()",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('metadata')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "948fdf12766ff2de246232143db156635b7d69fe1df34da7ac4e7dd8a5d1713c": {
+    "owner": "app.documents",
+    "call": "t.details(classes='panel filters', open=state.get('filters_open', True))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "954ab07fdffc98ce6a606fc8e76a8627cfb814a3d409d73ee582fda8ba6ff710": {
+    "owner": "reader_ai.reader_panel",
+    "call": "state.get('reader_scope')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.select(id='reader-scope', on_change=select_scope)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "955aac806fdf7dd1ed328e873fa3eb06cb05e94c537aa0185153f466a997874b": {
+    "owner": "app.documents",
+    "call": "link('文書一覧を開く', address('文書'))",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "9618c6b4373bf04a0fff7506e6b20359b74bd8d0720263b3395beaf2bbc32aa8": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.p('まだプレビューを作成していません。')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.div(id='native-export-preview', aria_label='印刷プレビュー')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "96e5b41bae9c0669c42ea2fc58a1dabf30832eb8b13e60c40a900574ecd20c9c": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-paper', on_change=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-paper', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "96f2470831b7236270ae5e61d4c5c308f7789bf62f6c57c57572d1584b57d135": {
+    "owner": "workspace.content",
+    "call": "set()",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "9720c0e56a52d56ff9446b00173a76a47c3fc985bf837e8e94182b759de1e108": {
+    "owner": "app.documents",
+    "call": "link(label, address('文書', shelf=select, space=state.get('space')))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "For",
+        "body",
+        "(label, select)",
+        "(('すべての文書', ''), ('最近開いた文書', '最近'), ('お気に入り', 'お気に入り'))"
+      ]
+    ],
+    "containers": [
+      "t.nav(classes='row', aria_label='文書の表示範囲')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "987ad24c467d1ea841e05990438efdc7d17fa6ed5a0a347ce0739efb993ffd03": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "9a5778cc1379719487c22f6368cb454ce4e8aee29067d7ff25d8e0f03e1d190d": {
+    "owner": "app.documents",
+    "call": "t.summary('検索条件')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "9b1ccf68ecb496581e34c3ddf4951e2e10ce0018f7f70ae0eb6ce51a5cb4ee86": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option(text, value=key)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('comma', 'カンマ'), ('tab', 'タブ'), ('semicolon', 'セミコロン'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-delimiter', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "9d0ef3ae4a198525735c0e1bf2415908e6a4cb84091b726302f9416082b73013": {
+    "owner": "reader_ai.reader_panel",
+    "call": "hit.get('native')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ],
+      [
+        "If",
+        "test",
+        "(ref := hit.get('native'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "9ecbc696948d16def749d2bf72cb9ae49f932cf86373197309f9b06d6e970e6b": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "render_label()",
+    "context": [
+      [
+        "If",
+        "body",
+        "render_label"
+      ]
+    ],
+    "containers": [
+      "t.button(**attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "9f8c914b5f7e5ec4419052861a77aede40bd9da7fca066a61835e7ab1df2da32": {
+    "owner": "reader.reader",
+    "call": "cover_image(doc)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "9ffd8532c23b78982d1c400f9e8ea75f2f9ef92856be2a346196d648b6007506": {
+    "owner": "workspace.content",
+    "call": "t.small(f\"第{doc['number']}版 · {doc['created'][:10]}\")",
+    "context": [
+      [
+        "If",
+        "body",
+        "show_revision and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "a1cadd3e34281b347050b7603c33955e1f44abbf7cb756062d7250549a86c96d": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "alias.setAttribute('aria-busy', 'true')",
+    "context": [
+      [
+        "For",
+        "body",
+        "item",
+        "feedback"
+      ],
+      [
+        "If",
+        "body",
+        "alias != trigger"
+      ],
+      [
+        "If",
+        "body",
+        "phase == 'loading'"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "a2aa4dc02dcf21dd4df44861af5d26ef6f3efc198009d96aa0f736615c2df6c2": {
+    "owner": "reader.drawer_controls",
+    "call": "reveal_attachments()",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "a4a5601e472349fdfbe9b19beb5ca1ebc6a6555d2c098a99874397eb58d06cdc": {
+    "owner": "ui.copy_link",
+    "call": "str(window.location.origin)",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "a5b92668688a10236bdbdf1d9d198f578ee34cdf5a0c18421d4bf83b0cf1227a": {
+    "owner": "reader_ai.reader_panel",
+    "call": "ref.get('source_sheet_name')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ],
+      [
+        "If",
+        "body",
+        "(ref := hit.get('native'))"
+      ],
+      [
+        "IfExp",
+        "body",
+        "ref.get('source_range')"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "a6b87393edbf8a5c550898382446c5ecd9b363c459d52aeb8aa6798ccbd8049c": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.button(label, type='button', on_click=self.run(kind))",
+    "context": [
+      [
+        "For",
+        "body",
+        "(kind, label)",
+        "(('xlsx', 'Excelを取得'), ('csv', 'CSVを取得'), ('charts', 'グラフ画像を取得'), ('print', '印刷・PDFへ'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "a6f5a6d2d4ac1c35ac680dbfb01a353cf01d9f22f3e581fef8fc782c1afd0703": {
+    "owner": "reader.reader",
+    "call": "t.summary('目次')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "a7ebea4046d1679f4a6b82bd05dd82363415b8b1b7cf1f54468cd782a2a43f8f": {
+    "owner": "reader.reader",
+    "call": "t.h2(id='reader-drawer-title')",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))",
+      "t.div(classes='row reader-drawer-heading')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "a7ee66a3c1c90d7b756369eb9ec78dfea5e746496aea83e31fa50d402711658d": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "a970d469b72a84cc8318a2bbf55e64ff655bc9e78cf66c2a68d30d0ce1a19fff": {
+    "owner": "app.documents",
+    "call": "list_page(rows)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "iter",
+        "hit",
+        "list_page(rows)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "aa970c8b9c7585170d66e898048b800d5b0a3ce23aa40b6ca8fa7401933ebefc": {
+    "owner": "app.documents",
+    "call": "address('公開通知', after=rows[-1]['id'])",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "len(state['docs']) > 10"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "ab6294ccb10fbbad07bbc9e8430ff9b20901f37da5fcb9aed66cf6aa3bc4f933": {
+    "owner": "reader.reader",
+    "call": "t.button(section['heading'], type='button', on_click=lambda _, n=index: choose_heading(state, n))",
+    "context": [
+      [
+        "For",
+        "body",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+      "t.details(id='reader-panel-toc', classes='reading-toc panel', open=not narrow)",
+      "t.nav(aria_label='文書の目次')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "ac40006b66e55ca94835537c87c61074ad2f9427f6d9500c92a5109423d416d0": {
+    "owner": "workspace.content",
+    "call": "t.p('引用した節', classes='badge')",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "targeted"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "ac41f134b6b4b305d0a2fc43d1c4220be3142b3fe3827690717c99c67a2d7bc6": {
+    "owner": "reader.reader",
+    "call": "t.p(id='reader-drawer-status', role='status', data_operation_status=True, hidden=True)",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "adac2f055130bf3fadbf5be43f96ae913f678f608aaa396592c17160a583edf9": {
+    "owner": "app.documents",
+    "call": "address('文書', row['id'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "af1904e47b79c214a153ab0a189e5eeccedaecfc7afa816623d5c49964129077": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "s.get('hidden')",
+    "context": [
+      [
+        "For",
+        "body",
+        "table",
+        "self.book['tables']"
+      ],
+      [
+        "If",
+        "test",
+        "any((not s.get('hidden') for s in table['sheets']))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-table', on_change=self.switch_table, aria_required='true', aria_describedby='native-export-status')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "af686dfa76fda0298a55a8031417f6b9b8ea2f779d223d97c77b34b423360d15": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "show('started', 'ダウンロードを開始しました。')",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "afaf41825c784d3d689e34ae187bddb60df29cfc463eb72d0d0db3e3d0fc0ad5": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "required_label('native-export-sheet', '表示シート')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "b0100d60871287555a5301c2787c0629a123a1c8753dc1330391480295d2aa35": {
+    "owner": "app.documents",
+    "call": "link('文書を開く', address('文書', hit['document'], source='検索'))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "list_page(rows)"
+      ],
+      [
+        "If",
+        "else",
+        "hit.get('native')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b3102770c31fea93acb8520b5dd7e5539ef0112925896dc2e8963fd3ec10b2bb": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-margin', type='number', min=5, max=30, value=10, aria_required='true', aria_describedby='native-export-status', on_input=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b4de82edf4e26432b3e337ce03cf39547f4a07e662b936089c7ba64f0ae22534": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-orientation', on_change=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-orientation', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b4e996bedd7e73e7037846b5f8bd41928df8d6cb718a9d9248c4cb8c0917d6ae": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.input(id='native-export-' + key, type='checkbox', on_change=self.invalidate)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('pivots', '集計は表示値として出力'), ('charts', '範囲内グラフは画像として出力'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b531989030b0d4a11913dade9117637dab6ca3198859e98a1427c0dac3944486": {
+    "owner": "reader.reader",
+    "call": "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row view-modes', aria_label='本文の表示形式', role='group')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b5dcbdd48a292576cf27754fba98b85ac560bde7c45831d851f5f964445ffbe7": {
+    "owner": "workspace.attachment_list",
+    "call": "button('添付 · ' + name, download, doc['document'], name, work, doc.get('id'))",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ],
+      [
+        "If",
+        "body",
+        "work"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "b6c093c817c187cf786de4a6cae6c91a90c33ced09d8415e7a2de1e9117ef511": {
+    "owner": "workspace.content",
+    "call": "doc.get('spreadsheet')",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "b7681f3c7b09f433b00f9df2a63f386f674731aa2709a13b9d7ab7b934f9cb1c": {
+    "owner": "app.documents",
+    "call": "t.small(' · '.join(row['organizations']))",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "body",
+        "row.get('organizations')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "b9569a311b207f5becc98017a2828084b72c7ad8299b4b05412c4ee29667c1e8": {
+    "owner": "workspace.content",
+    "call": "t.h3(f\"§{i} {section['heading']}\")",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "b962f2b482facd77861d912e554aab4081c77be51b706338445ecdcdef1619c0": {
+    "owner": "ui.copy_link",
+    "call": "window.navigator.clipboard.writeText(text)",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "案内・実結果の静的対応",
+    "reason": "同一閲覧者の共有コピーと実clipboard本文を照合",
+    "occurrences": 1
+  },
+  "baba66e5f708e0268124c2801dca9934a3bcbe3d11d392c9cc97bde49b79534b": {
+    "owner": "app.documents",
+    "call": "state.get('shelf')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "test",
+        "page == '文書' and state.get('shelf')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "bae9b3a5d0067556051653392bde6b3cd36ee6172372c45aa321ebcb7f712c80": {
+    "owner": "workspace.content",
+    "call": "draw_body_section({'text': section['text'][pos:start]}, excerpt, doc, work)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "body",
+        "(start, end, identifier, is_chart)",
+        "all_locations(section['text'])"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "bb2e97da1f07f16f9a053721b3a2c8f900e7d766613133d2fd3e23ab6a8a1acf": {
+    "owner": "app.documents",
+    "call": "content(data, show_attachments=False, show_revision=False)",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "bbc39abd535fd9ff15ed6e084d1676067358eae14248d7330e84ba5f51d917fe": {
+    "owner": "reader.reader",
+    "call": "t.code('## ' + section['heading'] + '\\n' + section['text'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-source', hidden=True)",
+      "t.pre(classes='source-section', data_source_section=index)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "bbefd5cba48983965219fd1690d113cb9d9debda5f6c04df9d6da08e8fa54c4c": {
+    "owner": "reader_ai.reader_panel",
+    "call": "button('質問する', ask_reader, doc, style='reader-ask', validate_inline='reader-question')",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(on_input=keep_question)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "bc4f4abbb006fbbe24a16a45cb3886f58ae106268b43b06fa0739bda32ba3004": {
+    "owner": "app.documents",
+    "call": "link('検索条件を解除', address('文書', shelf=state.get('shelf'), space=state.get('space')))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters or state.get('space')"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "bd671d2517deda795fcc0a5af5074b3f1351b7000ea06eda0b608d31e6e05191": {
+    "owner": "reader.reader",
+    "call": "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "be8ccd675dac3a3494f38625690f12c63e940c69726c1e692765b346a4555bae": {
+    "owner": "workspace.content",
+    "call": "doc.get('section_index')",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "bf261cd5d944c32b1d66317f91d29af37b7288227b42543b2c6c6855477cb10e": {
+    "owner": "app.documents",
+    "call": "t.p('該当する公開文書がありません。')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters or state.get('space')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "bf4e2653178ca4346895cd1602823bcdf72a53b5fcfbdacc730b1f23acbc0ed1": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option(value, value=value)",
+    "context": [
+      [
+        "For",
+        "body",
+        "value",
+        "('A4', 'A3', 'Letter')"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-paper', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "bf773fd665656c22c734aaee36b1769addc710bacf44b565b587d1aafa927123": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.select(id='reader-scope', on_change=select_scope)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.select(id='reader-scope', on_change=select_scope)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "c31988f332141c773625c067b2ae6ab56abc3906b381438b8726f2db575a882e": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.pre(id='native-export-issues', tabindex='0', aria_label='未対応機能と出力変換')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "c532c3b3555ab3733b776abce0a2ff3551e630d85edd03482dd81ce9a78e48b0": {
+    "owner": "reader.drawer_controls",
+    "call": "t.div(classes='reader-drawer-launchers')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "c58ed92b2c78d3de72c21f05bb0e46c1142c0a2611a06e3f13cd3ba7a81f6901": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "t.button(inline_label or '添付 · ' + name, **attrs)",
+    "context": [
+      [
+        "If",
+        "else",
+        "render_label"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "c699e3849d572aead7d54481407af4892374400e0b362eb1f135658af1f9fc8e": {
+    "owner": "reader_ai.reader_panel",
+    "call": "turn.get('result')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "test",
+        "not (result := turn.get('result'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "c8bb4556c0186f5a9b221e9a58c8b809d6661d33c53a7ae8b6cac9535ddda463": {
+    "owner": "workspace.attachment_list",
+    "call": "t.p(f\"{item['media_type']} · {item['size']:,} バイト\", classes='reader-file-meta muted')",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ],
+      [
+        "If",
+        "body",
+        "(item := details.get(name))"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "c8deee57ad857f43fe1e691d08068bba17945fc84a6ae431c9f7462622be3b6b": {
+    "owner": "app.documents",
+    "call": "state.get('filters_open', True)",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ]
+    ],
+    "containers": [
+      "t.details(classes='panel filters', open=state.get('filters_open', True))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "ca68f91e2978bf21f93d1220c72f344ec7605a99f7eb9fa0a97616a2d98527cf": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "event.preventDefault()",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "cac02d43f475ffeef17da6ff3f3421e7b7897106ffa708482eb0c4e97684c028": {
+    "owner": "reader.reader",
+    "call": "t.div(classes='row reader-drawer-heading')",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))",
+      "t.div(classes='row reader-drawer-heading')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "cb5eb498dd6e8f4e4987f970007e72b4017112031d53aa6c3d5a4062b30a0915": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "alias.removeAttribute('aria-busy')",
+    "context": [
+      [
+        "For",
+        "body",
+        "item",
+        "feedback"
+      ],
+      [
+        "If",
+        "body",
+        "alias != trigger"
+      ],
+      [
+        "If",
+        "else",
+        "phase == 'loading'"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "cbc01042de2e4df33caa613c38cee1f83c033470ec941d65562236b11c941741": {
+    "owner": "app.documents",
+    "call": "state.get('shelf')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters or state.get('space')"
+      ],
+      [
+        "If",
+        "body",
+        "has_filters"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "cbe9e0f412c325039b10ecf0f083d925673a37f77ab629db4bc193dff31b338d": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label('Excel出力', for_='native-export-formula')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "ccb5f2e3a2e864b9b02fc86b0daa0c043e26edf1737358642d74b3bd6f90040d": {
+    "owner": "app.documents",
+    "call": "len(state['docs'])",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "test",
+        "len(state['docs']) > 10"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "cd8bb563173179a1d0772b82285df9fa4b56ff9baeccd9482047f6cc4d2eac67": {
+    "owner": "workspace.content",
+    "call": "' · '.join(doc['metadata'].values())",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('metadata')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "cfb3951957ad6cb88dcc332fcc13404d138b42d6b5ba3ecec957bd3e94484c37": {
+    "owner": "reader.reader",
+    "call": "window.matchMedia(NARROW)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "cfbc8a151959641e621908bead9486a7994bc20717fee48c4500ffb8acddd1f9": {
+    "owner": "app.documents",
+    "call": "address(page)",
+    "context": [
+      [
+        "If",
+        "body",
+        "(view := state['view'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='row detail-actions')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "d02b37f7174e93d87f70a9893dc84d4aacfcaf273fd5fcb06afa8b2eecad594f": {
+    "owner": "app.documents",
+    "call": "state.get('space')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "test",
+        "(key := state.get('space'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "d071a0a0aa14ec3383981a4cbe4dfd1707b40b20fb357b72aebae4005512bb2d": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.span(text)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(key, text)",
+        "(('pivots', '集計は表示値として出力'), ('charts', '範囲内グラフは画像として出力'))"
+      ]
+    ],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "d1a605f9f73c516f240d736a7c68a8d526b09a9fbe39dd5b52911f5c347b9014": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('CP932', value='cp932')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-encoding', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "d1fd1b8f1f4903872f2faca17826235779b67bde8d847b2426f4c759289f42bf": {
+    "owner": "reader.reader",
+    "call": "t.div(id='reading-preview')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-preview')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "d244e7cd6537fc2ce6e5fa8272d4d7bb94cafeac04f7e9e4be847f054bd456fc": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "perform(fetch_and_show, (trigger, feedback), trigger, keep_view=True)",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "d66873b7e373d17a921307fbccb97be45381a07fa863b8bc6885e29c27d8d174": {
+    "owner": "app.documents",
+    "call": "address('公開通知')",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['cursor']"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "d71580a2e6615ecbc5f38cc6cfb944c1ced394e4b82709daf22d0382a5765e19": {
+    "owner": "workspace.attachment_list",
+    "call": "t.div(classes='reader-file')",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "d91c0bb11988fb190ef321b4a1a50f348588a4d280df0b5118b772e4e88c04c7": {
+    "owner": "app.reader_side",
+    "call": "doc.get('attachments')",
+    "context": [
+      [
+        "If",
+        "test",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "ddab7451ff3d568ec5dda6b367857566131c0e73edc492b55c53eee6c69d2785": {
+    "owner": "reader.reader",
+    "call": "t.span(doc['status'], classes='badge reader-status')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row reader-metadata')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "ddc2a3444617e037916c70666f3947d81a76989e0af65450a3cc6714f2ac34be": {
+    "owner": "app.documents",
+    "call": "link('次の通知へ', address('公開通知', after=rows[-1]['id']))",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "len(state['docs']) > 10"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "de1a6353e26c93afbcff7d7cb44456510fd83ecdcc97ee0c5892511d4fa93aae": {
+    "owner": "reader_ai.reader_panel",
+    "call": "ref.get('source_range')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "result['citations']"
+      ],
+      [
+        "If",
+        "body",
+        "(ref := hit.get('native'))"
+      ],
+      [
+        "IfExp",
+        "test",
+        "ref.get('source_range')"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "de42a3768698124fe2018baee5b66da0867c62eeb27f3f6290f659ce9ad03299": {
+    "owner": "workspace.content",
+    "call": "doc['metadata'].values()",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('metadata')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "deee54b6e8d3df960bed4f7446acd8134eef8cda7d449f0babf82664e08bf1e3": {
+    "owner": "workspace.attachment_list",
+    "call": "reader_attachment_button(name, doc)",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ],
+      [
+        "If",
+        "else",
+        "work"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "df5674c71f8919906b4ebac118fff65bcbb5313ac2581921da763fcb4763908c": {
+    "owner": "reader.reader",
+    "call": "t.h1(doc['title'])",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "df568b55c87a876bce07acdc48a2b185395128e46dea91d197482f6761889fd7": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "status.getBoundingClientRect()",
+    "context": [
+      [
+        "If",
+        "body",
+        "not inline_label and (side := trigger.closest('.reading-side'))"
+      ],
+      [
+        "If",
+        "test",
+        "bounds.bottom > 0 and bounds.top < limit and (status.getBoundingClientRect().bottom > limit)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [
+      "fetch_and_show",
+      "show"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e009636d95b85dfdcf3c92ffffddca30353387d59a8f4fdad8b2f824bae8a0fa": {
+    "owner": "workspace.content",
+    "call": "draw_table(tables[identifier], book, scope, reference=reference)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "body",
+        "(start, end, identifier, is_chart)",
+        "all_locations(section['text'])"
+      ],
+      [
+        "If",
+        "else",
+        "is_chart and identifier in charts"
+      ],
+      [
+        "If",
+        "body",
+        "identifier in tables"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e179de82484b287d340b2baa136cfafc9c54b098909a206fa47762850b65290d": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.label()",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.label()"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "e1babf5efd23ea686631fe0ba57f0ae922763db76e27143824c33b8b00221982": {
+    "owner": "app.documents",
+    "call": "row.get('requires_request')",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "test",
+        "row.get('requires_request')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e1c1ad2350de2f289fa354e679423257acfd05b43597c7202bcfcfd8e4d884e2": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('縦', value='portrait')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-orientation', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "e3d045ebcdc40c30821037e24af8a98f2b3cadf32752c4e86b14517347a2e192": {
+    "owner": "workspace.content",
+    "call": "all_locations(section['text'])",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "iter",
+        "(start, end, identifier, is_chart)",
+        "all_locations(section['text'])"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e42d0a1a21e33b64cd393cb43b1a17f4b45eeb198af33e10a2c312e615a7fa8f": {
+    "owner": "reader_ai.reader_panel",
+    "call": "turn.get('unverified')",
+    "context": [
+      [
+        "For",
+        "body",
+        "turn",
+        "state.get('reader_turns', ())"
+      ],
+      [
+        "If",
+        "body",
+        "not (result := turn.get('result'))"
+      ],
+      [
+        "IfExp",
+        "test",
+        "turn.get('unverified')"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')",
+      "t.div(classes='reader-turn')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e4726ea7994c2d84edfc8e3a1c287d53443690c1d7385152c30f4b231f31bba6": {
+    "owner": "workspace.reader_attachment_button",
+    "call": "str(item.dataset.readerAttachment)",
+    "context": [],
+    "containers": [],
+    "nested_handlers": [
+      "click"
+    ],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "e4b17f5b10e1968700897b42286a11eda05caaebab91c045abc0694b7f4506e8": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "required_label('native-export-range', '出力・印刷範囲 (A1:B2)')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e5b870432a2488233bc6175f3b036317640339f5487a51b00a08bb39c208890d": {
+    "owner": "app.documents",
+    "call": "hit.get('native')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "list_page(rows)"
+      ],
+      [
+        "If",
+        "test",
+        "hit.get('native')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e8e95459cb828a2b41ec7602ed59ceb582c900738b876f3dcfa892af28c182f3": {
+    "owner": "app.documents",
+    "call": "state['spaces'].get(key, ('閲覧できないスペース', ()))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "(key := state.get('space'))"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "e9d1dcd2a13e1d22ca6c2d49ffe32b1de3809ea6802d680f90fb3fd042d377b7": {
+    "owner": "app.documents",
+    "call": "button(action, shelf_change, row['id'], row['revision'], action)",
+    "context": [
+      [
+        "For",
+        "body",
+        "row",
+        "list_page(rows) if page == '文書' else rows"
+      ],
+      [
+        "If",
+        "else",
+        "row.get('requires_request')"
+      ],
+      [
+        "If",
+        "body",
+        "page == '文書' and state.get('shelf')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='entry')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "ec4bd2bb28ce337ad4926f32729b16b707e3c3d3ca7a8038190da6176abbc4e4": {
+    "owner": "app.documents",
+    "call": "link('操作ガイドを読む', address('操作ガイド', role='閲覧する人'))",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "else",
+        "has_filters or state.get('space')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "ecb4e23d5b533d007260453ba7b25cc554d4fb5bc3657f397c7c571f7af01176": {
+    "owner": "reader.drawer_controls",
+    "call": "t.button('添付', id='reader-open-files', type='button', aria_label='添付ファイルへ移動', aria_controls='reader-side', on_click=lambda _: reveal_attachments())",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('attachments')"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-drawer-launchers')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "ecfd0328d9a7fc8881b94a55ae78f3ab25f6f7df11bd17ff36562fdbbc5cc91e": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.button('出力・印刷プレビューを作成', type='button', on_click=self.run('preview'))",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "edb944c55f139091c6e82feb7c1ea69b78db145e33a417c0216474f775cdb1d0": {
+    "owner": "reader_ai.reader_panel",
+    "call": "state.get('reader_turns', ())",
+    "context": [
+      [
+        "For",
+        "iter",
+        "turn",
+        "state.get('reader_turns', ())"
+      ]
+    ],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+      "t.div(classes='reader-conversation', aria_label='文継 AIの会話', aria_live='polite')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "edf9b0b8242b9f6f1e6125ab8cff9cf291b6220a9d1cd0be0f42dbff3daaa81f": {
+    "owner": "reader.reader",
+    "call": "t.div(classes='row reader-metadata')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(classes='row reader-metadata')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "eec795e924046d408718c7e577241f8baa8c412860e736d3a47ae3515b926b11": {
+    "owner": "reader.reader",
+    "call": "t.div(id='reading-source', hidden=True)",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-source', hidden=True)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "ef86895b7c221d622095360344b4bf8a7d4ef10e782f39c0707a7e0f6ed585f9": {
+    "owner": "workspace.attachment_list",
+    "call": "doc.get('id')",
+    "context": [
+      [
+        "For",
+        "body",
+        "name",
+        "doc['attachments']"
+      ],
+      [
+        "If",
+        "body",
+        "work"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reader-file')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "efbace174bbee03e6643ce39472f35cfe8255ce326071485eb85935482ecb0c8": {
+    "owner": "reader_ai.reader_panel",
+    "call": "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)",
+    "context": [],
+    "containers": [
+      "t.details(id='reader-panel-ai', classes='panel reader-ai', open=state.get('reader_panel_open', False), on_toggle=panel_toggle)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "f0080010e6d5ececc926a02cdd3a3a3c3f60d7a68109bbd58f06d0ef77b56528": {
+    "owner": "workspace.content",
+    "call": "draw_table(tables[ref['table']], book, scope, reference=reference)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ],
+      [
+        "For",
+        "body",
+        "ref",
+        "book['placements']"
+      ],
+      [
+        "If",
+        "body",
+        "ref['section'] == i and ref['table'] not in shown"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "f328c2515b8b4d498714eed83d6dc7e100ac67b1d4d56b3b9741fe8e9e453a74": {
+    "owner": "workspace.content",
+    "call": "t.p(' · '.join(doc['metadata'].values()))",
+    "context": [
+      [
+        "If",
+        "body",
+        "doc.get('metadata')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "f3a5bafd03c8d42073200259eb75b9d19a118a1d98f3ca5cec6eb75d56ef7892": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.select(id='native-export-formula', on_change=self.invalidate)",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-formula', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "f55b4494364bc1f601424a96e95c040592583d402ea87e73bd963addfd605ab6": {
+    "owner": "app.documents",
+    "call": "address('文書')",
+    "context": [
+      [
+        "If",
+        "else",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "f578932dd79fa0375563120c735afa5d20e6a52c818b417102ca2491582ce228": {
+    "owner": "native_export_ui.Export.controls",
+    "call": "t.option('対応数式と書式を保持', value='formula')",
+    "context": [],
+    "containers": [
+      "t.details(id='native-export-tools', classes='panel', on_toggle=self.toggle, data_export_owner=self.owner, aria_busy='false')",
+      "t.select(id='native-export-formula', on_change=self.invalidate)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "f583aa3dd172c85036775d74a7926cf296291ce274fdb74ed61f351a9e825a44": {
+    "owner": "workspace.content",
+    "call": "state.get('reader_native')",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "IfExp",
+        "body",
+        "targeted"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "f65758ed7b0333d9d0ab7b61673220270e6e69dff1bcb4212d347cc903c96543": {
+    "owner": "app.documents",
+    "call": "state.get('shelf')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "not rows"
+      ],
+      [
+        "If",
+        "else",
+        "has_filters or state.get('space')"
+      ],
+      [
+        "IfExp",
+        "test",
+        "state.get('shelf')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "f65d38293fe9528096a708106e42a98ae3490f00c7fc9c478eca170709a391bf": {
+    "owner": "reader.reader",
+    "call": "t.pre(classes='source-section', data_source_section=index)",
+    "context": [
+      [
+        "For",
+        "body",
+        "(index, section)",
+        "enumerate(doc['sections'])"
+      ]
+    ],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.div(classes='reading reader-card')",
+      "t.div(id='reading-source', hidden=True)",
+      "t.pre(classes='source-section', data_source_section=index)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "f8b6236ed118ec36b85a27f4345704abdd4074987d3cd024f659ea277f5f1797": {
+    "owner": "workspace.content",
+    "call": "book.get('chart_views', [])",
+    "context": [
+      [
+        "For",
+        "body",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ],
+      [
+        "If",
+        "body",
+        "book"
+      ]
+    ],
+    "containers": [
+      "t.section(classes='reader-section citation-selected' if targeted else 'reader-section', **attrs)"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "fba6df99bee1cdc22dbd3bb422a417cbfb4624e6e94ecee766cc33058ecb6382": {
+    "owner": "reader.reader",
+    "call": "close_reader_key(e, state)",
+    "context": [],
+    "containers": [
+      "t.dialog(id='reader-drawer', aria_labelledby='reader-drawer-title', on_cancel=lambda e: close_reader_key(e, state))"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  },
+  "fbd7948640e5f49feef52d88ec6c2b2b987922f8c7c79ac710ceb4881b4aeea3": {
+    "owner": "app.documents",
+    "call": "button('引用箇所を開く', select_citation, None, hit, '検索')",
+    "context": [
+      [
+        "If",
+        "body",
+        "page == '文書'"
+      ],
+      [
+        "If",
+        "body",
+        "state['result'] is not None"
+      ],
+      [
+        "For",
+        "body",
+        "hit",
+        "list_page(rows)"
+      ],
+      [
+        "If",
+        "body",
+        "hit.get('native')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "未確認操作",
+    "reason": "実UI control/event/ブラウザー副作用の候補。実案内と結果の対応は未確認",
+    "occurrences": 1
+  },
+  "fc5a17c6eda3e530a5e8e4a875a20ed36d075276a8b26f65036c4d17c2a83bec": {
+    "owner": "reader.reader",
+    "call": "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')",
+    "context": [],
+    "containers": [
+      "t.div(classes='reading-layout')",
+      "t.aside(id='reader-side', classes='reading-side', aria_label='文書の補助情報')"
+    ],
+    "nested_handlers": [],
+    "role": "閲覧画面の呼出元権限（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み静的表示要素。イベント/リンク/属性展開なし",
+    "occurrences": 1
+  },
+  "fe41413f740daf378d2aeebc2b87adf9a51eb75a750b15adffcde8e14fb06e2d": {
+    "owner": "workspace.content",
+    "call": "enumerate(doc['sections'], 1)",
+    "context": [
+      [
+        "For",
+        "iter",
+        "(i, section)",
+        "enumerate(doc['sections'], 1)"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "明示非操作",
+    "reason": "列挙済み組込みデータ整形呼出。この呼出自体を手動UI操作に数えない",
+    "occurrences": 1
+  },
+  "fe5f7a42c46151e9271695e477b63f91e6c7b660da4b70b636b029b239dbc2dc": {
+    "owner": "workspace.content",
+    "call": "Export(doc, save_attachment).controls()",
+    "context": [
+      [
+        "If",
+        "body",
+        "not work and scope == 'reader' and doc.get('spreadsheet') and doc.get('id')"
+      ]
+    ],
+    "containers": [],
+    "nested_handlers": [],
+    "role": "閲覧/作業版のwork条件（未証明）",
+    "status": "未確認委譲",
+    "reason": "間接呼出/データ取得/DOM処理。新規委譲を黙って非操作としない",
+    "occurrences": 1
+  }
+}

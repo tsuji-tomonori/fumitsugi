@@ -93,6 +93,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.ci.browser_download",
     "packages.tools.testing.screen_routes",
     "packages.tools.testing.reader_actions99",
+    "packages.tools.testing.reader_ui_inventory100",
     "packages.tools.testing.admin_actions99",
     "packages.tools.testing.reader_journey99",
     "packages.tools.testing.access_actions99",
