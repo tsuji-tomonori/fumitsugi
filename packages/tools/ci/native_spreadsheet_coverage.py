@@ -140,8 +140,6 @@ PARTS = {
     "a": {
         "base",
         "bounds",
-        "pivot",
-        "chart",
         "rules-1280",
         "review-1280",
         "evidence-1280",
@@ -155,10 +153,7 @@ PARTS = {
         "border",
         "merge",
         "format",
-        "batch",
         "formula",
-        "functions",
-        "data",
         "rules-320",
         "review-320",
         "evidence-320",
@@ -168,7 +163,8 @@ PARTS = {
         "travel-independent-before",
         "travel-independent-after",
     },
-    "c": {
+    "c": {"batch", "functions", "data", "pivot", "chart"}
+    | {
         f"perf-{width}-{operation}"
         for width in native_perf_receipt.WIDTHS
         for operation in ("input", "derived", "recovery")

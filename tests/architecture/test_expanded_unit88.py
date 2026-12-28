@@ -9351,7 +9351,10 @@ def test_native_coverage_collection_unit(tmp_path, monkeypatch, expected_error):
     assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 196
     assert set(coverage.PARTS) == {"a", "b", "c"}
     partitions = [coverage.partition(part) for part in ("a", "b", "c")]
-    assert [len(rows) for rows in partitions] == [12, 15, 6]
+    assert [len(rows) for rows in partitions] == [10, 12, 11]
+    assert partitions[2] == {"batch", "functions", "data", "pivot", "chart"} | {
+        f"perf-{width}-{operation}" for width in (1280, 768) for operation in ("input", "derived", "recovery")
+    }
     assert set.union(*partitions) == full and sum(map(len, partitions)) == len(full)
     assert set(coverage.TRAVEL_STAGES) == {
         "travel-parent-before",
