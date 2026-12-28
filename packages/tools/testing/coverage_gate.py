@@ -61,13 +61,14 @@ def inventory(files, expected, *, exact=False):
 def coverage_points(data, key, path):
     """Coverage.pyの行番号または分岐の対を、重複なく読み取る。"""
     rows = data.get(key)
-    points = set()
+    points: set[int | tuple[int, int]] = set()
+    point: int | tuple[int, int]
     if isinstance(rows, list):
         for row in rows:
             if key.endswith("_branches"):
                 if not isinstance(row, list) or len(row) != 2 or any(type(line) is not int for line in row):
                     break
-                point = tuple(row)
+                point = (row[0], row[1])
             elif type(row) is int and row > 0:
                 point = row
             else:
@@ -269,8 +270,9 @@ def static_truth(expr):
     if isinstance(expr, ast.IfExp):
         selected = static_truth(expr.test)
         return None if selected is None else static_truth(expr.body if selected else expr.orelse)
-    if isinstance(expr, ast.JoinedStr) and all(isinstance(n, ast.Constant) for n in expr.values):
-        return any(n.value for n in expr.values)
+    if isinstance(expr, ast.JoinedStr):
+        values = [n.value for n in expr.values if isinstance(n, ast.Constant)]
+        return any(values) if len(values) == len(expr.values) else None
     if isinstance(expr, (ast.Tuple, ast.List)) and simple_operand(expr):
         return bool(expr.elts)
     if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)) or (
