@@ -162,12 +162,22 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
     from packages.database.src.store import Store
 
     # CPython は監視コールバック内部を再計測しないので通常呼出しでも境界を検査する。
-    runtime.location.cache_clear()
+    runtime.source_location.cache_clear()
     observer = runtime.Recorder()
     assert observer.observe(test_obligation_runtime.__code__, 0) is sys.monitoring.DISABLE
     assert observer.observe(worker.process.__code__, 0) is None
     assert not observer.calls
+    caller = worker.process.__code__
+    missing = caller.replace(co_filename=str(runtime.ROOT / "packages/absent_worker.py"))
+    assert runtime.location(missing) is None
+    chain = SimpleNamespace(f_code=caller, f_back=None)
+    other = caller.replace(co_filename=str(runtime.ROOT / runtime.STORE))
+    assert list(runtime.stack_entries(SimpleNamespace(f_code=other, f_back=chain))) == ["process"]
+    assert not list(runtime.stack_entries(SimpleNamespace(f_code=missing, f_back=None)))
     observer.active = True
+    kind = "unregistered"
+    observer.observe(Store.get.__code__, 0)
+    assert not observer.sites and kind not in observer.kinds
     kind = "profile"
     for fn in (Store.get, Store.sql, worker.process):
         observer.observe(fn.__code__, 0)

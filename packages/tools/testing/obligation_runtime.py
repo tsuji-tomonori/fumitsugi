@@ -28,14 +28,18 @@ ENTRIES = {
 }
 
 
-@lru_cache(maxsize=8192)
 def location(code):
-    if code.co_name.startswith("<") or not code.co_filename.startswith(str(ROOT / "packages") + "/"):
+    return source_location(code.co_filename, code.co_name, code.co_firstlineno)
+
+
+@lru_cache(maxsize=8192)
+def source_location(filename, name, line):
+    if name.startswith("<") or not filename.startswith(str(ROOT / "packages") + "/"):
         return None
-    path = Path(code.co_filename).relative_to(ROOT)
+    path = Path(filename).relative_to(ROOT)
     if path.suffix != ".py" or not (ROOT / path).is_file():
         return None
-    return path.as_posix(), code.co_firstlineno
+    return path.as_posix(), line
 
 
 @lru_cache(maxsize=256)
