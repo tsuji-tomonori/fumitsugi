@@ -218,15 +218,19 @@ LITERAL_COMPARISONS = {
 
 def literal_comparison(expr):
     """実行しなくても比較できるリテラルだけを判定する。"""
-    terms = (expr.left, *expr.comparators)
-    if not all(isinstance(term, ast.Constant) for term in terms):
+    try:
+        terms = [ast.literal_eval(term) for term in (expr.left, *expr.comparators)]
+    except ValueError, TypeError:
         return None
     for op, left, right in zip(expr.ops, terms[:-1], terms[1:], strict=True):
-        compare = LITERAL_COMPARISONS.get(type(op))
-        if compare is None:
-            return None
         try:
-            if not compare(left.value, right.value):
+            if isinstance(op, (ast.In, ast.NotIn)):
+                matches = (left in right) != isinstance(op, ast.NotIn)
+            elif compare := LITERAL_COMPARISONS.get(type(op)):
+                matches = compare(left, right)
+            else:
+                return None
+            if not matches:
                 return False
         except TypeError:
             return None
@@ -237,7 +241,14 @@ def static_truth(expr):
     """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
     if isinstance(expr, ast.Constant):
         return bool(expr.value)
-    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
+    if isinstance(expr, ast.IfExp):
+        selected = static_truth(expr.test)
+        return None if selected is None else static_truth(expr.body if selected else expr.orelse)
+    if isinstance(expr, (ast.Tuple, ast.List)) and all(isinstance(n, (ast.Constant, ast.Name)) for n in expr.elts):
+        return bool(expr.elts)
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)) or (
+        isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub))
+    ):
         try:
             return bool(ast.literal_eval(expr))
         except ValueError, TypeError:
@@ -299,6 +310,9 @@ def check_reachable_assertions(tree):
     """真偽が確定する分岐と無条件の制御移動の後にある検査式を拒む。"""
     for node in ast.walk(tree):
         condition = static_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        if isinstance(node, ast.For) and isinstance(node.iter, (ast.List, ast.Tuple, ast.Dict)):
+            if static_truth(node.iter) is False:
+                condition = False
         for field, statements in ast.iter_fields(node):
             if not isinstance(statements, list) or not all(isinstance(stmt, ast.stmt) for stmt in statements):
                 continue
@@ -312,6 +326,18 @@ def check_reachable_assertions(tree):
                     unreachable = True
 
 
+def self_comparison(expr):
+    if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.And):
+        checks = [term for term in expr.values if static_truth(term) is not True]
+        return bool(checks) and all(self_comparison(term) for term in checks)
+    return (
+        isinstance(expr, ast.Compare)
+        and all(isinstance(op, (ast.Eq, ast.Is)) for op in expr.ops)
+        and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
+        and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
+    )
+
+
 def check_assertions(source):
     tree = ast.parse(source)
     check_reachable_assertions(tree)
@@ -321,12 +347,7 @@ def check_assertions(source):
         expr = node.test
         if static_truth(expr) is True:
             raise ValueError(f"定数の検査: {node.lineno}")
-        if (
-            isinstance(expr, ast.Compare)
-            and all(isinstance(op, (ast.Eq, ast.Is)) for op in expr.ops)
-            and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
-            and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
-        ):
+        if self_comparison(expr):
             raise ValueError(f"自己比較: {node.lineno}")
 
 
