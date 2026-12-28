@@ -356,7 +356,7 @@
     "QA-226": ["tests/architecture/test_history_impact.py::test_history_condition_identity_lifetime", 1, 12, 4, "f56f9b99e102d665073510992fb7592fc52db3424d6ada900eecb9114b809f9a"],
     "QA-227": ["tests/architecture/test_expanded_unit88.py::test_browser_coverage_orchestration_unit", 1, 13, 11, "dfee809309f52838e3f3ad1b7c6d44a596dce5c505c30738c57d7f1b19a67646"],
     "QA-228": ["tests/test_native_table_editor.py::test_native_table_export_display_contract", 1, 29, 0, "2ff53efadccd1dc21e12e24fc37bae113042e73e72a57cf1ce8b8cd27da002e1"],
-    "QA-229": ["tests/architecture/test_expanded_unit88.py::test_native_coverage_collection_unit", 1, 11, 2, "35b687394555fd8add5ad12d7161a7e1eca572ef81d9da8e619a6ccb18545c7d"],
+    "QA-229": ["tests/architecture/test_expanded_unit88.py::test_native_coverage_collection_unit", 1, 12, 2, "e40c611cf8f64a86e89625abffccb1f0de311009c260f58a1f03046ea0c377c0"],
     "QA-230": ["tests/test_embeddings.py::test_encoder_batch_alignment", 1, 21, 1, "4b82d2f4a3e745726127452f45575df47ffc8358591405ec326aad8cf087a2f3"],
     "QA-231": ["tests/architecture/test_expanded_unit88.py::test_native_browser_runner_independent_unit", 1, 15, 10, "cd19c0065c2b7718da55fee9746e0d06b9c8c2f3618ff0ae29e71e083339cd16"],
     "QA-232": ["tests/test_native_capacity.py::test_personal_draft_response_consistency", 1, 20, 0, "e0f1c1ac4eb6216ff9c8d042ab2aaa91b5116d6a7824e7598738120f7313c5e5"],
