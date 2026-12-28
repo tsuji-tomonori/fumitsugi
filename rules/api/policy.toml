@@ -1,13 +1,13 @@
 [[rule]]
 id = "DEV-024"
 name = "公開ルートと型付き入出力をOpenAPIに一致させる"
-targets = ["packages/backend/src/api.py", "packages/backend/src/schemas.py", "packages/backend/src/responses/*.py"]
+targets = ["packages/backend/src/api.py", "packages/backend/src/apis/*.py", "packages/backend/src/authentication.py", "packages/backend/src/schemas.py", "packages/backend/src/responses/*.py"]
 risk = "文書化した欄が実際の要求や返却値に存在しない"
 reason = "登録されたルートとHTTPで観測した項目を対応させる"
 exception = "バイナリー応答はJSONと区別する"
 positive = "登録した正常要求と返却列"
 negative = "未宣言の項目と異なるエラー形式"
-conditions = ["QA-030", "QA-047", "QA-048", "QA-120", "ACCESS-033", "ACCESS-017"]
+conditions = ["QA-030", "QA-047", "QA-048", "QA-120", "ACCESS-033", "ACCESS-017", "QA-567", "QA-568"]
 job = "acceptance"
 step = "受入テストと分岐カバレッジを検査"
 command = "--junitxml=build/evidence/tests.xml"
@@ -17,7 +17,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-025"
 name = "経路の試行で保存内容を変更しない"
-targets = ["packages/backend/src/*.py", "packages/frontend/src/web_app/approval_ui.py"]
+targets = ["packages/backend/src/**/*.py", "packages/frontend/src/web_app/approval_ui.py"]
 risk = "試行だけで申請中の担当や順序が変わる"
 reason = "副作用を調べ、保存後に採用される判定とも照合する"
 exception = "実環境で無効な機能は試行を根拠に有効化しない"
@@ -33,13 +33,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-026"
 name = "保護操作で主体と対象版を再確認する"
-targets = ["packages/backend/src/*.py", "packages/database/src/store.py"]
+targets = ["packages/backend/src/**/*.py", "packages/database/src/store.py"]
 risk = "取消や所属変更後に旧版の権限が使われる"
 reason = "権限方針と実HTTP経路、保存結果を比較する"
 exception = "外部認証サービス自体の正しさは仮定する"
 positive = "同じ申請への正しい担当者の操作"
 negative = "取消後の取得と別版への投票"
-conditions = ["ACCESS-030", "ACCESS-031", "ACCESS-041", "QA-536"]
+conditions = ["ACCESS-030", "ACCESS-031", "ACCESS-041", "QA-536", "QA-567", "QA-569"]
 job = "replay"
 step = "モデルと実装で同じ操作列を再生し、早期公開の変異を検出"
 command = "test_authorization_http_replay"

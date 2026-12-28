@@ -10,4 +10,4 @@ class ErrorDetail(Output):
     detail: str
 
 
-CONFLICT = {409: {"model": ErrorDetail, "description": "更新状態が変わりました。"}}
+CONFLICT: dict[int | str, dict[str, object]] = {409: {"model": ErrorDetail, "description": "更新状態が変わりました。"}}

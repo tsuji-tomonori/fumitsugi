@@ -123,7 +123,7 @@ def test_generated_design(tmp_path, expected_error, monkeypatch):
     with expected_error(ValueError, match="個人別の動的レコード種別"):
         sources(tmp_path)
     target.write_text(original)
-    target = tmp_path / "packages/backend/src/api.py"
+    target = tmp_path / "packages/backend/src/apis/profiles.py"
     original = target.read_text()
     changed = original.replace('w.configure("field",', 'w.configure("doc",')
     assert changed != original

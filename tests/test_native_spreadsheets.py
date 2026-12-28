@@ -581,7 +581,7 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch, tm
 
     import boto3
 
-    from packages.backend.src import api as api_module
+    from packages.backend.src import authentication
     from packages.backend.src import native_activation as activation
     from tests.test_native_spreadsheet_floor import activation_fixture
 
@@ -608,7 +608,7 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch, tm
             raise AssertionError("合成試験でAWSにアクセスしてはいけません。")
 
         fixture.setattr(store, "connect", connect)
-        fixture.setattr(api_module, "Objects", SyntheticObjects)
+        fixture.setattr(authentication, "Objects", SyntheticObjects)
         fixture.setattr(boto3, "client", no_aws)
         fixture.setattr(activation, "ASSET_ROOT", root)
         activation.immutable_activation.cache_clear()

@@ -453,6 +453,18 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/backend/src/spreadsheet.py",
         "packages/backend/src/governance.py",
         "packages/backend/src/api.py",
+        "packages/backend/src/authentication.py",
+        "packages/backend/src/core/citations.py",
+        "packages/backend/src/apis/profiles.py",
+        "packages/backend/src/apis/approvals.py",
+        "packages/backend/src/apis/organizations.py",
+        "packages/backend/src/apis/documents.py",
+        "packages/backend/src/apis/inquiries.py",
+        "packages/backend/src/apis/knowledge.py",
+        "packages/backend/src/apis/reports.py",
+        "packages/backend/src/apis/publication.py",
+        "packages/backend/src/apis/announcements.py",
+        "packages/backend/src/apis/regulations.py",
         "packages/backend/src/wiki.py",
         "packages/tools/ci/native_spreadsheet_floor.py",
         "packages/tools/ci/approval_graph_rollout.py",
@@ -638,6 +650,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "packages/backend/src/responses/common.py",
             "packages/backend/src/responses/knowledge.py",
             "packages/backend/src/responses/documents.py",
+            "packages/backend/src/apis/announcements.py",
+            "packages/backend/src/apis/organizations.py",
+            "packages/backend/src/apis/publication.py",
+            "packages/backend/src/apis/regulations.py",
+            "packages/backend/src/apis/reports.py",
         ):
             package_files[branchless]["summary"] = dict(
                 num_statements=1, covered_lines=1, num_branches=0, covered_branches=0
@@ -1903,6 +1920,7 @@ def check_browser_retries(tmp_path, expected_error):
     )
     browser_jobs = {
         "check": {
+            "tutorial",
             "distribution-capture",
             "distribution-guides",
             "distribution-core",

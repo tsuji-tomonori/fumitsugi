@@ -67,7 +67,7 @@ def api_docs(out, spec):
 def database_docs(out):
     writes = {"put": "登録・更新", "remove": "削除", "get": "取得", "rows": "一覧", "row": "取得"}
     usage = defaultdict(set)
-    for path in sorted(Path("packages/backend/src").glob("*.py")):
+    for path in sorted(Path("packages/backend/src").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for func in ast.walk(tree):
             if not isinstance(func, ast.FunctionDef):

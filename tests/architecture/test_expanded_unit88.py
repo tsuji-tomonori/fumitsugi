@@ -4312,7 +4312,18 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
     import mangum
     from fastapi import Request, Response
 
-    from packages.backend.src import api, browser_session, schemas
+    from packages.backend.src import api, authentication, browser_session, schemas
+    from packages.backend.src.apis import announcements as announcements_api
+    from packages.backend.src.apis import approvals as approvals_api
+    from packages.backend.src.apis import documents as documents_api
+    from packages.backend.src.apis import inquiries as inquiries_api
+    from packages.backend.src.apis import knowledge as knowledge_api
+    from packages.backend.src.apis import organizations as organizations_api
+    from packages.backend.src.apis import profiles as profiles_api
+    from packages.backend.src.apis import publication as publication_api
+    from packages.backend.src.apis import regulations as regulations_api
+    from packages.backend.src.apis import reports as reports_api
+    from packages.backend.src.core import citations
     from packages.backend.src.errors import Problem
     from packages.backend.src.wiki import Wiki
     from packages.database.src.store import Conflict
@@ -4436,17 +4447,20 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         (b"authorization", b"Bearer " + token.encode()),
         (b"cookie", (browser_session.COOKIE + "=" + browser_session.proof(token)).encode()),
     ]
-    assert api.jwt_claims(request(claims=claims)) == claims
+    assert authentication.jwt_claims(request(claims=claims)) == claims
     for groups, expected in (
         (["admins", "auditors"], ("owner", True, True)),
         ('["admins"]', ("owner", False, True)),
         ("[auditors]", ("owner", True, False)),
         ([], ("owner", False, False)),
     ):
-        assert api.principal(request(headers=headers, claims=claims | {"cognito:groups": groups})) == expected
+        assert (
+            authentication.principal(request(headers=headers, claims=claims | {"cognito:groups": groups}))
+            == expected
+        )
     for supplied in ({}, claims | {"token_use": "id"}, claims | {"sub": ""}):
         with expected_error(Problem, match="ログイン"):
-            api.principal(request(headers=headers, claims=supplied))
+            authentication.principal(request(headers=headers, claims=supplied))
     for bad in (
         [],
         headers[:1],
@@ -4455,7 +4469,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         [headers[0], (b"cookie", (browser_session.COOKIE + "=bad").encode())],
     ):
         with expected_error(Problem, match="再度ログイン"):
-            api.principal(request(headers=bad, claims=claims))
+            authentication.principal(request(headers=bad, claims=claims))
 
     transactions = []
     dispatched = []
@@ -4468,12 +4482,14 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         finally:
             transactions.append(("exit", write))
 
-    monkeypatch.setattr(api, "transaction", transaction)
-    monkeypatch.setattr(api, "Objects", lambda: objects)
+    monkeypatch.setattr(authentication, "transaction", transaction)
+    monkeypatch.setattr(authentication, "Objects", lambda: objects)
     monkeypatch.setattr(
-        api.outbox, "dispatch", lambda items: dispatched.append(("dispatch", deepcopy(items), transactions[-1]))
+        authentication.outbox,
+        "dispatch",
+        lambda items: dispatched.append(("dispatch", deepcopy(items), transactions[-1])),
     )
-    monkeypatch.setattr(api.outbox, "recover", lambda: dispatched.append(("recover", transactions[-1])))
+    monkeypatch.setattr(authentication.outbox, "recover", lambda: dispatched.append(("recover", transactions[-1])))
     for method, pattern, write, handoff in (
         ("GET", "/api/me", False, False),
         ("POST", "/api/search", False, True),
@@ -4487,7 +4503,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         ("PUT", "/api/profile", True, False),
         ("GET", "/api/documents/{key}/metrics", True, False),
     ):
-        session = api.session(request(method, pattern), ("admin", False, True))
+        session = authentication.session(request(method, pattern), ("admin", False, True))
         context = next(session)
         assert context.me == "admin" and context.admin is True
         assert bool(context.refresh) == handoff and transactions[-1] == ("enter", write)
@@ -4510,21 +4526,21 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
     ]
     db.put("governance", {"id": "administrators", "generation": 3, "roles": {}, "disabled": ["owner"]})
     with expected_error(Problem, match="利用は停止"):
-        next(api.session(request(), ("owner", False, False)))
+        next(authentication.session(request(), ("owner", False, False)))
     db.put("governance", {"id": "administrators", "generation": 4, "roles": {}, "disabled": []})
-    active = api.session(request("GET", "/api/profile"), ("owner", False, False))
+    active = authentication.session(request("GET", "/api/profile"), ("owner", False, False))
     context = next(active)
     db.put("governance", {"id": "administrators", "generation": 5, "roles": {}, "disabled": ["owner"]})
     with expected_error(Problem, match="利用は停止"):
         context.refresh()
     active.close()
     db.put("governance", {"id": "administrators", "generation": 6, "roles": {}, "disabled": []})
-    assert api.me(owner)["admin"] is False
+    assert profiles_api.me(owner)["admin"] is False
     monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
     monkeypatch.setenv("WIKI_DB", "isolated")
     monkeypatch.setenv("WIKI_OBJECTS", "isolated")
-    observed = api.me(owner, catalog=True)
+    observed = profiles_api.me(owner, catalog=True)
     assert (
         observed["native_spreadsheets"] is True
         and observed["approval_graph_enabled"] is True
@@ -4534,42 +4550,45 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
 
     # FastAPI handlers are invoked directly; domain and storage primitives are real except for isolated I/O.
     assert (
-        api.save_profile(schemas.ProfileUpdate(name="所有者", display_name="所有", expected=0), owner)[
+        profiles_api.save_profile(schemas.ProfileUpdate(name="所有者", display_name="所有", expected=0), owner)[
             "generation"
         ]
         == 1
     )
     response = Response()
-    assert api.my_profile(request(claims=claims), response, w=owner)["name"] == "所有者"
+    assert profiles_api.my_profile(request(claims=claims), response, w=owner)["name"] == "所有者"
     assert response.headers["Cache-Control"] == "private, no-store"
 
     def contact(wiki, username):
         assert (wiki.me, username) == ("owner", "owner-login")
         return "owner@example.test"
 
-    monkeypatch.setattr(api.directory, "verified_contact", contact)
+    monkeypatch.setattr(profiles_api.directory, "verified_contact", contact)
     owner.refresh = lambda: db.renew_read()
     renewals = db.renewals
     assert (
-        api.my_profile(request(claims=claims), Response(), True, owner)["verified_contact"] == "owner@example.test"
+        profiles_api.my_profile(request(claims=claims), Response(), True, owner)["verified_contact"]
+        == "owner@example.test"
     )
-    monkeypatch.setattr(api.directory, "verified_contact", lambda wiki, username: None)
-    assert api.my_profile(request(claims=claims), Response(), True, owner)["contact_status"] == "未確認"
+    monkeypatch.setattr(profiles_api.directory, "verified_contact", lambda wiki, username: None)
+    assert profiles_api.my_profile(request(claims=claims), Response(), True, owner)["contact_status"] == "未確認"
     assert db.renewals == renewals + 4  # 外部照合後と本人情報の返却前にそれぞれ再評価する。
     owner.refresh = None
-    assert sorted(x["id"] for x in api.metadata(admin)) == ["プロジェクト", "部署"]
+    assert sorted(x["id"] for x in profiles_api.metadata(admin)) == ["プロジェクト", "部署"]
     assert (
-        api.configure_metadata("tag", schemas.MetadataField(label="分類", visibility="全員"), admin)["generation"]
+        profiles_api.configure_metadata("tag", schemas.MetadataField(label="分類", visibility="全員"), admin)[
+            "generation"
+        ]
         == 1
     )
     with expected_error(Problem, match="管理者"):
-        api.approval_policy(owner)
-    assert api.approval_policy(admin)["steps"] == []
-    assert api.set_policy(schemas.RouteSettings(), admin)["generation"] == 1
-    department = api.group_new(
+        approvals_api.approval_policy(owner)
+    assert approvals_api.approval_policy(admin)["steps"] == []
+    assert approvals_api.set_policy(schemas.RouteSettings(), admin)["generation"] == 1
+    department = organizations_api.group_new(
         schemas.Group(kind="部署", name="部", leaders=["admin", "reviewer"], members=["owner"]), admin
     )
-    project = api.group_new(
+    project = organizations_api.group_new(
         schemas.Group(
             kind="プロジェクト",
             name="プロジェクト",
@@ -4579,24 +4598,30 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         ),
         admin,
     )
-    tag = api.group_new(schemas.Group(kind="tag", name="分類", leaders=["admin"], members=["owner"]), admin)
-    assert [g["name"] for g in api.groups(owner) if g["id"] == project["id"]] == ["プロジェクト"]
-    assert [p["subject"] for p in api.group_members(project["id"], admin)] == ["owner", "reviewer", "writer"]
+    tag = organizations_api.group_new(
+        schemas.Group(kind="tag", name="分類", leaders=["admin"], members=["owner"]), admin
+    )
+    assert [g["name"] for g in organizations_api.groups(owner) if g["id"] == project["id"]] == ["プロジェクト"]
+    assert [p["subject"] for p in organizations_api.group_members(project["id"], admin)] == [
+        "owner",
+        "reviewer",
+        "writer",
+    ]
     updated = schemas.Group.model_validate(
         {k: v for k, v in project.items() if k in schemas.Group.model_fields}
         | {"expected": 1, "name": "新プロジェクト"}
     )
-    assert api.group_edit(project["id"], updated, admin)["generation"] == 2
+    assert organizations_api.group_edit(project["id"], updated, admin)["generation"] == 2
     with expected_error(Problem, match="更新"):
-        api.group_edit(project["id"], updated, admin)
+        organizations_api.group_edit(project["id"], updated, admin)
     with expected_error(Problem, match="権限"):
-        api.doc_new(schemas.Document(project=project["id"]), outsider)
-    created = api.doc_new(schemas.Document(project=project["id"]), owner)
+        documents_api.doc_new(schemas.Document(project=project["id"]), outsider)
+    created = documents_api.doc_new(schemas.Document(project=project["id"]), owner)
     key = created["id"]
     assert created["sequence"] == 1 and created["publication_plan"] == []
-    assert api.documents(workspace=True, w=owner)[0]["title"] == "未執筆の文書"
-    assert api.documents(w=reader) == []
-    assert api.draft_read(key, owner) == {"draft": None}
+    assert documents_api.documents(workspace=True, w=owner)[0]["title"] == "未執筆の文書"
+    assert documents_api.documents(w=reader) == []
+    assert publication_api.draft_read(key, owner) == {"draft": None}
     draft = schemas.PersonalDraft(
         title="作業中",
         text="下書き",
@@ -4605,19 +4630,19 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         retry_id="a" * 32,
         attachments=[schemas.Attachment(name="手順.txt", data="YQ==")],
     )
-    stored = api.draft_store(key, draft, owner)
+    stored = publication_api.draft_store(key, draft, owner)
     assert stored["generation"] == 1 and stored["attachments"] == [{"name": "手順.txt", "data": "YQ=="}]
     writes = list(db.writes)
-    assert api.draft_store(key, draft, owner) == stored and db.writes == writes
+    assert publication_api.draft_store(key, draft, owner) == stored and db.writes == writes
     with expected_error(Problem, match="再試行ID"):
-        api.draft_store(key, draft.model_copy(update={"text": "別下書き"}), owner)
+        publication_api.draft_store(key, draft.model_copy(update={"text": "別下書き"}), owner)
     with expected_error(Problem, match="権限"):
-        api.draft_read(key, reader)
-    removed = api.draft_store(
+        publication_api.draft_read(key, reader)
+    removed = publication_api.draft_store(
         key, draft.model_copy(update={"generation": 1, "retry_id": "b" * 32, "attachments": []}), owner
     )
     assert removed["attachments"] == [] and removed["generation"] == 2
-    assert api.draft_read(key, owner)["draft"] == removed
+    assert publication_api.draft_read(key, owner)["draft"] == removed
 
     body = schemas.Revision(
         title="手順",
@@ -4626,69 +4651,77 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         metadata=[tag["id"]],
         attachments=[schemas.Attachment(name="手順.txt", data="YQ==")],
     )
-    published = api.revision(key, body, owner)
+    published = documents_api.revision(key, body, owner)
     first = published["published"]
     assert published["draft"] is None and objects.saved[first]["sections"][0]["text"] == "申請締切は8営業日以内。"
-    assert api.doc_read(key, w=reader)["id"] == first
-    attachment = api.download(key, "手順.txt", revision=first, w=reader)
+    assert documents_api.doc_read(key, w=reader)["id"] == first
+    attachment = documents_api.download(key, "手順.txt", revision=first, w=reader)
     assert attachment.body == b"a" and attachment.headers["cache-control"] == "private, no-store"
     assert attachment.headers["content-disposition"] == "attachment; filename*=UTF-8''%E6%89%8B%E9%A0%86.txt"
     with expected_error(Problem, match="添付"):
-        api.download(key, "missing.txt", w=reader)
+        documents_api.download(key, "missing.txt", w=reader)
     with expected_error(Problem, match="カバー"):
-        api.download(key, "手順.txt", purpose="cover", w=reader)
-    assert api.documents(metadata=tag["id"], w=reader)[0]["metadata"] == {tag["id"]: "分類"}
-    assert api.documents(document=key, w=reader)[0]["id"] == key
-    assert api.documents(document="b" * 32, w=reader) == []
-    assert api.documents(limit=1, w=reader)[0]["id"] == key
-    assert api.documents(after=key, w=reader) == []
-    assert api.catalog_page(w=reader, number=1)["total"] == 1
+        documents_api.download(key, "手順.txt", purpose="cover", w=reader)
+    assert documents_api.documents(metadata=tag["id"], w=reader)[0]["metadata"] == {tag["id"]: "分類"}
+    assert documents_api.documents(document=key, w=reader)[0]["id"] == key
+    assert documents_api.documents(document="b" * 32, w=reader) == []
+    assert documents_api.documents(limit=1, w=reader)[0]["id"] == key
+    assert documents_api.documents(after=key, w=reader) == []
+    assert documents_api.catalog_page(w=reader, number=1)["total"] == 1
     db.put("notice", {"id": first})
-    assert api.notices(w=reader)[0]["revision"] == first
-    assert api.change_shelf(key, schemas.ShelfChange(action="追加", revision=first), reader) == {"favorite": True}
-    assert api.personal_shelf("お気に入り", reader)[0]["id"] == key
-    assert api.change_shelf(key, schemas.ShelfChange(action="解除", revision=first), reader) == {"favorite": False}
-    assert api.personal_shelf("お気に入り", reader) == []
-    assert api.search(schemas.Query(query="申請締切"), reader)[0]["revision"] == first
-    answer = api.answer(schemas.AnswerQuery(query="申請締切はいつまで", document=key), reader)
+    assert announcements_api.notices(w=reader)[0]["revision"] == first
+    assert documents_api.change_shelf(key, schemas.ShelfChange(action="追加", revision=first), reader) == {
+        "favorite": True
+    }
+    assert documents_api.personal_shelf("お気に入り", reader)[0]["id"] == key
+    assert documents_api.change_shelf(key, schemas.ShelfChange(action="解除", revision=first), reader) == {
+        "favorite": False
+    }
+    assert documents_api.personal_shelf("お気に入り", reader) == []
+    assert knowledge_api.search(schemas.Query(query="申請締切"), reader)[0]["revision"] == first
+    answer = knowledge_api.answer(schemas.AnswerQuery(query="申請締切はいつまで", document=key), reader)
     assert "8営業日" in answer["answer"] and answer["citations"][0]["revision"] == first
-    assert api.metrics(key, w=owner)["citations"] == 1
-    assert api.metrics(key, by_group=True, w=owner)["views"] == 1
+    assert documents_api.metrics(key, w=owner)["citations"] == 1
+    assert documents_api.metrics(key, by_group=True, w=owner)["views"] == 1
     with expected_error(Problem, match="権限"):
-        api.metrics(key, w=reader)
-    assert any(r["kind"] == "回答参照" for r in api.audit(key, w=auditor))
-    assert api.usage_summary(w=owner)[0]["views"] == 0  # 閲覧者は名簿に登録されるまで集計対象外。
-    assert api.audit_records(document=key, w=auditor)["total"] > 0
-    assert api.audit_export(document=key, w=auditor)
-    activity_rows = api.activity_list(w=reader)
+        documents_api.metrics(key, w=reader)
+    assert any(r["kind"] == "回答参照" for r in documents_api.audit(key, w=auditor))
+    assert reports_api.usage_summary(w=owner)[0]["views"] == 0  # 閲覧者は名簿に登録されるまで集計対象外。
+    assert reports_api.audit_records(document=key, w=auditor)["total"] > 0
+    assert reports_api.audit_export(document=key, w=auditor)
+    activity_rows = inquiries_api.activity_list(w=reader)
     trace = UUID(activity_rows[0]["trace"])
-    assert api.activity_detail(trace, w=reader)
+    assert inquiries_api.activity_detail(trace, w=reader)
     for hdr in ([(b"content-length", b"1")], [(b"transfer-encoding", b"chunked")]):
         with expected_error(Problem, match="本文"):
-            api.submit_inquiry(trace, request(headers=hdr), w=reader)
-    ticket = api.submit_inquiry(trace, request(), w=reader)
-    assert api.operator_inbox(admin)[0]["id"] == ticket["id"]
-    assert api.inquiry_threads(reader)[0]["status"] == "受付"
+            inquiries_api.submit_inquiry(trace, request(headers=hdr), w=reader)
+    ticket = inquiries_api.submit_inquiry(trace, request(), w=reader)
+    assert inquiries_api.operator_inbox(admin)[0]["id"] == ticket["id"]
+    assert inquiries_api.inquiry_threads(reader)[0]["status"] == "受付"
     assert (
-        api.inquiry_action(ticket["id"], schemas.InquiryAction(action="引受", expected=0), admin)["status"]
+        inquiries_api.inquiry_action(ticket["id"], schemas.InquiryAction(action="引受", expected=0), admin)[
+            "status"
+        ]
         == "対応中"
     )
     assert (
-        api.inquiry_action(ticket["id"], schemas.InquiryAction(action="回答", expected=1, answer="回答"), admin)[
-            "status"
-        ]
+        inquiries_api.inquiry_action(
+            ticket["id"], schemas.InquiryAction(action="回答", expected=1, answer="回答"), admin
+        )["status"]
         == "回答済み"
     )
-    feed = api.messages_list(reader)
+    feed = announcements_api.messages_list(reader)
     assert feed["pending"] == 1 and any(x["kind"] == "問い合わせ回答" for x in feed["items"])
     mark = next(x["id"] for x in feed["items"] if x["kind"] == "問い合わせ回答")
-    assert api.read_message(mark, reader)["unread"] == feed["unread"] - 1
+    assert announcements_api.read_message(mark, reader)["unread"] == feed["unread"] - 1
     bulletin = schemas.Bulletin(target=department["id"], title="連絡", nonce="one")
-    preview = api.send_bulletin(bulletin, admin)
+    preview = announcements_api.send_bulletin(bulletin, admin)
     assert preview["sent"] is False and preview["count"] == 3
-    assert api.send_bulletin(bulletin.model_copy(update={"receipt": preview["receipt"]}), admin)["sent"]
+    assert announcements_api.send_bulletin(bulletin.model_copy(update={"receipt": preview["receipt"]}), admin)[
+        "sent"
+    ]
 
-    document = api.doc_settings(
+    document = documents_api.doc_settings(
         key,
         schemas.Document(
             project=project["id"],
@@ -4700,7 +4733,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         owner,
     )
     assert document["published"] == first and document["access_epoch"] == 2
-    assert api.approval_preview(
+    assert documents_api.approval_preview(
         key,
         schemas.ApprovalPreview(
             applicant="owner",
@@ -4714,17 +4747,21 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         ),
         owner,
     )["saved"]["publication"] == ["person/reviewer"]
-    assert api.documents(w=reader)[0]["requires_request"]
+    assert documents_api.documents(w=reader)[0]["requires_request"]
     with expected_error(Problem, match="文書が"):
-        api.doc_read(key, w=reader)
-    req = api.request_access(key, reader)
-    assert api.requests(reader)[0]["status"] == "承認待ち"
-    denied = api.withdraw_access(req["id"], schemas.ExpectedGeneration(expected=req["generation"]), reader)
+        documents_api.doc_read(key, w=reader)
+    req = approvals_api.request_access(key, reader)
+    assert approvals_api.requests(reader)[0]["status"] == "承認待ち"
+    denied = approvals_api.withdraw_access(
+        req["id"], schemas.ExpectedGeneration(expected=req["generation"]), reader
+    )
     assert denied["status"] == "取下げ"
-    req = api.request_access(key, reader)
-    grant = api.access_vote(req["id"], schemas.AccessVote(expected=req["generation"], accept=True), reviewer)
+    req = approvals_api.request_access(key, reader)
+    grant = approvals_api.access_vote(
+        req["id"], schemas.AccessVote(expected=req["generation"], accept=True), reviewer
+    )
     assert grant["status"] == "承認済み"
-    assert api.doc_read(key, w=reader)["id"] == first
+    assert documents_api.doc_read(key, w=reader)["id"] == first
     new_body = body.model_copy(
         update={
             "expected": document["sequence"],
@@ -4733,66 +4770,72 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
             "sections": [schemas.Section(heading="新版", text="申請締切は2営業日以内。")],
         }
     )
-    waiting = api.revision(key, new_body, owner)
-    assert waiting["published"] == first and api.doc_read(key, w=reader)["id"] == first
-    assert api.doc_read(key, workspace=True, w=reviewer)["id"] == waiting["draft"]
+    waiting = documents_api.revision(key, new_body, owner)
+    assert waiting["published"] == first and documents_api.doc_read(key, w=reader)["id"] == first
+    assert documents_api.doc_read(key, workspace=True, w=reviewer)["id"] == waiting["draft"]
     assert (
-        api.doc_read(key, workspace=True, w=owner)["publication_comparison"]["base_number"]
+        documents_api.doc_read(key, workspace=True, w=owner)["publication_comparison"]["base_number"]
         == published["sequence"]
     )
     with expected_error(Problem, match="権限"):
-        api.vote(key, schemas.Vote(revision=waiting["draft"], expected=waiting["sequence"], accept=True), owner)
-    old = api.vote(
+        documents_api.vote(
+            key, schemas.Vote(revision=waiting["draft"], expected=waiting["sequence"], accept=True), owner
+        )
+    old = documents_api.vote(
         key,
         schemas.Vote(revision=waiting["draft"], expected=waiting["sequence"], accept=False, reason="修正"),
         reviewer,
     )
     assert old["published"] == first and old["draft"] is None
-    assert api.doc_read(key, workspace=True, w=owner)["decision"]["reason"] == "修正"
-    assert api.doc_read(key, w=reader)["id"] == first
-    withdrawn = api.revision(key, new_body.model_copy(update={"expected": old["sequence"]}), owner)
-    result = api.withdraw_publication(key, schemas.ExpectedGeneration(expected=withdrawn["sequence"]), owner)
+    assert documents_api.doc_read(key, workspace=True, w=owner)["decision"]["reason"] == "修正"
+    assert documents_api.doc_read(key, w=reader)["id"] == first
+    withdrawn = documents_api.revision(key, new_body.model_copy(update={"expected": old["sequence"]}), owner)
+    result = approvals_api.withdraw_publication(
+        key, schemas.ExpectedGeneration(expected=withdrawn["sequence"]), owner
+    )
     assert result["draft"] is None and result["published"] == first
-    waiting = api.revision(key, new_body.model_copy(update={"expected": result["sequence"]}), owner)
-    final = api.vote(
+    waiting = documents_api.revision(key, new_body.model_copy(update={"expected": result["sequence"]}), owner)
+    final = documents_api.vote(
         key,
         schemas.Vote(revision=waiting["draft"], expected=waiting["sequence"], accept=True, reason="承認"),
         reviewer,
     )
     second = final["published"]
-    assert second != first and "2営業日" in api.doc_read(key, w=reader)["sections"][0]["text"]
-    assert [r["id"] for r in api.public_history(key, owner)] == [second, first]
-    assert api.archived_version(key, first, owner)["sections"][0]["text"] == "申請締切は8営業日以内。"
+    assert second != first and "2営業日" in documents_api.doc_read(key, w=reader)["sections"][0]["text"]
+    assert [r["id"] for r in publication_api.public_history(key, owner)] == [second, first]
+    assert publication_api.archived_version(key, first, owner)["sections"][0]["text"] == "申請締切は8営業日以内。"
     with expected_error(Problem, match="公開履歴"):
-        api.archived_version(key, first, reader)
+        publication_api.archived_version(key, first, reader)
     with expected_error(Problem, match="版"):
-        api.download(key, "手順.txt", revision=first, w=reader)
+        documents_api.download(key, "手順.txt", revision=first, w=reader)
     assert (
-        api.revoke_access(grant["id"], schemas.ExpectedGeneration(expected=grant["generation"]), owner)["status"]
+        approvals_api.revoke_access(grant["id"], schemas.ExpectedGeneration(expected=grant["generation"]), owner)[
+            "status"
+        ]
         == "取消済み"
     )
-    assert api.search(schemas.Query(query="申請締切"), reader) == []
-    status = api.publication_control(
+    assert knowledge_api.search(schemas.Query(query="申請締切"), reader) == []
+    status = publication_api.publication_control(
         key, schemas.PublicationControl(expected=final["sequence"], action="掲載停止"), owner
     )
-    assert status["paused"] is True and api.documents(w=reader) == []
-    status = api.publication_control(
+    assert status["paused"] is True and documents_api.documents(w=reader) == []
+    status = publication_api.publication_control(
         key, schemas.PublicationControl(expected=status["sequence"], action="再公開"), owner
     )
     assert status["paused"] is False
-    status = api.publication_control(
+    status = publication_api.publication_control(
         key, schemas.PublicationControl(expected=status["sequence"], action="受付停止"), owner
     )
     assert status["closed"] is True
-    status = api.publication_control(
+    status = publication_api.publication_control(
         key, schemas.PublicationControl(expected=status["sequence"], action="受付再開"), owner
     )
     assert status["closed"] is False
 
-    rule = api.new_rule(schemas.Rule(project=project["id"], title="規程", checks=["期限"]), owner)
-    assert api.rules(owner)[0]["id"] == rule["id"]
-    assert api.approve_rule(rule["id"], reviewer)["approved_by"] == "reviewer"
-    evaluation = api.evaluate(
+    rule = regulations_api.new_rule(schemas.Rule(project=project["id"], title="規程", checks=["期限"]), owner)
+    assert regulations_api.rules(owner)[0]["id"] == rule["id"]
+    assert regulations_api.approve_rule(rule["id"], reviewer)["approved_by"] == "reviewer"
+    evaluation = regulations_api.evaluate(
         rule["id"],
         schemas.Evaluation(
             facts=[
@@ -4803,7 +4846,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         ),
         reviewer,
     )
-    assert api.replay(evaluation["id"], owner)["verdict"] == evaluation["verdict"]
+    assert regulations_api.replay(evaluation["id"], owner)["verdict"] == evaluation["verdict"]
     # 同じ実原本で版、添付、索引の引渡し境界を照合する。
     from datetime import date, datetime, timedelta, timezone
 
@@ -4811,7 +4854,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
     from packages.backend.src import native_evidence, spreadsheet
 
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
-    native_doc = api.doc_new(schemas.Document(project=project["id"]), owner)
+    native_doc = documents_api.doc_new(schemas.Document(project=project["id"]), owner)
     nk = native_doc["id"]
     grid = Grid(native_tables.new_table(nk, "在庫表", 3, 3))
     grid.write("在庫")
@@ -4845,7 +4888,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         attachments=[schemas.Attachment(name="cover.png", data=png)],
         cover_attachment="cover.png",
     )
-    pd = api.draft_store(
+    pd = publication_api.draft_store(
         nk,
         schemas.PersonalDraft(
             title="下書き",
@@ -4859,25 +4902,29 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         owner,
     )
     assert pd["spreadsheet"]["document"] == nk and pd["cover_attachment"] == "cover.png"
-    pd = api.draft_store(
+    pd = publication_api.draft_store(
         nk, schemas.PersonalDraft(title="下書き2", text="在庫", expected=1, generation=1, spreadsheet=book), owner
     )
     assert pd["cover_attachment"] == "cover.png" and pd["attachments"][0]["data"] == png
-    nd = api.revision(nk, native_body, owner)
+    nd = documents_api.revision(nk, native_body, owner)
     nr = nd["published"]
     original_row = db.get("rev", nr)
     assert original_row["spreadsheet_digest"] == spreadsheet.digest(objects.saved[nr]["spreadsheet"])
-    assert api.doc_read(nk, w=reader)["spreadsheet"]["document"] == nk
-    assert api.download(nk, "cover.png", revision=nr, purpose="cover", w=reader).body == base64.b64decode(png)
-    assert api.archived_version(nk, nr, owner)["spreadsheet"] == objects.saved[nr]["spreadsheet"]
+    assert documents_api.doc_read(nk, w=reader)["spreadsheet"]["document"] == nk
+    assert documents_api.download(
+        nk, "cover.png", revision=nr, purpose="cover", w=reader
+    ).body == base64.b64decode(png)
+    assert publication_api.archived_version(nk, nr, owner)["spreadsheet"] == objects.saved[nr]["spreadsheet"]
     with expected_error(Problem, match="最新版"):
-        api.revision(nk, native_body.model_copy(update={"expected": nd["sequence"], "spreadsheet": None}), owner)
+        documents_api.revision(
+            nk, native_body.model_copy(update={"expected": nd["sequence"], "spreadsheet": None}), owner
+        )
     with expected_error(Problem, match="最新版"):
-        api.draft_store(
+        publication_api.draft_store(
             nk, schemas.PersonalDraft(title="旧", text="旧", expected=nd["sequence"], generation=0), reviewer
         )
     with expected_error(Problem, match="作業内容"):
-        api.draft_store(
+        publication_api.draft_store(
             nk, schemas.PersonalDraft(title="古いUI", text="旧", expected=1, generation=0, spreadsheet=book), owner
         )
     old_book = deepcopy(objects.saved[nr])
@@ -4885,11 +4932,11 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
     evidence = list(reader.evidence_sections(scores, nk))
     native_hits = [r for r in evidence if r.get("native")]
     assert any("12" in r["text"] for r in native_hits) and all("表計算:" not in r["text"] for r in evidence)
-    assert api.current_hits(reader, evidence) == evidence
-    assert all("_native_stamp" not in api.public_hit(r) for r in evidence)
+    assert citations.current_hits(reader, evidence) == evidence
+    assert all("_native_stamp" not in citations.public_hit(r) for r in evidence)
     previous = deepcopy(original_row)
     db.put("rev", original_row | {"native_derivation": {"version": 99, "digest": "bad"}})
-    assert api.current_hits(reader, native_hits) == []
+    assert citations.current_hits(reader, native_hits) == []
     assert list(reader.evidence_sections({}, nk)) == []
     db.put("rev", previous)
     # A stale native index must not substitute arbitrary text, and changed projection must not emit fake native rows.
@@ -4930,8 +4977,8 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
 
     reader.refresh = hide_now
     with expected_error(Problem, match="文書が"):
-        api.doc_read(nk, w=reader)
-    assert api.current_hits(reader, native_hits) == []
+        documents_api.doc_read(nk, w=reader)
+    assert citations.current_hits(reader, native_hits) == []
     db.put("doc", nd)
     reader.refresh = None
 
@@ -4940,12 +4987,12 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
 
     reader.refresh = change_stamp
     with expected_error(Problem, match="表計算を再取得"):
-        api.doc_read(nk, w=reader)
+        documents_api.doc_read(nk, w=reader)
     db.put("rev", previous)
     reader.refresh = None
     owner.refresh = change_stamp
     with expected_error(Problem, match="公開履歴の版"):
-        api.archived_version(nk, nr, owner)
+        publication_api.archived_version(nk, nr, owner)
     db.put("rev", previous)
     owner.refresh = None
     # Untrusted ranking IDs may neither manufacture references nor duplicate them.
@@ -4953,7 +5000,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            api,
+            citations,
             "rank_keys",
             lambda query, sections, scores: [
                 section_key(evidence[0]),
@@ -4961,45 +5008,47 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
                 section_key(evidence[0]),
             ],
         )
-        assert api.matches(reader, "在庫", nk) == [evidence[0]]
+        assert citations.matches(reader, "在庫", nk) == [evidence[0]]
     # Use real answer matching again, now with a known public text and a refresh that removes visibility.
     monkeypatch.setenv("ORIGIN_SECRET", "synthetic-secret")
     old = db.get("doc", key)
     db.put("doc", old | {"request_access": False, "access_steps": []})
     reader.refresh = lambda: db.put("doc", old | {"paused": True})
-    denied_answer = api.answer(schemas.AnswerQuery(query="申請締切はいつまで", document=key), reader)
+    denied_answer = knowledge_api.answer(schemas.AnswerQuery(query="申請締切はいつまで", document=key), reader)
     assert denied_answer["answer"] == UNKNOWN and denied_answer["citations"] == []
     reader.refresh = None
     db.put("doc", old)
     # Current-time metrics, explicit source and filtered page boundaries.
     viewed = next(r for r in db.document_audit(nk) if r["kind"] == "閲覧")
     today = datetime.fromisoformat(viewed["time"]).astimezone(timezone(timedelta(hours=9))).date()
-    assert api.metrics(nk, start=today, end=today, w=owner)["views"] == 1
+    assert documents_api.metrics(nk, start=today, end=today, w=owner)["views"] == 1
     with expected_error(Problem, match="開始日"):
-        api.metrics(nk, start=date(2028, 1, 1), end=date(2027, 1, 1), w=owner)
-    assert api.doc_read(nk, source="検索", w=reader)["id"] == nr
+        documents_api.metrics(nk, start=date(2028, 1, 1), end=date(2027, 1, 1), w=owner)
+    assert documents_api.doc_read(nk, source="検索", w=reader)["id"] == nr
     assert db.rows("audit")[-1]["source"] == "検索"
-    assert api.notices(w=reader, limit=1) == []
-    assert api.documents(metadata=tag["id"], w=reader) == []
-    assert api.documents(workspace=True, w=outsider) == []
+    assert announcements_api.notices(w=reader, limit=1) == []
+    assert documents_api.documents(metadata=tag["id"], w=reader) == []
+    assert documents_api.documents(workspace=True, w=outsider) == []
 
     # 管理変更も実組織状態に対して確認結果を照合する。
-    empty = api.group_new(schemas.Group(kind="部署", name="一時組織", leaders=["admin"]), admin)
+    empty = organizations_api.group_new(schemas.Group(kind="部署", name="一時組織", leaders=["admin"]), admin)
     change = schemas.OrganizationChange(action="削除", target=empty["id"])
-    impact = api.preview_change(change, admin)
+    impact = organizations_api.preview_change(change, admin)
     assert impact["documents"] == [] and impact["references"] == 0
-    answer = api.commit_change(schemas.ConfirmChange(change=change, receipt=impact["receipt"]), admin)
+    answer = organizations_api.commit_change(
+        schemas.ConfirmChange(change=change, receipt=impact["receipt"]), admin
+    )
     assert answer["command"]["target"] == empty["id"] and db.get("group", empty["id"]) is None
 
     def invite_transport(payload, unavailable):
         assert payload == {"email": "new@example.test", "name": "新規", "display_name": "新"}
         return {"subject": "invited"}
 
-    monkeypatch.setattr(api.directory, "directory_request", invite_transport)
+    monkeypatch.setattr(profiles_api.directory, "directory_request", invite_transport)
     assert (
-        api.invite_member(schemas.Invitation(email="new@example.test", name="新規", display_name="新"), admin)[
-            "id"
-        ]
+        organizations_api.invite_member(
+            schemas.Invitation(email="new@example.test", name="新規", display_name="新"), admin
+        )["id"]
         == "invited"
     )
     assert db.get("profile", "invited")["name"] == "新規"

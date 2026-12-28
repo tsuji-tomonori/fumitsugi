@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
@@ -15,9 +16,8 @@ from packages.database.src.store import uid
 
 class Wiki(Governance):
     def __init__(self, db, objects, subject, auditor=False, admin=False):
-        self.admin = admin
-        self.pending = []
-        self.refresh = None
+        self.admin, self.pending = admin, []
+        self.refresh: Callable[[], None] | None = None
         self.db, self.objects, self.me, self.auditor = db, objects, subject, auditor
 
     def row(self, kind, key):

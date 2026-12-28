@@ -5,8 +5,9 @@ from collections import Counter
 from contextlib import ExitStack, closing, contextmanager
 from types import SimpleNamespace
 
-from packages.backend.src import api, worker
+from packages.backend.src import authentication, worker
 from packages.backend.src import organization_changes as changes
+from packages.backend.src.apis import knowledge
 from packages.backend.src.errors import Problem
 from packages.backend.src.schemas import AnswerQuery, OrganizationChange, Query
 from packages.backend.src.wiki import Wiki
@@ -211,7 +212,7 @@ def cancel(trace):
 def lookup(trace, kind, interleave=False, slot="lookup"):
     path = "/api/search" if kind == "search" else "/api/answers"
     request = SimpleNamespace(method="POST", scope={"route": SimpleNamespace(path_format=path)})
-    with contextmanager(api.session)(request, ("reader", False, False)) as w:
+    with contextmanager(authentication.session)(request, ("reader", False, False)) as w:
         trace.watch(w.db.conn, slot)
         renew = w.refresh
 
@@ -225,9 +226,9 @@ def lookup(trace, kind, interleave=False, slot="lookup"):
         w.refresh = barrier
         query = "保存された手順"
         hits = (
-            api.search(Query(query=query), w)
+            knowledge.search(Query(query=query), w)
             if kind == "search"
-            else api.answer(AnswerQuery(query=query), w)["citations"]
+            else knowledge.answer(AnswerQuery(query=query), w)["citations"]
         )
     trace.emit(slot, "reply")
     return [[hit["document"], hit["revision"]] for hit in hits]
