@@ -2454,7 +2454,9 @@ const current="#/documents/doc?revision=new&section=4";
 const test={query:"コードの確認値",text:"原文",answer:"引用"};
 const hit={document:doc.id,revision:doc.revision,section:4,text:test.text,title:"合成",number:2,heading:"コード確認値"};
 function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_request:false}],
-  query=test.query,target=current,post={query:test.query,document:doc.id}}={}){
+  query=test.query,target=current,post={query:test.query,document:doc.id},
+  revisionStatus=200,revisionBody={id:doc.revision,sections:[{},{},{},{text:test.text}]},
+  revisionPath="/api/documents/doc?revision=new"}={}){
   let url=new URL(previous,"http://127.0.0.1/").href,busy=true,rendered=false,clicks=0;
   const response=(path,method,code,body,data)=>({
     url:()=>new URL(path,url).href,request:()=>({method:()=>method,postDataJSON:()=>data}),
@@ -2463,6 +2465,7 @@ function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_reque
   const answer=response("/api/answers","POST",200,{status:"引用",citations:[hit],answer:test.answer},post);
   const permission=response("/api/catalog?references=doc","GET",status,{permitted:rows});
   const ref=response("/api/catalog?references=other","GET",200,{permitted:[]});
+  const revision=response(revisionPath,"GET",revisionStatus,revisionBody);
   const stage=(value)=>({waitFor:async()=>{assert.equal(value,true);}});
   const turn={
     locator:selector=>{
@@ -2486,7 +2489,10 @@ function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_reque
     url:()=>url,bringToFront:async()=>{},waitForFunction:async()=>{},
     waitForResponse:async predicate=>{
       assert.equal(predicate(ref),false);
-      const matches=[answer,permission].filter(predicate);assert.equal(matches.length,1);
+      const matches=[answer,permission,revision].filter(predicate);
+      if(!matches.length){ await Promise.resolve(); throw Error("期待した固定版の通信ではない"); }
+      assert.equal(matches.length,1);
+      if(matches[0]===revision){ await Promise.resolve(); assert.equal(clicks,1); }
       return matches[0];
     },
     waitForURL:async(predicate,options)=>{
@@ -2535,7 +2541,17 @@ function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_reque
     await assert.rejects(openCurrentQuote(bad.page,bad.panel,doc,test,4,bad.activate),/期待した引用先ではない/);
     assert.equal(bad.clicks(),1);
   }
-  console.log("旧競合モデル1/1、修復候補1/1、負例9/9");
+  for(const setup of [
+    {revisionStatus:404},
+    {revisionBody:{id:"old",sections:[{},{},{},{text:test.text}]}},
+    {revisionBody:{id:doc.revision,sections:[{},{},{},{text:"別節"}]}},
+    {revisionPath:"/api/documents/doc?revision=old"}
+  ]){
+    const bad=model(setup);
+    await assert.rejects(openCurrentQuote(bad.page,bad.panel,doc,test,4,bad.activate));
+    assert.equal(bad.clicks(),1);
+  }
+  console.log("旧競合モデル1/1、修復候補1/1、負例13/13");
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """,
         ],

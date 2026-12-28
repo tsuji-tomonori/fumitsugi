@@ -1,6 +1,7 @@
 """画面上のAPI呼出しをOpenAPI正本に結び、未登録経路を区別する。"""
 
 import ast
+import hashlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -156,13 +157,244 @@ def routes_for(owner, method, route, spec):
     return sorted(paths)
 
 
-def inventory(spec, root=ROOT):
+# request の既知のシグネチャ。省略既定値・位置引数とキーワードの表記差を正規化する。
+REQUEST_DEFAULTS = {"method": "'GET'", "data": "None", "binary": "False", "answer_proof": "None", "fresh": "False"}
+FORWARDED_REQUEST = {
+    ("workspace", "fetch_file", "fetch_attachment"),
+    ("workspace", "download", "transfer_attachment"),
+    ("attachment_download", "transfer_attachment", "fetch_attachment"),
+}
+
+
+def request_binding(node):
+    fields = ("path", *REQUEST_DEFAULTS)
+    if len(node.args) > 3 or any(isinstance(arg, ast.Starred) for arg in node.args):
+        raise ValueError("request の可変引数は未登録です。")
+    supplied = dict(zip(fields, node.args, strict=False))
+    for word in node.keywords:
+        if word.arg not in fields or word.arg in supplied:
+            raise ValueError("request の引数が未登録または重複しています。")
+        supplied[word.arg] = word.value
+    if "path" not in supplied:
+        raise ValueError("request のパスがありません。")
+    return [ast.unparse(supplied[k]) if k in supplied else REQUEST_DEFAULTS[k] for k in fields]
+
+
+def control_context(parents, node):
+    """行番号や空白ではなく、呼出しを囲む明示分岐と例外経路を保持する。"""
+    result = []
+    for parent, child in zip(parents, [*parents[1:], node], strict=True):
+        if isinstance(parent, (ast.If, ast.While)):
+            branch = "body" if child in parent.body else "else" if child in parent.orelse else "test"
+            result.append([type(parent).__name__, branch, ast.unparse(parent.test)])
+        elif isinstance(parent, ast.IfExp):
+            branch = "body" if child is parent.body else "else" if child is parent.orelse else "test"
+            result.append(["IfExp", branch, ast.unparse(parent.test)])
+        elif isinstance(parent, (ast.For, ast.AsyncFor)):
+            branch = "body" if child in parent.body else "else" if child in parent.orelse else "iter"
+            result.append([type(parent).__name__, branch, ast.unparse(parent.target), ast.unparse(parent.iter)])
+        elif isinstance(parent, (ast.Try, ast.TryStar)):
+            branch = next(
+                name for name in ("body", "handlers", "orelse", "finalbody") if child in getattr(parent, name)
+            )
+            result.append([type(parent).__name__, branch])
+        elif isinstance(parent, ast.ExceptHandler):
+            result.append(["except", ast.unparse(parent.type) if parent.type else "bare", parent.name or ""])
+    return result
+
+
+def check_request_signature(tree):
+    candidates = [n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "request"]
+    if len(candidates) != 1:
+        raise ValueError("request の実シグネチャが不一致です。")
+    args = candidates[0].args
+    ordinary = [arg.arg for arg in args.args]
+    keywords = [arg.arg for arg in args.kwonlyargs]
+    defaults = [ast.unparse(value) for value in args.defaults]
+    extras = [ast.unparse(value) if value is not None else None for value in args.kw_defaults]
+    if (
+        args.posonlyargs
+        or args.vararg
+        or args.kwarg
+        or ordinary != ["path", "method", "data"]
+        or keywords != ["binary", "answer_proof", "fresh"]
+        or defaults + extras != list(REQUEST_DEFAULTS.values())
+    ):
+        raise ValueError("request の実シグネチャが不一致です。")
+
+
+def local_request_bindings(parents, call):
+    """呼出し前の直接ローカル代入候補だけを保存する。データフロー証明ではない。"""
+    function = next(n for n in reversed(parents) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    referenced = {
+        n.id
+        for arg in [*call.args, *(word.value for word in call.keywords)]
+        for n in ast.walk(arg)
+        if isinstance(n, ast.Name)
+    }
+    children = list(function.body)
+    assignments = []
+    while children:
+        node = children.pop()
+        if (getattr(node, "lineno", 0), getattr(node, "col_offset", 0)) >= (call.lineno, call.col_offset):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            assignments.append((node, targets))
+        children.extend(ast.iter_child_nodes(node))
+    locals_ = {
+        target.id for _, targets in assignments for target in targets if isinstance(target, ast.Name)
+    } & referenced
+
+    def base_name(target):
+        while isinstance(target, (ast.Subscript, ast.Attribute)):
+            target = target.value
+        return target.id if isinstance(target, ast.Name) else None
+
+    return [
+        ast.unparse(node)
+        for node, targets in sorted(assignments, key=lambda entry: (entry[0].lineno, entry[0].col_offset))
+        if any(base_name(t) in locals_ for t in targets)
+    ]
+
+
+def check_request_bindings(module, tree):
+    parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    if module == "session":
+        check_request_signature(tree)
+
+    def scope(node):
+        while parent := parents.get(id(node)):
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return parent.name
+            node = parent
+        return ""
+
+    def known_import(node):
+        # 配布Pythonの平坦な import と明示的な同一package相対importに限定する。
+        return (
+            isinstance(node, ast.ImportFrom)
+            and node in tree.body
+            and node.module == "session"
+            and node.level in (0, 1)
+        )
+
+    imports = [
+        n
+        for node in tree.body
+        if known_import(node)
+        for n in node.names
+        if n.name == "request" and n.asname in (None, "request")
+    ]
+    if len(imports) > 1:
+        raise ValueError("request のimportが重複しています。")
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Global, ast.Nonlocal))
+            and "request" in node.names
+            or isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar))
+            and node.name == "request"
+            or isinstance(node, ast.MatchMapping)
+            and node.rest == "request"
+        ):
+            raise ValueError("request の再束縛は未登録です。")
+        if isinstance(node, ast.Import) and any(
+            n.name.split(".")[-1] == "session" or n.asname == "request" or n.name.split(".")[0] == "request"
+            for n in node.names
+        ):
+            raise ValueError("session モジュール経由の動的requestは未登録です。")
+        if isinstance(node, ast.ImportFrom) and any(
+            n.name == "*"
+            or (n.name == "request" or n.asname == "request")
+            and (not known_import(node) or n.name != "request" or n.asname not in (None, "request"))
+            for n in node.names
+        ):
+            raise ValueError("request の別名・不明なimportは未登録です。")
+        if (
+            isinstance(node, ast.arg)
+            and node.arg == "request"
+            and (module, scope(node))
+            not in {("attachment_download", "fetch_attachment"), ("attachment_download", "transfer_attachment")}
+        ):
+            raise ValueError("request の引数による再束縛は未登録です。")
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.name == "request"
+            and module != "session"
+        ):
+            raise ValueError("request の再定義は未登録です。")
+        if isinstance(node, ast.Name) and node.id == "request":
+            parent = parents.get(id(node))
+            direct = isinstance(parent, ast.Call) and parent.func is node
+            forward = (
+                isinstance(parent, ast.Call)
+                and parent.args
+                and parent.args[0] is node
+                and (module, scope(node), ast.unparse(parent.func)) in FORWARDED_REQUEST
+            )
+            known_parameter = (module, scope(node)) in {
+                ("attachment_download", "fetch_attachment"),
+                ("attachment_download", "transfer_attachment"),
+            }
+            if (
+                not isinstance(node.ctx, ast.Load)
+                or not (direct or forward)
+                or not (known_parameter or len(imports) == 1)
+            ):
+                raise ValueError(f"request の別名・非呼出し参照が未登録です。{module}:{node.lineno}")
+
+
+class SourceContracts(Calls):
+    """既存画面在庫と同じAST走査順で、完全な呼出式と直接UI起点を収集する。"""
+
+    def __init__(self, path, module, tree):
+        super().__init__(path)
+        self.module = module
+        self.imports = {
+            n.asname or n.name: f"{item.module}.{n.name}"
+            for item in tree.body
+            if isinstance(item, ast.ImportFrom) and item.module
+            for n in item.names
+        }
+        self.contracts = []
+        self.triggers = defaultdict(list)
+
+    def visit_Call(self, node):
+        name = ast.unparse(node.func)
+        context = control_context(self.parents, node)
+        if name == "request":
+            self.contracts.append([request_binding(node), context, local_request_bindings(self.parents, node)])
+        if name in {"button", "perform"} and len(node.args) >= (2 if name == "button" else 1):
+            index = 1 if name == "button" else 0
+            fn = node.args[index]
+            if isinstance(fn, ast.Name):
+                owner = self.imports.get(fn.id, f"{self.module}.{fn.id}")
+                if owner in OWNERS:
+                    # 表示装飾（style等）は対象外。直接の操作名・引数・操作可否条件を保存する。
+                    params = [ast.unparse(arg) for i, arg in enumerate(node.args) if i != index]
+                    rules = sorted(
+                        [word.arg, ast.unparse(word.value)]
+                        for word in node.keywords
+                        if word.arg in {"validate", "validate_inline", "cancel", "preserve_on_error", "keep_view"}
+                    )
+                    self.triggers[owner].append([self.module, ".".join(self.stack), name, params, rules, context])
+        super().visit_Call(node)
+
+
+def inventory(spec, root=ROOT, *, source_contract=False):
     links, visited, dynamic_seen, owners_seen, detail_seen = [], set(), set(), set(), set()
+    triggers = defaultdict(list)
     for source in sorted(root.rglob("*.py")):
         relative = source.relative_to(root)
         module = ".".join(relative.with_suffix("").parts)
-        calls = Calls(relative.as_posix())
         tree = ast.parse(source.read_text())
+        calls = (
+            SourceContracts(relative.as_posix(), module, tree) if source_contract else Calls(relative.as_posix())
+        )
+        if source_contract:
+            check_request_bindings(module, tree)
         # 既存APIを増やさない別名・間接呼出しでも画面起点の在庫から漏らさない。
         if any(
             isinstance(node, ast.ImportFrom)
@@ -174,6 +406,9 @@ def inventory(spec, root=ROOT):
         ):
             raise ValueError(f"画面APIの別名・間接呼出しが未登録です。{source}")
         calls.visit(tree)
+        if source_contract:
+            for owner, controls in calls.triggers.items():
+                triggers[owner].extend(controls)
         for function in tree.body:
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -188,7 +423,7 @@ def inventory(spec, root=ROOT):
                 }
                 if assignments != dynamic:
                     raise ValueError(f"動的なAPIパスの構築が変化しました。{source}:{function.lineno}")
-        for location, fn, method, route, data, result, guard in calls.raw_requests:
+        for index, (location, fn, method, route, data, result, guard) in enumerate(calls.raw_requests):
             owner = module + "." + fn
             if (owner, method, route) in DYNAMIC:
                 dynamic_seen.add((owner, method, route))
@@ -224,6 +459,7 @@ def inventory(spec, root=ROOT):
                         result,
                         guard,
                     )
+                    + ((calls.contracts[index],) if source_contract else ())
                 )
     routes = {
         (method.upper(), path)
@@ -240,7 +476,660 @@ def inventory(spec, root=ROOT):
         raise ValueError(f"画面経路・非画面用途の登録が不一致です。{routes - visited} / {visited - routes}")
     if any(not spec["paths"][path][verb.lower()].get("x-fumitsugi-permission") for verb, path in routes):
         raise ValueError("非画面を含む認可の正本が不足しています。")
+    if source_contract:
+        return sorted(
+            (
+                *row,
+                sorted(
+                    triggers.get(".".join(Path(row[2].rsplit(":", 1)[0]).with_suffix("").parts) + "." + row[3], [])
+                ),
+            )
+            for row in links
+        )
     return sorted(links)
+
+
+# 画面ソースの通信起点を独立分母とする。画面部品の数を機能数として扱わない。
+MANUAL_MAP = Path("packages/tools/testing/manual_operation_map.json")
+AUTO_OWNERS = {
+    "app.start": "初期認証・画面全体の読込。個別の手動API操作ではない。",
+    "reader.fill_cover": "文書表示に伴う表紙の自動読込。",
+    "ui.visit": "画面遷移に伴う読込。通信を個別の手動操作として数えない。",
+    "ui.visit.load_detail": "詳細への遷移時・作成確定後の自動読込。",
+}
+SUPPORT_OPERATIONS = {
+    "reader_ai.recheck_reader_citations GET /api/catalog": "回答表示前の引用再認可。質問操作の内部読込であり、独立操作ではない。",
+    "reader_ai.recheck_reader_citations GET /api/documents": "回答表示前の引用再認可。旧版互換の内部読込であり、独立操作ではない。",
+    "workspace.commit_admin_change POST /api/organization-changes/preview": "組織変更失敗時の影響再確認。確定操作の補助通信であり、独立操作ではない。",
+}
+# 既存実ソースと案内を人が照合した狭い範囲。成功・全役割・全分岐の証明とはしない。
+# tuple: 条件、role、guide、観測marker、既存の正規ブラウザーソース、操作の証拠となる式、共有先。
+MANUAL_GUIDE_LINKS = {
+    "app.ask POST /api/answers": (
+        "KNOW-037",
+        "reader",
+        "100-fallback-grounding",
+        "[manual-question-fallback-shown]",
+        "knowledge_gap100.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST")',
+        None,
+    ),
+    "ui.document_hits POST /api/search": (
+        "KNOW-002",
+        "reader",
+        "100-semantic-search",
+        "[manual-semantic-search-shown]",
+        "knowledge_gap100.cjs",
+        'search.waitForResponse(r=>new URL(r.url()).pathname==="/api/search"&&r.request().method()==="POST")',
+        None,
+    ),
+    "ui.public_document GET /api/documents/{key}": (
+        "UI-054",
+        "reader",
+        "157-quote-list-pc",
+        "[manual-citation-version-read]",
+        "reader_structured_quote157.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id&&'
+        'new URL(r.url()).searchParams.get("revision")===doc.revision&&r.request().method()==="GET")',
+        None,
+    ),
+    "reader_ai.ask_reader POST /api/answers": (
+        "UI-054",
+        "reader",
+        "157-quote-list-pc",
+        "[manual-reader-question-doc-scope]",
+        "reader_structured_quote157.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST")',
+        "ui.public_document GET /api/documents/{key}",
+    ),
+    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+        "UI-055",
+        "reader",
+        "157-quote-attachment-pc",
+        "[structured-quote-attachment]",
+        "reader_structured_quote157.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id+"/attachments/"'
+        '+encodeURIComponent(attachment)&&r.request().method()==="GET")',
+        None,
+    ),
+    "app.audit_download POST /api/audit-export": (
+        "OPS-051",
+        "auditor",
+        "100-audit-export",
+        "[usage-audit-export-file]",
+        "usage126.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-export"&&r.request().method()==="POST")',
+        None,
+    ),
+    "app.audit_search GET /api/audit-records": (
+        "OPS-051",
+        "auditor",
+        "100-audit-export",
+        "[usage-audit-export-snapshot]",
+        "usage126.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-records"&&r.request().method()==="GET")',
+        "app.audit_download POST /api/audit-export",
+    ),
+    "workspace.load_profile_contact GET /api/profile": (
+        "ACCESS-053",
+        "reader",
+        "100-profile-contact-open",
+        "[profile-contact-read-only]",
+        "profile_conflict111.cjs",
+        'new URL(r.url()).pathname==="/api/profile" &&\n      new URL(r.url()).searchParams.get("contact")==="true" && r.request().method()==="GET"',
+        None,
+    ),
+    "app.read_notice PUT /api/messages/{key}/read": (
+        "OPS-045",
+        "reader",
+        "100-inquiry-reader-notice",
+        "[inquiry-notice-read-still-pending]",
+        "inquiry_trace99.cjs",
+        'wait(reporter,"PUT","messages/"+notice.id+"/read",200)',
+        None,
+    ),
+    "app.update_ticket POST /api/inquiry-threads/{key}": (
+        "OPS-045",
+        "reader",
+        "100-inquiry-reader-complete",
+        "[inquiry-notice-complete-removes-task]",
+        "inquiry_trace99.cjs",
+        'transition(reporter,"inquiry-confirm332","回答を確認して完了",{action:"確認",expected:3},"完了","reader")',
+        None,
+    ),
+    "app.update_ticket GET /api/inquiry-threads": (
+        "OPS-045",
+        "reader",
+        "100-inquiry-reader-complete",
+        "[inquiry-notice-complete-removes-task]",
+        "inquiry_trace99.cjs",
+        'transition(reporter,"inquiry-confirm332","回答を確認して完了",{action:"確認",expected:3},"完了","reader")',
+        "app.update_ticket POST /api/inquiry-threads/{key}",
+    ),
+}
+
+
+# 初回の手動・手動起点の補助通信を保持する独立基準。新規起点の追加と既存起点の
+# 削除を同時に行っても、台帳の件数一致では成功にしない。意図した削除・契約変更時は
+# 受入正本と影響を検討して、この基準も明示的に変更する。自動生成で上書きしない。
+MANUAL_BASELINE = {
+    "app.ask POST /api/answers": ("538eb80cfa073ca7697fa069871fe75bd0061d3ca7b94405a8ecd2c75b7bad8e",),
+    "app.audit_download POST /api/audit-export": (
+        "409a2bb543c6f1c2635648c6b3e46c71211f8c20cccc9166025830641e8cfda4",
+    ),
+    "app.audit_search GET /api/audit-records": (
+        "af896ae8b7f191c51171f121d79773670cf0679a6cb37dc01d6dfd81cc192b29",
+    ),
+    "app.contact_operations POST /api/activity/{trace}/inquiries": (
+        "826d4e335e071f2f8c1429b5294f75e05125376e2a5341c625ac88d4e3afb724",
+    ),
+    "app.open_messages GET /api/messages": ("a368a4d7ed14326b023a35fbda2bdfcd8af42d4bb92e348c796c573c61506723",),
+    "app.preview_message POST /api/bulletins": (
+        "2cfeb07fb69f85ea6073acf53b43d0f68bed750401618ab022b45986304b0120",
+    ),
+    "app.publish_message POST /api/bulletins": (
+        "3737207960385ff54079558fcd23ebf4cbdb93a7e2f50488613eeb112269ae4f",
+    ),
+    "app.read_notice PUT /api/messages/{key}/read": (
+        "a83edee9af74491cbccb580e13c791acfb5eae1c2c518e027cb811ff6a1f6ea0",
+    ),
+    "app.shelf_change PUT /api/shelf/{key}": ("20ab26fc5c87c401e8ecddaf1109547ef03507eb9db6e262339557980b97d015",),
+    "app.show_event GET /api/activity/{trace}": (
+        "9bbeb90d4efd6f95d9d13bad7daeaaf6a50530bac8fbbec02ca6141e82e15f0e",
+    ),
+    "app.stats GET /api/documents/{key}/audit": (
+        "ad924bb0d6962d06a96a2f651c1bbf0b88295277abe750e73314f0d47677577c",
+    ),
+    "app.stats GET /api/documents/{key}/metrics": (
+        "6e7b96bacefdcb522a7f88a6b27df80079723f307ab2719335832f57f0e340e4",
+    ),
+    "app.summarize GET /api/usage": ("13d081c5fd4c4fac4f655719c9a85d0370ab01d38353288d36407b2a6d2971b7",),
+    "app.update_ticket GET /api/inquiry-threads": (
+        "4887f5649319eb972ff0c5dd17f2da9b6488cee75cf5f50f8860daa76f91ab38",
+        "4887f5649319eb972ff0c5dd17f2da9b6488cee75cf5f50f8860daa76f91ab38",
+    ),
+    "app.update_ticket POST /api/inquiry-threads/{key}": (
+        "b5513284c2e2538ab7d5f3ce761e9f800c0aebda03c1c38e2e848b61ee12a505",
+    ),
+    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+        "434904ead8f591b4331b9bf7774f52a7c6ada5984e9bf40ac5a2021787e7e8a3",
+    ),
+    "governance_ui.apply_access POST /api/documents/{key}/access-requests": (
+        "a9375225d8301b061a5f1450e4de63bdf71c7b8e7f0c25bf1a3c40910532ce32",
+    ),
+    "governance_ui.revoke POST /api/access-requests/{key}/revocation": (
+        "49091f58556ede86ae5886047228a43f89dc8e54c5da36ad0927b7919232d95e",
+    ),
+    "governance_ui.save_field PUT /api/metadata/{key}": (
+        "f0811191fa2fc8370898d35ad64bbf6c4a51c51c069ecb099ea3f198ed123be5",
+    ),
+    "governance_ui.save_policy PUT /api/approval-policy": (
+        "1e26438fb2a461dd63709efb4ec93a8a61e47c207bc23e252fc017b94febc3a3",
+    ),
+    "governance_ui.vote_access POST /api/access-requests/{key}/votes": (
+        "31e0f5b15210c16d400a05d14729e669047c34317da4d8e49df1d933b0d84ea6",
+    ),
+    "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
+        "4a383e165174af7e41828987e0cc9a36afb947e8efb32978f4a35ffc4e2aefad",
+    ),
+    "native_export_ui.fresh GET /api/documents/{key}": (
+        "d6ad2305b3b05e0f79b049cf3a66b665436493a387486e4c7d7f26f0c0c16691",
+    ),
+    "reader_ai.ask_reader POST /api/answers": (
+        "288e06504506e4c989db74c39f4bee9b826208969aec53d45c30c8aa8f102c88",
+    ),
+    "reader_ai.recheck_reader_citations GET /api/catalog": (
+        "0992b8ac10cd1ef40d0e6feedcaaae5c3261a6630f23b5c49fea6c680f1321ff",
+    ),
+    "reader_ai.recheck_reader_citations GET /api/documents": (
+        "5487bc899bbc696fe0724f384b2f3bd62f849fb06c381f9a799ced2154a74178",
+    ),
+    "review_ui.approve POST /api/rules/{key}/approve": (
+        "8fc1129a2962262dff862f8201ac20393ef7b3a84d38dd20771b7335246cec24",
+    ),
+    "review_ui.evaluate POST /api/rules/{key}/reviews": (
+        "285cbd155521fd19f30f572af2d1c68fea847fd674f96c34add2a3b5e19e3eab",
+    ),
+    "review_ui.load_candidates POST /api/search": (
+        "231e3722cc27c532689df204cfa8cde7412aaccc7a6bca8bb79ba13823f8cec8",
+    ),
+    "review_ui.propose POST /api/rules": ("3bbab75ef0ccd8f4481aafbf4d6999c1a30fa4f65e693cbf31fe099aa72e5f5b",),
+    "review_ui.replay GET /api/reviews/{key}": (
+        "050db22be930707e713f4e476ff336aa0886cf6e1a531ec0bb48ee457af279e7",
+    ),
+    "ui.document_hits POST /api/search": ("9d9688aa17792329edad4ab46f83030858679d550bd65a670fffbca77069595d",),
+    "ui.public_document GET /api/documents/{key}": (
+        "fc78a2207d1dc834869ebb3a2ba6b7bb5187bb4755942489fca8fd2bc3b40165",
+    ),
+    "workspace.change_publication POST /api/documents/{key}/publication": (
+        "5fd5f566da0bef07f93be6b2b1a3d726288b81fb4386afeeea82f16c26009869",
+    ),
+    "workspace.commit_admin_change POST /api/organization-changes": (
+        "2806da09ad61dbaa485c3bbd51a070aac7a02ddddfee13deacb3adc3e8496b01",
+    ),
+    "workspace.commit_admin_change POST /api/organization-changes/preview": (
+        "7784f0d6527c23b57eacd3e08918ead90f70d4f938ea9a0dea071aaedb32bfd1",
+    ),
+    "workspace.created_document POST /api/documents": (
+        "3b5c0fd2978ea0b14c15952c6cf66a3cff98f0d8c5c2486bcb133bd3ff33927b",
+    ),
+    "workspace.invite_person POST /api/invitations": (
+        "3b76cf965db6835c1a6b31f7cc46e91f15f4a494e55877b0425b00db7ef3ba44",
+    ),
+    "workspace.load_profile GET /api/profile": (
+        "bbe3ca4df21ff70dd66d4bef31bf3ab976b18a200f6d88d6f705e351105add01",
+    ),
+    "workspace.load_profile_contact GET /api/profile": (
+        "bc40a69a85984c44043829c44516ad116be0473a94f52e3daa7fc49c781bd5e6",
+    ),
+    "workspace.personal_request PUT /api/documents/{key}/personal-draft": (
+        "ba9ad636c3dff63457780fa9ff9ca50e5587daa8d7978ffca75003480fc49e36",
+    ),
+    "workspace.preview_admin_change POST /api/organization-changes/preview": (
+        "11f376ab3e5d1bc1c8613fd05cba022d8b17a4911a46299ea674153be26b9ddc",
+    ),
+    "workspace.save POST /api/documents/{key}/revisions": (
+        "2a2a49bcd53d5d5917fe4f90f1f87a4d0f1299cbcdb91be99c06031324e06ecc",
+    ),
+    "workspace.save_group POST /api/groups": ("01ad31f5750036cd9381957952e414880aadc0b14c7336eecc8e8b930098cd12",),
+    "workspace.save_group PUT /api/groups/{key}": (
+        "49c9afd386b1a5ba8f6e26842d3e95c93cb882eff813052f75bfaf0ef8ab46ff",
+    ),
+    "workspace.save_profile PUT /api/profile": (
+        "2f3018e12ce44e25dee8b0ca7fce5c22278028ffa2722af3c02a7fdd1444c458",
+    ),
+    "workspace.settings POST /api/documents/{key}/approval-preview": (
+        "32132425d18640f8aa222eab408d09fe76c6403eefd1dc1904bc969e0affcc34",
+    ),
+    "workspace.settings PUT /api/documents/{key}/settings": (
+        "93d0ed8072c0de437052bd6fd4a1fee9989f03c9c042d60873d3daee43a2a00f",
+    ),
+    "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
+        "c3259d794ae5fb443be3d12026c97df0a335629fc461dbb38e3ad66464e99537",
+    ),
+    "workspace.show_roster GET /api/groups/{key}/members": (
+        "40814f5a5217aa9e5d2a95ed96532596a0754af4deaf123b2586c36e50f28cc0",
+    ),
+    "workspace.show_versions GET /api/documents/{key}/versions": (
+        "4b18edb7b220b34d5c3902b939ce70ac3848ec736245e2119f04ca349e325321",
+    ),
+    "workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
+        "a8843b323e54125144c27e0735994e8cd1411c7a2ee4c507131aeec511a104a5",
+    ),
+    "workspace.vote POST /api/documents/{key}/votes": (
+        "a5f97e216c1e74e4c6506b250cf7dfbc55f94402ebd9ea5818304a0142c4fd43",
+    ),
+    "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
+        "7d8b6f737be27a597a1c0400842ba7e31d2e552f5175d6773b9b5f10f16e998e",
+    ),
+}
+
+
+# 旧分母を保ち、完全引数/明示分岐/直接UI起点の固定基準を追加。PRベースの独立レビューが必要。
+MANUAL_SOURCE_BASELINE = {
+    "app.ask POST /api/answers": ("0ab824aba5bdc62f780937f45190a62669f6c90fe84394bde74482b7a8e6612f",),
+    "app.audit_download POST /api/audit-export": (
+        "3d2aac18e61fa3b04bf0edc2fb4280c29c4bd999ae25de4cb5f517c8e7ea1875",
+    ),
+    "app.audit_search GET /api/audit-records": (
+        "1bf8167db8e8d19f19a78cec724bf98f5122f3615169a8f132a7f3e4c29fbbbd",
+    ),
+    "app.contact_operations POST /api/activity/{trace}/inquiries": (
+        "899faf4b5ffdf9e2154d240dbf5d1efb29c3a0d73c58f257db718763002f25f6",
+    ),
+    "app.open_messages GET /api/messages": ("f5294638721cb2160dc4bc87ac8d1d7c321d8267ffdb80d30d4515b93b027699",),
+    "app.preview_message POST /api/bulletins": (
+        "64170faa4eb69f51d3d04813fbf25379987546575e6610863732b643a3eaf556",
+    ),
+    "app.publish_message POST /api/bulletins": (
+        "c6c6500334d570e0732646f9d2bf80cf805b41a479343357807c1e042579ae98",
+    ),
+    "app.read_notice PUT /api/messages/{key}/read": (
+        "1dd9aa8fdda1d47c324a47908928d0634aa1c39ac87daa12b96878334664da80",
+    ),
+    "app.shelf_change PUT /api/shelf/{key}": ("bdd271456f6adcab566ce361fcd11949e7caf6df4700f829b7ccb23d831ede7e",),
+    "app.show_event GET /api/activity/{trace}": (
+        "e98ceb27d27ee1e525f9a13bb4b79b9aec3957700d8426d06e0fe6bdd44bbba0",
+    ),
+    "app.stats GET /api/documents/{key}/audit": (
+        "1499f2a601a794f995270b00fbed20eeb0febd62dcbe92b6b6c29b5d8dae24eb",
+    ),
+    "app.stats GET /api/documents/{key}/metrics": (
+        "8bc23bb9507af090d1ec3887ada1163ff9eddd8772444096722e48df4d72bdb8",
+    ),
+    "app.summarize GET /api/usage": ("d3ca1d0f631fcf2d730064d89f6a1c2918fa78163c71f789a5728dc7e74b25d2",),
+    "app.update_ticket GET /api/inquiry-threads": (
+        "8408bb6de0d30b523764397ab1b8984c6492911b89948da662cc8c697239be45",
+        "66814a9a5cdafbb705020f8866331e7ee952358f8c2372157a5b15acda82575d",
+    ),
+    "app.update_ticket POST /api/inquiry-threads/{key}": (
+        "f7c5b109b0c1632e8227aa59e3987c6b441b8c8f788da9625ef3fa1a036bdd6b",
+    ),
+    "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": (
+        "d9db79b09bc71ce343715880c3edefa49b9a4923dc675498145298abd87fc0c3",
+    ),
+    "governance_ui.apply_access POST /api/documents/{key}/access-requests": (
+        "9e0a0e20e4ab559dc677c5378dca168f76a8bd25a918bddfedf3de29cc263820",
+    ),
+    "governance_ui.revoke POST /api/access-requests/{key}/revocation": (
+        "86683ce03a675366655a007ae6ae08f74b6393011fd492b952ed1531025a1ce2",
+    ),
+    "governance_ui.save_field PUT /api/metadata/{key}": (
+        "530f38a2cbc14fbd142a09bf9d6216a468a3e379d0b3c7c0c9e2c270cfe9f002",
+    ),
+    "governance_ui.save_policy PUT /api/approval-policy": (
+        "058462dd746564e061e00d9abe6d3678f7a4d7366a3c03b057ea663ef34aa840",
+    ),
+    "governance_ui.vote_access POST /api/access-requests/{key}/votes": (
+        "88f9862ad3ee0b48c72f3cb12d0a888cd99829ce19407cab68684662c50cc595",
+    ),
+    "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": (
+        "d969746297673326a4acc6a654cae40e477bbc7d783f8b206b6e7f57f9520f48",
+    ),
+    "native_export_ui.fresh GET /api/documents/{key}": (
+        "aaab04d6d0018471e18fdd996bd7ed98734e7d8d1495e38e09069b1b4c295d8a",
+    ),
+    "reader_ai.ask_reader POST /api/answers": (
+        "d4c3e9fc63a4f4a23dbc32a12ee1b554243a89001c5e452216f57edf4b2a7a6c",
+    ),
+    "reader_ai.recheck_reader_citations GET /api/catalog": (
+        "e9d7a33fb64747f722daa4b0362f6f8c5d6156a8e21c2e0deeeb6f7af89bb51d",
+    ),
+    "reader_ai.recheck_reader_citations GET /api/documents": (
+        "73afe64da3dbcf34a62335b46baaac23d06ba29923cc6ba618bf250a1a4b48ba",
+    ),
+    "review_ui.approve POST /api/rules/{key}/approve": (
+        "88d636f4f23abc60d3908f912b30ccdb0fda7bfd3851fcef7741acd675d42125",
+    ),
+    "review_ui.evaluate POST /api/rules/{key}/reviews": (
+        "83d5d4b62df45e424b1980bba8e65d679cd39420ace801aa373109f24c6bbc5b",
+    ),
+    "review_ui.load_candidates POST /api/search": (
+        "1a0c02ff8c361cd3ccfe0304a547b7d0ef51bb72f99b9ea9d29806e2927572a1",
+    ),
+    "review_ui.propose POST /api/rules": ("e63b2a66750a1ce3f43f88be2de30057d5a0d1a3dc84c6bf0c739e9729bac3f6",),
+    "review_ui.replay GET /api/reviews/{key}": (
+        "e8ac7f986615a5322da3048b4d83fe235272d2e986b9420e8fcc262c932f69bb",
+    ),
+    "ui.document_hits POST /api/search": ("6573b4f06a1dfb2bec0bb927e99d9a46de51dc1f648607a070d259babbb05d6e",),
+    "ui.public_document GET /api/documents/{key}": (
+        "f7c2befb571a4937e9695fdafdf8f87a54e19966eed4fba6ccfdcec80b7d0c5c",
+    ),
+    "workspace.change_publication POST /api/documents/{key}/publication": (
+        "978e5888067e2cf27b1e343455322d8db143fc9336a43e268e0762afbadf1ba1",
+    ),
+    "workspace.commit_admin_change POST /api/organization-changes": (
+        "518384e9852bd7b2732a7233e3f75b39629c4e53c7645328b605db4b26a3d4dd",
+    ),
+    "workspace.commit_admin_change POST /api/organization-changes/preview": (
+        "ee5a9118dd84be140b724a7965edd55d24893489af2c680055cfa478cfbd2ae0",
+    ),
+    "workspace.created_document POST /api/documents": (
+        "b6a2ef6d24b6a23f5a352dc0f88a11be49ce0732400e6bc97276d81530368dcc",
+    ),
+    "workspace.invite_person POST /api/invitations": (
+        "8041d6d43bf36e3bdd1e1377eb54abe5e4a59adbb5822eff5573b63eda34b28c",
+    ),
+    "workspace.load_profile GET /api/profile": (
+        "f230f4c61aec12cc9b0c4d56e589f9add8ddd8b4427d427b06948cb96c26662c",
+    ),
+    "workspace.load_profile_contact GET /api/profile": (
+        "3cf330bc78c1665a380608d2c946e5dca3c8854b60dc739f1e8c1e58b8f2be31",
+    ),
+    "workspace.personal_request PUT /api/documents/{key}/personal-draft": (
+        "43ddc81b6ac9d1ac9117cd40c8aee205f30af886f7bc026f7ba4b5fe2950ed45",
+    ),
+    "workspace.preview_admin_change POST /api/organization-changes/preview": (
+        "a74d3b4b9368d55c8fc81615d03bb5a59c39fc500aba9f231e7c21135e8abdfb",
+    ),
+    "workspace.save POST /api/documents/{key}/revisions": (
+        "e1fde0c0958006bab2a26128f0f0a765d0203178fe911e2a783102c62fe24471",
+    ),
+    "workspace.save_group POST /api/groups": ("05d6e9a24e9524587035e386b629ce5e6dd6004d39e4708eb7a76140a9f60701",),
+    "workspace.save_group PUT /api/groups/{key}": (
+        "f3519712610093f852d7db27db6131ba6df355ab5741a7aee6559d87ecb2c1f5",
+    ),
+    "workspace.save_profile PUT /api/profile": (
+        "27f89297bd948e8075c5b4193bef7643efbb596890d7861a18073639eced4a93",
+    ),
+    "workspace.settings POST /api/documents/{key}/approval-preview": (
+        "0a601b743807b6f2bad4aba2db134dce48045dfcf84b544793cb6b21cfbd1eb9",
+    ),
+    "workspace.settings PUT /api/documents/{key}/settings": (
+        "2e0b4e31db72c206d57d6ce9113e895ab7d6dd15d8e16da3ffc62faf4446f7e8",
+    ),
+    "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": (
+        "e338eb1b459164df56438a50442460ecdef135559654ca335eb0cc28ca8dfe5d",
+    ),
+    "workspace.show_roster GET /api/groups/{key}/members": (
+        "c676015d63f07b9348c0aba69da6e403058911d294b202a9fd09dff943c5d156",
+    ),
+    "workspace.show_versions GET /api/documents/{key}/versions": (
+        "38cd40d1ea5bd41d2469b224876a5cecb826e1ee9ddd5d78e2004b35c77e158e",
+    ),
+    "workspace.try_approval_route POST /api/documents/{key}/approval-preview": (
+        "57e2b3a78e209dc7924bc7427eb72a86c7d9f8e23ffa0da13b43077a1af4ccbe",
+    ),
+    "workspace.vote POST /api/documents/{key}/votes": (
+        "fe02c39eb6801abcb52791b92917caf35d9c9b570534c2c01464494fd0c1a8d8",
+    ),
+    "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": (
+        "dadd9de3c8833f29be873ed742d6eb931dcbd0c86be5cfda7130a9358de33010",
+    ),
+}
+
+
+def manual_fingerprint(call):
+    return hashlib.sha256(json.dumps(call, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def manual_operations(links):
+    """行番号の移動は無視し、同じ既存API・同じ起点の新呼出しや分岐追加も検出する。"""
+    result = defaultdict(list)
+    for page, trigger, location, function, verb, route, op, permission, value, guard, contract, controls in links:
+        module = ".".join(Path(location.rsplit(":", 1)[0]).with_suffix("").parts)
+        key = f"{module}.{function} {verb} {route}"
+        result[key].append([page, trigger, op, permission, value, guard, contract, controls])
+    return {key: sorted(calls) for key, calls in sorted(result.items())}
+
+
+def manual_status(key):
+    if key.split(" ", 1)[0] in AUTO_OWNERS:
+        return "automatic"
+    if key in SUPPORT_OPERATIONS:
+        return "support"
+    if key in MANUAL_GUIDE_LINKS:
+        return "shared" if MANUAL_GUIDE_LINKS[key][-1] else "dedicated"
+    return "pending"
+
+
+def js_tokens(source):
+    from packages.tools.ci.history_impact import JS_TOKEN
+
+    return [
+        (
+            match.lastgroup,
+            match.group()[1:-1]
+            if match.lastgroup == "string" and match.group()[0] in {"'", '"'}
+            else match.group(),
+        )
+        for match in JS_TOKEN.finditer(source)
+        if match.lastgroup != "comment"
+    ]
+
+
+def js_anchor(source, anchor):
+    actual, expected = js_tokens(source), js_tokens(anchor)
+    return bool(expected) and any(actual[i : i + len(expected)] == expected for i in range(len(actual)))
+
+
+def js_assertion_marker(source, marker):
+    tokens = js_tokens(source)
+    for i in range(len(tokens) - 4):
+        if (
+            tokens[i : i + 2] != [("word", "assert"), ("symbol", ".")]
+            or tokens[i + 2][0] != "word"
+            or tokens[i + 3] != ("symbol", "(")
+        ):
+            continue
+        depth = 1
+        for kind, value in tokens[i + 4 :]:
+            if (kind, value) == ("symbol", "("):
+                depth += 1
+            elif (kind, value) == ("symbol", ")"):
+                depth -= 1
+                if depth == 0:
+                    break
+            if kind == "string" and marker in value:
+                return True
+    return False
+
+
+def js_guide_capture(source, guide):
+    tokens = js_tokens(source)
+    return any(
+        tokens[i : i + 2] == [("word", "guideCapture"), ("symbol", "(")]
+        and tokens[i + 2][0] == "word"
+        and tokens[i + 3 : i + 5] == [("symbol", ","), ("string", guide)]
+        for i in range(len(tokens) - 4)
+    )
+
+
+def validate_manual_operations(links, declared=None):
+    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.frontend.src.web_app.navigation import address
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        ROLES,
+        browser_sources,
+        capture_sources,
+        load,
+        role_screens,
+    )
+    from packages.tools.testing.inquiry_actions99 import ACTIONS, SCREENS
+
+    operations = manual_operations(links)
+    declared = load(MANUAL_MAP) if declared is None else declared
+    for key, retained in MANUAL_BASELINE.items():
+        if Counter(retained) - Counter(manual_fingerprint(call[:6]) for call in operations.get(key, ())):
+            raise ValueError(f"既存の手動通信起点または分岐が失われました。{key}")
+    for key, retained in MANUAL_SOURCE_BASELINE.items():
+        if Counter(retained) - Counter(manual_fingerprint(call) for call in operations.get(key, ())):
+            raise ValueError(f"既存の通信引数・操作起点・制御文脈が変化しました。{key}")
+    if set(operations) != set(declared):
+        raise ValueError(f"通信起点の案内台帳の欠落・余剰: {sorted(set(operations) ^ set(declared))}")
+    if not set(MANUAL_GUIDE_LINKS) | set(SUPPORT_OPERATIONS) <= set(operations):
+        raise ValueError("個別案内または補助通信の既存起点が失われました。")
+    mapping = load(MAP)
+    manifest = mapping["user"]
+    real_guides = {
+        shot: (role, page, instruction) for role, entries in GUIDES.items() for page, shot, instruction in entries
+    }
+    guide_steps = load(Path("tests/e2e/guide_followups.json"))
+    source_files = browser_sources()["portal"]
+    roles = role_screens()
+    for key, calls in operations.items():
+        expected = {"status": manual_status(key), "calls": calls}
+        if declared[key] != expected:
+            raise ValueError(f"通信起点・分岐・案内区分が一致しません。{key}")
+        if key not in MANUAL_GUIDE_LINKS:
+            continue
+        cid, role, guide, marker, file, anchor, shared = MANUAL_GUIDE_LINKS[key]
+        path = Path("tests/e2e/flows") / file
+        source = source_files.get(path, "")
+        row = manifest.get(cid, {})
+        step = guide_steps.get(guide, ())
+        if (
+            len(step) != 4
+            or step[0] != ROLES[role]
+            or step[3] != cid
+            or step[2] != address(step[1])
+            or real_guides.get(guide) != (step[0], step[1], mapping["manual_steps"].get(guide))
+            or guide not in row.get("guide", ())
+            or guide not in row.get("screens", ())
+            or step[1] not in roles[role].values()
+            or not any(step[1] in call[0].split("・") for call in calls)
+            or not any(location[:2] == [role, PATHS[step[1]]] for location in row.get("locations", ()))
+            or ["portal", path.as_posix(), marker] not in row.get("followups", ())
+            or not js_anchor(source, anchor)
+            or not js_assertion_marker(source, marker)
+            or not js_guide_capture(source, guide)
+            or path not in capture_sources(source_files, guide)
+        ):
+            raise ValueError(f"操作・役割・案内・実追試の関連が一致しません。{key}")
+        if shared and (
+            shared not in MANUAL_GUIDE_LINKS
+            or MANUAL_GUIDE_LINKS[shared][:3] != (cid, role, guide)
+            or MANUAL_GUIDE_LINKS[shared][-1] is not None
+        ):
+            raise ValueError(f"共通案内の元操作が一致しません。{key}")
+        _, verb, route = key.split(" ", 2)
+        if key.startswith("app.update_ticket "):
+            # 実通信区間の正本で、同じ案内の確定POSTと後続GETを別起点として照合する。
+            if (
+                SCREENS["inquiry-confirm332"] != PATHS[step[1]]
+                or (verb, route, 200, "") not in ACTIONS["inquiry-confirm332"]
+            ):
+                raise ValueError(f"共通案内の通信区間が一致しません。{key}")
+        elif key == "app.read_notice PUT /api/messages/{key}/read":
+            if 'wait(reporter,"PUT","messages/"+notice.id+"/read",200)' not in anchor:
+                raise ValueError(f"案内の実API操作が不一致です。{key}")
+        elif key == "ui.public_document GET /api/documents/{key}":
+            # 同じ文書の任意版ではなく、引用で指定された固定版のGETを導く実式を保持する。
+            if not js_anchor(
+                anchor,
+                'new URL(r.url()).pathname==="/api/documents/"+doc.id&&'
+                'new URL(r.url()).searchParams.get("revision")===doc.revision&&r.request().method()==="GET"',
+            ):
+                raise ValueError(f"案内の実API操作が不一致です。{key}")
+        elif key == "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}":
+            # 別文書、別添付、suffixだけの一致を受領したことにしない。
+            if not js_anchor(
+                anchor,
+                'new URL(r.url()).pathname==="/api/documents/"+doc.id+"/attachments/"'
+                '+encodeURIComponent(attachment)&&r.request().method()==="GET"',
+            ):
+                raise ValueError(f"案内の実API操作が不一致です。{key}")
+        elif f'pathname==="{route}"' not in anchor or f'method()==="{verb}"' not in anchor:
+            raise ValueError(f"案内の実API操作が不一致です。{key}")
+    return declared
+
+
+def manual_report_rows(links):
+    declared = validate_manual_operations(links)
+    counts = Counter(row["status"] for row in declared.values())
+    manual = len(declared) - counts["automatic"]
+    rows = [
+        "",
+        "### 通信を伴う操作の案内在庫（静的照合）",
+        "",
+        f"実ソースから導出した手動・手動操作に伴う通信起点：{manual}種類。専用案内 {counts['dedicated']}、共通案内 {counts['shared']}、補助通信 {counts['support']}、未確認 {counts['pending']}。別に自動読込 {counts['automatic']}種類。",
+        "この分母は同じAPIでも別の起点を別種類とし、同一起点の複数呼出箇所、完全なrequest引数式・直接ローカル代入候補、明示制御文脈、直接button/performの明示起点を保存する。案内との静的な関連であり、全役割・全分岐・実行合格を意味しない。補助通信・自動読込は独立した手動手順の対象外であって検査対象外ではない。変数の全データフロー、間接UI起点、全動的なquery・役割分岐・無通信操作は別途未確認である。固定基準を変更する場合はPRベースとの差分と受入の変更理由を独立レビューする。",
+        "",
+        "|実ソースの操作|呼出箇所数|区分|案内・未確認事項|",
+        "|---|---:|---|---|",
+    ]
+    for key, entry in declared.items():
+        status = entry["status"]
+        if status in ("dedicated", "shared"):
+            cid, role, guide, marker, _, _, shared = MANUAL_GUIDE_LINKS[key]
+            reason = f"{cid} / {role} / {guide} / {marker}" + (f"（共通元：{shared}）" if shared else "")
+            reason += "。リンクした代表操作以外の役割・分岐・実行は未確認。"
+        elif status == "support":
+            reason = SUPPORT_OPERATIONS[key]
+        elif status == "automatic":
+            reason = AUTO_OWNERS[key.split(" ", 1)[0]]
+        else:
+            reason = "操作・役割・実際の案内と観測点の対応が未確認。"
+        label = {
+            "dedicated": "専用案内",
+            "shared": "共通案内",
+            "support": "独立手順対象外（補助通信）",
+            "automatic": "独立手順対象外（自動読込）",
+            "pending": "未確認",
+        }[status]
+        rows.append(f"|`{key}`|{len(entry['calls'])}|{label}|{reason}|")
+    return rows
 
 
 def report_rows(spec, events):
@@ -256,7 +1145,8 @@ def report_rows(spec, events):
         "|---|---|---|---|---|---|---|",
     ]
     by_route, by_permission = defaultdict(set), defaultdict(set)
-    for page, trigger, location, fn, verb, path, op, permission, result, guard in inventory(spec):
+    links = inventory(spec, source_contract=True)
+    for page, trigger, location, fn, verb, path, op, permission, result, guard, _, _ in links:
         rows.append(
             f"|{page}|{trigger}|{location} {fn}|[{verb} {path}](apis/{op}.md)|{permission}|{result}|{guard}|"
         )
@@ -301,6 +1191,7 @@ def report_rows(spec, events):
             "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131・QA-318・QA-332・QA-334 の個別契約に限る。実際の同版分母・未区間化の経路は次節で区別する。",
         ]
     )
+    rows.extend(manual_report_rows(links))
     return rows
 
 

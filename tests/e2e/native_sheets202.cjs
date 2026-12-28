@@ -120,6 +120,56 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     if(mobile)await capture(page,"native-sheets-recalculated-320",cell(0,1));else await capture(page,"native-sheets-recalculated",cell(0,1));
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const inline=page.locator("#rich-body [data-inline-action='sheet']");assert.equal(await inline.count(),2);
+    // 本文内でもシートの選択・未確定入力・キーボード操作は独立して保持し、集計結果を直接書き換えない。
+    const inlineBook=JSON.parse(await page.locator("#native-book").inputValue()),inlineWrites=edits.slice();
+    const inlineDraft=await api(resource+"/personal-draft","GET",undefined,writer);
+    const sourceInline=inline.filter({hasText:"売上 '明細"}),targetInline=inline.filter({hasText:"集計 2"});
+    const sourceIndex=await sourceInline.getAttribute("data-inline-index"),targetIndex=await targetInline.getAttribute("data-inline-index");
+    assert.notEqual(sourceIndex,targetIndex);
+    const inlinePane=index=>page.locator('#rich-body [data-inline-pane="'+index+'"]');
+    const sourcePaneInline=inlinePane(sourceIndex),targetPaneInline=inlinePane(targetIndex);
+    const inlineCell=(r,c)=>sourcePaneInline.locator('[data-inline-row="'+r+'"][data-inline-column="'+c+'"]');
+    const activeInline=(r,c)=>inlineCell(r,c).locator('[data-inline-action="edit"]');
+    const inlineStatus=page.locator("#rich-status");
+    await sourceInline.click();assert.equal(await sourceInline.getAttribute("aria-pressed"),"true");
+    assert.equal(await targetInline.getAttribute("aria-pressed"),"false");
+    assert.equal(await sourcePaneInline.isVisible(),true);assert.equal(await targetPaneInline.isVisible(),false);
+    await activeInline(1,1).press("F2");const sourceEditor=inlineCell(1,1).locator("textarea");
+    assert.equal(await sourceEditor.inputValue(),"22");assert.equal(await sourceEditor.evaluate(e=>document.activeElement===e),true);
+    await sourceEditor.fill("99");
+    for(const action of [targetInline,button("表を拡大表示")]){
+      await action.click();assert.match(await inlineStatus.innerText(),/編集中のセルを確定または取り消し/);
+      assert.equal(await sourceEditor.inputValue(),"99");assert.equal(await sourcePaneInline.isVisible(),true);
+      assert.equal(await page.locator("#native-grid-dialog").isVisible(),false);
+      assert.equal(await targetInline.getAttribute("aria-pressed"),"false");
+      assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),inlineBook);
+      assert.deepEqual(edits,inlineWrites);
+    }
+    await sourceEditor.press("Escape");assert.equal(await activeInline(1,1).innerText(),"22");
+    assert.match(await inlineStatus.innerText(),/セル入力を取り消しました/);
+    for(const [r,c,key,nextR,nextC] of [[1,1,"ArrowRight",1,2],[1,2,"ArrowLeft",1,1],[1,1,"ArrowDown",2,1],[2,1,"ArrowUp",1,1]]){
+      await activeInline(r,c).press(key);assert.equal(await inlineCell(nextR,nextC).getAttribute("aria-selected"),"true");
+      assert.equal(await activeInline(nextR,nextC).evaluate(e=>document.activeElement===e),true);
+    }
+    for(const [key,nextC] of [["Tab",2],["Shift+Tab",0]]){
+      await activeInline(1,1).press("F2");assert.equal(await sourceEditor.inputValue(),"22");
+      await sourceEditor.press(key);assert.equal(await inlineCell(1,nextC).getAttribute("aria-selected"),"true");
+      assert.equal(await activeInline(1,nextC).evaluate(e=>document.activeElement===e),true);
+      await activeInline(1,nextC).press(nextC===2?"ArrowLeft":"ArrowRight");
+    }
+    // 元のシートに再切替した際にも選択を復元し、ピボット集計のF2直接編集は拒否する。
+    await targetInline.click();assert.equal(await targetPaneInline.isVisible(),true);assert.equal(await sourcePaneInline.isVisible(),false);
+    const pivotOutput=targetPaneInline.locator("[data-pivot-output]").first();
+    assert.equal(await pivotOutput.getAttribute("aria-readonly"),"true");
+    await pivotOutput.press("F2");assert.match(await inlineStatus.innerText(),/ピボットの集計結果は直接変更できません/);
+    assert.equal(await pivotOutput.locator("textarea").count(),0);
+    await sourceInline.click();assert.equal(await inlineCell(1,1).getAttribute("aria-selected"),"true","[inline-sheet-selection-restored]");
+    assert.equal(await activeInline(1,1).innerText(),"22");
+    assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),inlineBook,"[inline-typed-book-preserved]");
+    assert.deepEqual(await api(resource+"/personal-draft","GET",undefined,writer),inlineDraft);
+    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    assert.equal(await body.inputValue(),original);assert.deepEqual(edits,inlineWrites,"[inline-keyboard-no-write]");
+    await targetInline.click();
     await button("Markdown原文").click();await body.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
     await page.getByText("グラフの挿入・編集",{exact:true}).click();
     const c=key=>page.locator("#native-chart-"+key),targetSheet=await c("sheet").locator("option").filter({hasText:"集計 2"}).getAttribute("value");

@@ -29,6 +29,8 @@ ACTIONS = {
     "org-preview": Counter({("POST", PREVIEW, 200, ""): 1}),
     "org-cancel": ORG,
     "org-confirm": ORG + Counter({("POST", CHANGE, 200, ""): 1}),
+    "org-stale-confirm": Counter({("POST", CHANGE, 409, ""): 1, ("POST", PREVIEW, 200, ""): 1}),
+    "org-denied-confirm": ORG + Counter({("POST", CHANGE, 403, ""): 1}),
 }
 WRITES = {
     "profile-update": {"UPDATE profile"},
@@ -36,6 +38,28 @@ WRITES = {
     "field-update": {"UPDATE field"},
     "policy-save": {"UPDATE policy"},
     "org-confirm": {"DELETE group", "UPDATE governance", "INSERT org-audit"},
+}
+# A stale receipt reaches the physical fence but rolls it back; it is not a committed update.
+ROLLBACK_WRITES = {("org-stale-confirm", "POST", CHANGE, 409): {"UPDATE governance"}}
+# These two distinct requests must each observe current authority; one may not
+# borrow the other request's recorded read-set.
+REQUEST_READS = {
+    ("org-stale-confirm", "POST", CHANGE, 409): {
+        "SELECT governance",
+        "SELECT group",
+        "SELECT doc",
+        "SELECT policy",
+        "SELECT rule",
+        "SELECT org-audit",
+    },
+    ("org-stale-confirm", "POST", PREVIEW, 200): {
+        "SELECT governance",
+        "SELECT group",
+        "SELECT doc",
+        "SELECT policy",
+        "SELECT rule",
+    },
+    ("org-denied-confirm", "POST", CHANGE, 403): {"SELECT governance"},
 }
 READS = {
     **dict.fromkeys(
@@ -56,6 +80,15 @@ READS = {
     "field-update": {"SELECT governance", "SELECT field"},
     "policy-save": {"SELECT governance", "SELECT policy"},
     "org-preview": {"SELECT governance", "SELECT group", "SELECT doc", "SELECT policy", "SELECT rule"},
+    "org-stale-confirm": {
+        "SELECT governance",
+        "SELECT group",
+        "SELECT doc",
+        "SELECT policy",
+        "SELECT rule",
+        "SELECT org-audit",
+    },
+    "org-denied-confirm": {"SELECT governance"},
     "org-confirm": {
         "SELECT governance",
         "SELECT group",
@@ -104,7 +137,7 @@ def checked_settings_actions(events, checks):
             raise ValueError(f"設定の全通信が不一致です。{action}")
         mandatory = READS.get(action, set())
         measured = set()
-        for screen, method, route, _, queries, _, _ in actual:
+        for screen, method, route, status, queries, _, _ in actual:
             if screen != SCREENS[action]:
                 raise ValueError(f"設定の画面起点が不一致です。{action}")
             writes = {q for q in queries if not q.startswith("SELECT ")}
@@ -112,8 +145,11 @@ def checked_settings_actions(events, checks):
                 if writes:
                     raise ValueError("自動再読込に更新が混在しています。")
                 continue
-            if writes != WRITES.get(action, set()):
+            expected = ROLLBACK_WRITES.get((action, method, route, status), WRITES.get(action, set()))
+            if writes != expected:
                 raise ValueError(f"設定の実SQL更新が不一致です。{action}")
+            if not REQUEST_READS.get((action, method, route, status), set()) <= set(queries):
+                raise ValueError(f"設定の個別要求のSQL読取りが不足です。{action}")
             measured |= set(queries)
         if not mandatory <= measured:
             raise ValueError(f"設定の実SQL読取りが不足です。{action}")
@@ -125,7 +161,7 @@ def report_rows(events, checks):
         "",
         "## 本人プロフィール・名簿・全体設定・組織削除の操作区間（QA-131）",
         "",
-        "合成利用者で本人プロフィールの保存・競合・連絡先確認、合成管理者で名簿の頁、メタデータの世代競合、全体の承認経路、削除影響の確認・取消・確定を操作する。"
+        "合成利用者で本人プロフィールの保存・競合・連絡先確認、合成管理者で名簿の頁、メタデータの世代競合、全体の承認経路、削除影響の確認・取消・確定、旧確認票・権限喪失後の拒否と復帰を操作する。"
         "ブラウザーの要求全件、実SQL、SQLite確定物理行、再取得と原本不変を照合する。",
         "",
         "| 操作区間 | 画面 | 全通信 | 確定行差分 |",
@@ -144,7 +180,7 @@ def report_rows(events, checks):
 
 
 def check_browser_file(path=Path("build/evidence/browser.jsonl")):
-    """通常撮影の封印前に、後段と同じ16区間の実通信・SQL・確定行を照合する。"""
+    """通常撮影の封印前に、後段と同じ18区間の実通信・SQL・確定行を照合する。"""
     records = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
     events = [row for row in records if isinstance(row, list)]
     checks = [row for row in records if isinstance(row, dict)]
