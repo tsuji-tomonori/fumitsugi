@@ -1899,6 +1899,7 @@ def check_browser_retries(tmp_path, expected_error):
     )
     browser_jobs = {
         "check": {
+            "tutorial",
             "distribution-capture",
             "distribution-guides",
             "distribution-core",
