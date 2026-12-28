@@ -127,6 +127,11 @@ def test_portal_shards(tmp_path, monkeypatch, expected_error):
     with expected_error(RuntimeError, match="起動"):
         shards.collect(1, tmp_path, env, expected, calls, screens)
     process.poll.return_value = None
+    assert shards.ORDER[:2] == ("journey", "audit")
+    with monkeypatch.context() as context:
+        context.setattr(shards, "ORDER", shards.ORDER[:-1] + shards.ORDER[:1])
+        with expected_error(ValueError, match="実行順"):
+            shards.capture(env, expected, 2)
     mode = "失敗"
     with expected_error(subprocess.CalledProcessError):
         shards.capture(env, expected, 3)

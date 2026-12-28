@@ -31,6 +31,8 @@ PARTS = (
     ("forms",),
     ("knowledge",),
 )
+# 初回のPyodide起動が他工程と重なる時刻に、12秒制限の整形編集と添付を置かない。
+ORDER = ("journey", "audit", "editor", "knowledge", "forms", "trace", "operations", "attachments")
 PORTS = ("8042", "8044", "8045", "8046", "8047", "8048", "8049", "8050")
 ENTRY = "tests/e2e/portal.cjs"
 OUT = Path("build/evidence")
@@ -277,10 +279,13 @@ def capture(env, expected, workers):
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [
-                pool.submit(collect, index, root, env, expected, calls, screens) for index in range(len(PARTS))
-            ]
-            results = [job.result() for job in futures]
+            indexes = {part[0]: index for index, part in enumerate(PARTS)}
+            if Counter(ORDER) != Counter(indexes.keys()):
+                raise ValueError("撮影の実行順に不足・重複があります。")
+            futures = {
+                name: pool.submit(collect, indexes[name], root, env, expected, calls, screens) for name in ORDER
+            }
+            results = [futures[part[0]].result() for part in PARTS]
         traces = merge_trace([item[0]["trace"] for item in results], config["source"], config["inventory"])
         samples = {
             "command": ["node", ENTRY],
