@@ -1522,23 +1522,25 @@ def write(out, requirements, *, verify=False):
         status = "設計の生成のみ。実行結果と画像は未確認。"
     from packages.tools.ci.native_guide_index import write as write_native_guide
 
-    write_native_guide(out, user, active=active, evidence=evidence, source=source if verify else None)
-    missing_screens = sum(not row["screens"] for row in user.values())
-    missing_guides = sum(not (row["guide"] or row.get("public_guide")) for row in user.values())
-    public_guides = sum(bool(row.get("public_guide")) for row in user.values())
-    isolated = sum(bool(row.get("scope")) for row in user.values())
+    registered = write_native_guide(out, user, active=active, evidence=evidence, source=source if verify else None)
     normal = {cid: row for cid, row in user.items() if not row.get("scope")}
+    isolated = user.keys() - normal.keys()
+    missing_screens = sum(not row["screens"] for row in normal.values())
+    missing_guides = sum(not (row["guide"] or row.get("public_guide")) for row in normal.values())
+    public_guides = sum(bool(row.get("public_guide")) for row in normal.values())
     missing_checks = {cid for cid, row in normal.items() if not row.get("followups")}
-    # 不足が残る限り、画面や通常案内の完全網羅と表示しない。
-    completeness = "未完了" if missing_screens or missing_guides else "登録完了（操作別の意味的な保証は別途確認）"
+    incomplete = missing_screens or missing_guides or missing_checks or isolated != registered
+    completeness = "未完了" if incomplete else "登録完了（操作別の意味的な保証は別途確認）"
     lines = [
         "# 受入条件と役割別の操作ガイド・画面追試",
         "",
         f"全{len(active)}条件：利用者向け{len(user)}、画面操作対象外{len(outside)}。",
-        f"条件ID付き画面証跡 {len(user) - missing_screens}/{len(user)}、通常ガイド手順 {len(user) - missing_guides - public_guides}/{len(user)}、公開ログイン手順 {public_guides}条件。",
+        f"通常画面の登録 {len(normal) - missing_screens}/{len(normal)}条件。"
+        f"通常ガイド手順 {len(normal) - missing_guides - public_guides}条件、公開ログイン手順 {public_guides}条件。",
+        f"隔離画面の登録 {len(registered)}/{len(isolated)}条件。手順と撮影結果は表計算の専用索引に掲載します。",
         "条件別の画面対応は全条件の操作・保存・権限境界の合格を意味しません。",
         "画像のない条件を合格扱いせず、実行工程の成功と個別の画面・検査結果を区別します。",
-        f"通常利用者向け{len(normal)}条件・隔離案内{isolated}条件。個別ブラウザー観測点：{len(normal) - len(missing_checks)}/{len(normal)}条件。",
+        f"通常画面の個別ブラウザー観測点：{len(normal) - len(missing_checks)}/{len(normal)}条件。",
         f"個別ブラウザー観測点未登録：{len(missing_checks)}条件。画像・受入試験だけでは条件ごとの表示・保存・権限境界の全実測を保証しません。",
         "[表計算の操作と受入条件・証跡（#186）](native-guide-traceability.md)（通常案内の件数に含めない）。",
         f"案内・画面の登録網羅：{completeness}。",
@@ -1622,9 +1624,8 @@ def write(out, requirements, *, verify=False):
             )
         for key in ("guide_gap", "screen_gap"):
             if row.get(key):
-                lines.append(
-                    ("- 補足：" if key == "guide_gap" and row.get("public_guide") else "- 未完了：") + row[key]
-                )
+                indexed = cid in registered or key == "guide_gap" and row.get("public_guide")
+                lines.append(("- 補足：" if indexed else "- 未完了：") + row[key])
     lines.extend(["", "## 画像から条件への逆引き", "", "| 画像 | 受入条件 |", "| --- | --- |"])
     for shot in sorted(screens):
         ids = sorted(cid for cid, values in linked.items() if shot in values)

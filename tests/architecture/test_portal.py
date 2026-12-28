@@ -1152,10 +1152,21 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert manifest["user"]["ACCESS-044"]["locations"]
     write(tmp_path, requirements)
     report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
-    unfinished = any(
-        not row["screens"] or not (row["guide"] or row.get("public_guide")) for row in manifest["user"].values()
-    )
-    assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
+    ordinary = {cid: row for cid, row in manifest["user"].items() if not row.get("scope")}
+    isolated = load(Path("tests/e2e/native_guide_map.json"))
+    assert ordinary.keys() | isolated.keys() == manifest["user"].keys()
+    assert ordinary.keys().isdisjoint(isolated)
+    assert len(ordinary) >= 121 and len(isolated) >= 65
+    assert all(row["screens"] and (row["guide"] or row.get("public_guide")) for row in ordinary.values())
+    assert all(row["images"] and row["guide"] and row["cases"] for row in isolated.values())
+    dedicated = (tmp_path / "native-guide-traceability.md").read_text(encoding="utf-8")
+    for cid in isolated:
+        assert f"[専用索引](native-guide-traceability.md#{cid.lower()})" in report
+        assert f"## [{cid}](guide-traceability.md#{cid.lower()})" in dedicated
+    assert f"通常画面の登録 {len(ordinary)}/{len(ordinary)}条件" in report
+    assert f"隔離画面の登録 {len(isolated)}/{len(isolated)}条件" in report
+    assert "- 未完了：" not in report and "本番OFF" not in report and "既定OFF" not in report
+    assert "画面の登録網羅：登録完了" in report
     assert "実行結果と画像は未確認" in report
     assert all(f"### {cid}\n" in report for cid in manifest["user"])
     assert all(f"| {cid}：" in report for cid in manifest["outside"])
@@ -1314,7 +1325,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     write(tmp_path, requirements, verify=True)
     report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
     assert "全ブラウザー工程成功" in report
-    assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
+    assert "画面の登録網羅：登録完了" in report
     assert "](screenshots/search.png)" in report
     assert "受入テスト結果：合格" in report
     assert "screenshots/guide-images/search-light-original.png" in report
