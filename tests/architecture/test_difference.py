@@ -121,6 +121,22 @@ def test_difference_selection(monkeypatch, tmp_path, expected_error):
             assert set(diff.selection([module])["impacted_suites"]).intersection(diff.SUITE) <= set(
                 parts["impact"]
             )
+    for path, tests in diff.REGISTRIES.items():
+        parts, _, _ = diff.split([path], rows)
+        assert set(parts["impact"]) == tests and sorted(parts["impact"] + parts["other"]) == diff.SUITE
+    combined = [
+        ENTRY,
+        WIKI,
+        "tests/obligations.json",
+        "rules/testing/policy.toml",
+        "rules/reference/comparison.toml",
+    ]
+    parts, direct, _ = diff.split(combined, rows)
+    assert direct == [ENTRY]
+    assert {ENTRY, diff.ARCH + "test_obligations.py", diff.ARCH + "test_development.py"} <= set(parts["impact"])
+    assert sorted(parts["impact"] + parts["other"]) == diff.SUITE
+    for path in ("rules/testing/unknown.toml", "tests/unknown.json", "uv.lock", "conftest.py"):
+        assert diff.split(combined + [path], rows)[0] == {"full": diff.SUITE}
     for path in ("uv.lock", "pyproject.toml", "conftest.py", "packages/tools/not_observed.py", "unknown"):
         assert diff.split([path], rows)[0] == {"full": diff.SUITE}
     assert diff.split([], rows)[0] == {"full": diff.SUITE}
