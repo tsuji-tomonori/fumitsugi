@@ -17,7 +17,7 @@ def test_development_registry(tmp_path, monkeypatch, expected_error):
     """開発者は比較元の全規則と採否を確認し、適用規則の削除や理由・担当の置換を検出できる。"""
     rows, refs = dev.declarations()
     rules = dev.validate(rows, refs)
-    assert set(rules) == {f"DEV-{number:03}" for number in range(1, 60)}
+    assert set(rules) == {f"DEV-{number:03}" for number in range(1, 62)}
     assert [row["id"] for row in refs] == [f"TS-{i:03}" for i in range(1, 171)]
     assert len({r["path"] for r in refs}) == len({r["blob"] for r in refs}) == 170
     assert {r["status"] for r in refs} == {"採用済", "適用候補", "非対象"}
