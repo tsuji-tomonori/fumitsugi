@@ -215,13 +215,31 @@ LITERAL_COMPARISONS = {
     ast.Gt: operator.gt,
     ast.GtE: operator.ge,
 }
+NUMERIC_OPERATIONS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+}
+
+
+def literal_value(expr):
+    """繰り返しや巨大なべき乗を避け、数値リテラルの四則演算と剰余だけを計算する。"""
+    if isinstance(expr, ast.BinOp) and (op := NUMERIC_OPERATIONS.get(type(expr.op))):
+        left, right = literal_value(expr.left), literal_value(expr.right)
+        if type(left) not in (int, float, complex) or type(right) not in (int, float, complex):
+            raise ValueError("数値以外の演算は静的に判定できません。")
+        return op(left, right)
+    return ast.literal_eval(expr)
 
 
 def literal_comparison(expr):
     """実行しなくても比較できるリテラルだけを判定する。"""
     try:
-        terms = [ast.literal_eval(term) for term in (expr.left, *expr.comparators)]
-    except ValueError, TypeError:
+        terms = [literal_value(term) for term in (expr.left, *expr.comparators)]
+    except ValueError, TypeError, ArithmeticError:
         return None
     for op, left, right in zip(expr.ops, terms[:-1], terms[1:], strict=True):
         try:
@@ -275,12 +293,12 @@ def static_truth(expr):
         return any(values) if len(values) == len(expr.values) else None
     if isinstance(expr, (ast.Tuple, ast.List)) and simple_operand(expr):
         return bool(expr.elts)
-    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)) or (
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp)) or (
         isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub))
     ):
         try:
-            return bool(ast.literal_eval(expr))
-        except ValueError, TypeError:
+            return bool(literal_value(expr))
+        except ValueError, TypeError, ArithmeticError:
             return None
     if isinstance(expr, ast.Compare):
         return literal_comparison(expr)
