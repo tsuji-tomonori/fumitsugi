@@ -12,8 +12,9 @@ from packages.tools.verify import generate
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_required_verification_jobs():
+def test_required_verification_jobs(tmp_path):
     """マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届き、固定依存環境で最終判定する。"""
+    import subprocess
     import tomllib
 
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
@@ -26,6 +27,39 @@ def test_required_verification_jobs():
             needs = jobs[name].get("needs", [])
             pending.extend([needs] if isinstance(needs, str) else needs)
     assert {"quality", "acceptance", "quint", "lean", "distribution"} <= required
+    cache, proof = jobs["lean"]["steps"][-2:]
+    assert cache["with"]["path"] == "${{ runner.temp }}/lean.tar.zst"
+    assert "hashFiles('lean-toolchain')" in cache["with"]["key"]
+    setup_lean, verify_lean = proof["run"].split("uv run --no-project", 1)
+    assert "--retry 3" in setup_lean and "sha256sum --check --strict" in setup_lean
+    assert "packages.tools.testing.compare_lean" in verify_lean
+    assert all(
+        f"-DwarningAsError=true tests/formal/proofs/{name}.lean" in verify_lean
+        for name in ("Contracts", "SqlSpec")
+    )
+    (tmp_path / "sha256sum").symlink_to(shutil.which("sha256sum"))
+    toolchain = tmp_path / "lean-toolchain"
+    toolchain.write_bytes((ROOT / "lean-toolchain").read_bytes())
+
+    def prepare():
+        stub = 'curl() { echo download; echo invalid > "$archive"; }\ntar() { echo extract; }\n'
+        return subprocess.run(
+            ["/bin/bash", "-e", "-c", stub + setup_lean],
+            cwd=tmp_path,
+            env={"RUNNER_TEMP": str(tmp_path), "PATH": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    for cold in (True, False):
+        invalid = prepare()
+        assert invalid.returncode != 0 and "extract" not in invalid.stdout
+        assert ("download" in invalid.stdout) is cold
+        assert "lean.tar.zst" in invalid.stdout
+    toolchain.write_text("leanprover/lean4:v0.0.0\n")
+    wrong = prepare()
+    assert wrong.returncode != 0 and not wrong.stdout
     final = jobs["test"]
     assert final["needs"] == ["G1", "G2", "G3", "G4", "G5"] and final["if"] == "always()"
     check, checkout, setup, download, verdict = final["steps"]

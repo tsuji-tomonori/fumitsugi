@@ -156,7 +156,7 @@
     "QA-005": ["tests/architecture/test_item_evidence.py::test_sanitized_observations", 1, 1, 0, "59b6633a196c842345cfda261b88a792c61fb2f02d162dc5cd37289d2d798eca"],
     "QA-006": ["tests/architecture/test_design_docs.py::test_generated_design", 1, 26, 20, "661aa943a19ae1b7c5fdb78d2cd75e1e394145dc96a79a67f354fb25a6abdcbd"],
     "QA-007": ["tests/architecture/test_design_docs.py::test_formal_docs", 1, 2, 0, "076324d5c8df481342c9a7039708ffefc01e35468d5de0bfd053d48b085c8b1e"],
-    "QA-008": ["tests/architecture/test_verification.py::test_required_verification_jobs", 1, 10, 0, "3314438d24287ba13d076a27c6a0d569a524db1a3803363e502065247b5bcd56"],
+    "QA-008": ["tests/architecture/test_verification.py::test_required_verification_jobs", 1, 19, 0, "a405550c18f6a8424a3bbd1dbfbc7bc1210a2ca6f8f4f8b87b51499b5060f6fb"],
     "QA-009": ["tests/architecture/test_verification.py::test_generated_contracts", 1, 13, 1, "3b0bcb3065a24960b44721d24acdb9da63934afafe8734566c6e9c2d7f93c8fc"],
     "QA-010": ["tests/architecture/test_verification.py::test_evidence_fan_in", 1, 54, 0, "e56625e9fb5ca80f80a64190513c877468b05648d2b1048cf80304185e29e983"],
     "QA-011": ["tests/architecture/test_http_evidence.py::test_contract_evidence", 1, 7, 9, "5eae06221fa03c29600df92788e71eac8f1fc882fddb267ff922d4d8b416b87a"],
