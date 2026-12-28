@@ -152,7 +152,7 @@ def graph_cards(target, stages, labels, *, editable=False, group_names=None):
             target.appendChild(caption)
         target.appendChild(lane)
         for stage in layer:
-            card = dom_button("view") if editable else document.createElement("div")
+            card = dom_button("view", document) if editable else document.createElement("div")
             card.className = "approval-graph-node"
             if editable:
                 card.dataset.stageId = stage["id"]
@@ -333,6 +333,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
         before = "既知の担当：" + "、".join(name + " (" + identifier + ")" for identifier, name in roles.items())
         view_button(
             "担当・条件に指定できるID",
+            t,
             on_click=reveal_ids,
             aria_expanded="false",
             aria_controls=key + "-known-ids",
@@ -344,7 +345,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
             for name, label, _initial in FIELDS:
                 graph_label(name, label)
                 t.input(data_graph_field=name, disabled=True, **graph_attrs(name))
-            remove_button("この段階を削除", data_remove_graph="true", disabled=True)
+            remove_button("この段階を削除", t, data_remove_graph="true", disabled=True)
         with t.div(id=key + "-graph-rows", on_input=refresh, on_click=remove, data_next_row=str(len(stages))):
             for index, stage in enumerate(stages):
                 with t.fieldset():
@@ -357,8 +358,8 @@ def editor(key, title, entries, roles, groups, sequential, state):
                             value=stage[name] if name in ("id", "assignee") else " ".join(stage[name]),
                             **graph_attrs(name),
                         )
-                    remove_button("この段階を削除", data_remove_graph="true")
-        edit_button("承認段階を追加", id=key + "-add-stage", on_click=add)
+                    remove_button("この段階を削除", t, data_remove_graph="true")
+        edit_button("承認段階を追加", t, id=key + "-add-stage", on_click=add)
         t.p("", id=key + "-graph-error", role="status", classes="error")
         # PuePy の初期表示では同じ図を宣言的に描き、編集時は DOM に反映する。
         with t.div(id=key + "-diagram", on_click=select_card, classes="approval-graph", aria_label=title + "の図"):
@@ -384,6 +385,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
                                 if stage["unless_any"]
                                 else ""
                             ),
+                            t,
                             data_stage_id=stage["id"],
                             classes="approval-graph-node",
                         )

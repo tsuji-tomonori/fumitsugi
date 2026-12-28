@@ -4,9 +4,6 @@
 副作用：現在の画面に部品を描画する。
 """
 
-from js import document
-from puepy import t
-
 VIEW = (
     "audit_search",
     "choose_field",
@@ -84,7 +81,7 @@ def purpose(name, label, style):
     raise ValueError(f"操作が未登録です。{name}")
 
 
-def control(label, intent, *, render_label=None, **attrs):
+def control(label, intent, t, *, render_label=None, **attrs):
     if not label or not label.strip() or intent not in ("view", "execute", "danger"):
         raise ValueError("操作の名前と目的が必要です。")
     attrs.update(type="button", data_intent=intent)
@@ -99,11 +96,12 @@ def control(label, intent, *, render_label=None, **attrs):
         t.button(label, **attrs)
 
 
-def operation(label, fn, click, style, element_id, render_label):
+def operation(t, label, fn, click, style, element_id, render_label):
     attrs = {"id": element_id} if element_id else {}
     control(
         label,
         purpose(fn.__name__, label, style),
+        t,
         classes=style,
         on_click=click,
         render_label=render_label,
@@ -111,19 +109,19 @@ def operation(label, fn, click, style, element_id, render_label):
     )
 
 
-def view_button(label, **attrs):
-    control(label, "view", **attrs)
+def view_button(label, t, **attrs):
+    control(label, "view", t, **attrs)
 
 
-def edit_button(label, **attrs):
-    control(label, "execute", **attrs)
+def edit_button(label, t, **attrs):
+    control(label, "execute", t, **attrs)
 
 
-def remove_button(label, **attrs):
-    control(label, "danger", **attrs)
+def remove_button(label, t, **attrs):
+    control(label, "danger", t, **attrs)
 
 
-def dom_button(intent):
+def dom_button(intent, document):
     if intent not in ("view", "danger"):
         raise ValueError("動的な選択と除去だけが対象です。")
     node = document.createElement("button")

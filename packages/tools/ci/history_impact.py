@@ -614,9 +614,9 @@ def scan(path, source):
                         import_refs.add(ref)
             if isinstance(use, ast.Constant) and isinstance(use.value, str):
                 literals.add(use.value)
-            if isinstance(use, ast.Call) and (target := bind(qualified(use.func), bindings, owner)).startswith(
-                ("puepy.t.", "components.controls.", "components.ui.")
-            ):
+            if isinstance(use, ast.Call) and (
+                control_name := bind(qualified(use.func), bindings, owner)
+            ).startswith(("puepy.t.", "components.controls.", "components.ui.")):
                 role = {
                     "puepy.t.button": "button",
                     "puepy.t.a": "link",
@@ -625,7 +625,7 @@ def scan(path, source):
                     "components.controls.remove_button": "button",
                     "components.ui.button": "button",
                     "components.ui.link": "link",
-                }.get(target)
+                }.get(control_name)
                 if role and use.args:
                     label = use.args[0]
                     if isinstance(label, ast.Constant) and isinstance(label.value, str):

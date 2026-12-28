@@ -120,7 +120,7 @@ def import_form(start, parse_sections, pending):
             if file.data is not None:
                 caption += " 読み込み済み"
             row.append(document.createTextNode(caption + " "))
-            action = dom_button("danger")
+            action = dom_button("danger", document)
             action.textContent = "外す"
             action.setAttribute("aria-label", f"{file.name}（{index + 1}件目）を外す")
             action.dataset.intakeRemove = str(index)

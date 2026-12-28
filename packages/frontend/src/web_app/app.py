@@ -491,7 +491,7 @@ def dashboard():
     t.p("期間を指定し、文書ごとの集計または閲覧明細を開きます。")
     with t.div(classes="row"):
         for days in (7, 30):
-            edit_button(f"直近{days}日", on_click=lambda _, d=days: period_preset(d))
+            edit_button(f"直近{days}日", t, on_click=lambda _, d=days: period_preset(d))
     with t.div(id="usage-filters"):
         with t.div(classes="row", id="period-fields"):
             for key, label in (("start", "開始日"), ("end", "終了日")):

@@ -196,6 +196,7 @@ def drawer_controls(state, doc):
         for kind, label in (("toc", "目次"), ("ai", "AI")):
             view_button(
                 label,
+                t,
                 id="reader-open-" + kind,
                 aria_label=label + "を開く",
                 aria_haspopup="dialog",
@@ -206,6 +207,7 @@ def drawer_controls(state, doc):
         if doc.get("attachments"):
             view_button(
                 "添付",
+                t,
                 id="reader-open-files",
                 aria_label="添付ファイルへ移動",
                 aria_controls="reader-side",
@@ -227,6 +229,7 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
             with t.div(classes="row view-modes", aria_label="本文の表示形式", role="group"):
                 view_button(
                     "プレビュー",
+                    t,
                     id="view-preview",
                     aria_pressed="true",
                     aria_controls="reading-preview",
@@ -234,6 +237,7 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
                 )
                 view_button(
                     "原文",
+                    t,
                     id="view-source",
                     aria_pressed="false",
                     aria_controls="reading-source",
@@ -256,6 +260,7 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
                     for index, section in enumerate(doc["sections"]):
                         view_button(
                             section["heading"],
+                            t,
                             on_click=lambda _, n=index: choose_heading(state, n),
                         )
             draw_side(doc)
@@ -266,5 +271,5 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
     ):
         with t.div(classes="row reader-drawer-heading"):
             t.h2(id="reader-drawer-title")
-            view_button("本文に戻る", id="reader-drawer-close", on_click=lambda _: close_drawer(state))
+            view_button("本文に戻る", t, id="reader-drawer-close", on_click=lambda _: close_drawer(state))
         t.p(id="reader-drawer-status", role="status", data_operation_status=True, hidden=True)

@@ -83,6 +83,7 @@ def classified(call, names):
         raise ValueError(f"未登録の操作です。{handler}")
     if intent not in ("danger", "conditional") and (
         isinstance(label, ast.Constant)
+        and isinstance(label.value, str)
         and RISK.search(label.value)
         or "style" in attrs
         and "danger" in ast.unparse(attrs["style"])
@@ -102,8 +103,10 @@ def inspect(trees):
         if path == FACTORY:
             continue
         for node in ast.walk(tree):
-            if path not in SPECIAL and (
-                raw(node) or isinstance(node, ast.alias) and node.name == "button" and node.asname
+            if (
+                path not in SPECIAL
+                and isinstance(node, (ast.alias, ast.Call, ast.Attribute))
+                and (raw(node) or isinstance(node, ast.alias) and node.name == "button" and node.asname)
             ):
                 raise ValueError(f"汎用ボタンの直接生成です。{path}:{node.lineno}")
             if isinstance(node, ast.Call) and (found := classified(node, names)):

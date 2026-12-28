@@ -1,13 +1,12 @@
 """操作の目的と配布される属性の照合。"""
 
-import importlib.util
-import sys
 from contextlib import nullcontext
-from pathlib import Path
 from types import SimpleNamespace
 
+from packages.frontend.src.web_app.components import controls as buttons
 
-def test_control_attributes(monkeypatch, expected_error):
+
+def test_control_attributes(expected_error):
     """閲覧・実行・危険な変更は名前と役割を失わず、許可された選択肢だけを本来のボタンとして描画する。"""
     observed = []
 
@@ -18,12 +17,8 @@ def test_control_attributes(monkeypatch, expected_error):
     def create(tag):
         return SimpleNamespace(tag=tag, dataset=SimpleNamespace())
 
-    monkeypatch.setitem(sys.modules, "puepy", SimpleNamespace(t=SimpleNamespace(button=draw)))
-    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(document=SimpleNamespace(createElement=create)))
-    source = Path(__file__).parents[1] / "src/web_app/components/controls.py"
-    spec = importlib.util.spec_from_file_location("test_components_controls", source)
-    buttons = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(buttons)
+    t = SimpleNamespace(button=draw)
+    document = SimpleNamespace(createElement=create)
     for handler, label, style, expected in (
         ("filter_documents", "検索条件を解除", "", "view"),
         ("apply", "取り込んで編集", "primary", "execute"),
@@ -36,20 +31,20 @@ def test_control_attributes(monkeypatch, expected_error):
         ("shelf_change", "履歴から削除", "", "danger"),
         ("shelf_change", "お気に入りに追加", "", "execute"),
     ):
-        buttons.operation(label, SimpleNamespace(__name__=handler), draw, style, "id", None)
+        buttons.operation(t, label, SimpleNamespace(__name__=handler), draw, style, "id", None)
         args, attrs = observed.pop()
         assert args == (label,) and attrs["type"] == "button" and attrs["on_click"] is draw
         assert attrs["data_intent"] == expected and attrs["id"] == "id"
         assert ("danger" in attrs["classes"].split()) == (expected == "danger")
-    buttons.view_button("閉じる", on_click=draw)
-    buttons.remove_button("この段階を削除", disabled=True)
+    buttons.view_button("閉じる", t, on_click=draw)
+    buttons.remove_button("この段階を削除", t, disabled=True)
     results = []
-    buttons.edit_button("添付", render_label=lambda: results.append("添付"))
+    buttons.edit_button("添付", t, render_label=lambda: results.append("添付"))
     assert results == ["添付"] and observed[-1][0] == ()
     assert [attrs["data_intent"] for _, attrs in observed] == ["view", "danger", "execute"]
     assert observed[1][1]["disabled"] is True
     for mode in ("view", "danger"):
-        node = buttons.dom_button(mode)
+        node = buttons.dom_button(mode, document)
         assert node.tag == node.type == "button" and node.dataset.intent == mode
         assert getattr(node, "className", "") == ("danger" if mode == "danger" else "")
     with expected_error(ValueError, match="操作名"):
@@ -57,6 +52,6 @@ def test_control_attributes(monkeypatch, expected_error):
     with expected_error(ValueError, match="未登録"):
         buttons.purpose("new", "新規", "")
     with expected_error(ValueError, match="名前"):
-        buttons.view_button("")
+        buttons.view_button("", t)
     with expected_error(ValueError, match="動的"):
-        buttons.dom_button("execute")
+        buttons.dom_button("execute", document)

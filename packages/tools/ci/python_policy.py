@@ -36,7 +36,7 @@ LEGACY = {
         "文書の公開と読取りを同じトランザクション内で扱う。保存責務を移す際に解消する。",
     ),
     (WEB + "pages/workspace.py", "", "module"): (
-        1570,
+        1566,
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
     ),
     (WEB + "app.py", "", "module"): (
@@ -268,7 +268,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "249428413084ae2b9b55699df3da79487756799360c7b9324b929c95c075bf25":
+    if signature != "22488786aa0e78249b514cb01d6227ffd111ec47663020d522fb9829c0f681c4":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

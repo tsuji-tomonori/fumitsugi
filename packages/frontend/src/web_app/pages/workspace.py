@@ -569,11 +569,7 @@ async def confirm_submission():
 
 def submission_controls(doc):
     plan = doc.get("publication_plan")
-    view_button(
-        "公開申請へ" if plan else "公開へ",
-        classes="primary",
-        on_click=open_submission,
-    )
+    view_button("公開申請へ" if plan else "公開へ", t, classes="primary", on_click=open_submission)
     with t.dialog(id="publication-submit", aria_label="公開内容を確認", on_cancel=block_submission_cancel):
         t.h2("公開承認の申請" if plan else "即時公開の確認")
         t.p(id="submission-title")
@@ -587,7 +583,7 @@ def submission_controls(doc):
             t.p("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。")
         t.p(id="submission-status", role="status", tabindex=-1, data_operation_status=True, hidden=True)
         with t.div(classes="row"):
-            view_button("キャンセル", id="submission-cancel", on_click=close_submission)
+            view_button("キャンセル", t, id="submission-cancel", on_click=close_submission)
             button("申請する" if plan else "即時公開する", confirm_submission, style="primary")
 
 
@@ -871,7 +867,7 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False, rend
         "on_click": click,
         **({"data_reader_quote": True} if quoted else {}),
     }
-    edit_button(inline_label or "添付 · " + name, render_label=render_label, **attrs)
+    edit_button(inline_label or "添付 · " + name, t, render_label=render_label, **attrs)
     t.small(
         classes="reader-file-status",
         data_reader_attachment=name,
@@ -1012,7 +1008,7 @@ def approval_preview_controls():
             disabled=not state["me"]["admin"],
         )
         t.p("現在の設定と未保存の条件を比べます。申請者本人または管理者が試行できます。")
-        view_button("保存せず承認経路を試行", on_click=try_route)
+        view_button("保存せず承認経路を試行", t, on_click=try_route)
         t.div(id="approval-preview-result", role="status")
 
 
@@ -1164,7 +1160,7 @@ def edit_page():
             )
             choices("doc-metadata", "文書のメタデータ", tags, metadata, multi=True)
             if tags:
-                edit_button("本文から分類候補を選択", on_click=suggest_metadata)
+                edit_button("本文から分類候補を選択", t, on_click=suggest_metadata)
                 t.p(id="suggestion-result", role="status")
             with t.details(on_toggle=preview):
                 t.summary("保存前のプレビュー", id="preview")

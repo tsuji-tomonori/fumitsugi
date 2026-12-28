@@ -336,7 +336,7 @@ def validation(container, extra=None):
     summary.textContent = "次の項目を確認してください。"
     for item in invalid:
         row = document.createElement("div")
-        link = dom_button("view")
+        link = dom_button("view", document)
         link.dataset.field = item.id
         link.textContent = (
             str(item.labels.item(0).textContent).replace("*", "").strip() if item.labels.length else item.id
@@ -402,7 +402,7 @@ def button(
                 return
         asyncio.ensure_future(perform(fn, args, event.currentTarget, preserve_on_error=preserve_on_error))
 
-    operation(label, fn, click, style, element_id, render_label)
+    operation(t, label, fn, click, style, element_id, render_label)
     if cancel:
         link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
 
@@ -563,7 +563,7 @@ def sequential_input(key, title, steps, options):
         state["dirty"] = True
         target.dispatchEvent(Event.new("input", bubbles_options()))
 
-    edit_button("担当を末尾に追加", on_click=append)
+    edit_button("担当を末尾に追加", t, on_click=append)
     labels = dict(options)
 
     def show_order(event):
