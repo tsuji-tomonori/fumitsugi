@@ -142,6 +142,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_lean_proofs.py": ("業務定理の信頼基点と独立再検査", ("tools",)),
     "tests/architecture/test_finite_check.py": ("有限モデルの探索完了・実行原本", ("tools",)),
     "tests/architecture/test_migration_report.py": ("移行実験の証跡", ("tools",)),
     "tests/architecture/test_conflict_schedule.py": ("競合実験の証跡", ("tools",)),

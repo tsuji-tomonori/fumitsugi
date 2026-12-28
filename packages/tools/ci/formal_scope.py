@@ -4,6 +4,9 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "QA-549": ("tests/formal/proofs/Contracts.lean", "tests/formal/proofs/SqlSpec.lean"),
+    "QA-550": ("tests/formal/proofs/Audit.lean", "tests/formal/proofs/Proofs.lean"),
+    "QA-551": ("packages/tools/ci/lean_proofs.py",),
     "QA-545": (
         "tests/formal/access.qnt",
         "tests/formal/admin.qnt",
