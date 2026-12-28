@@ -47,6 +47,7 @@ branch = 85
 
 [tool.fumitsugi.unit]
 modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.native_activation", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api",
+    "packages.database.src.objects",
     "packages.backend.src.authentication",
     "packages.backend.src.core.citations",
     "packages.backend.src.apis.profiles",
@@ -184,6 +185,8 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.ci.difference",
     "packages.tools.ci.architecture_matrix",
     "packages.tools.ci.review_check",
+    "packages.tools.ci.input_observations",
+    "packages.tools.testing.manual_actions",
     "packages.tools.ci.guide_pages",
     "packages.tools.ci.manual_catalog",
     "packages.tools.ci.ui_controls",
@@ -299,6 +302,8 @@ tests = [
     "tests/architecture/test_account_capacity.py",
     "tests/architecture/test_entrypoints.py",
     "tests/architecture/test_difference.py",
+    "tests/architecture/test_input_observations.py",
+    "tests/architecture/test_manual_actions.py",
     "tests/architecture/test_guide_pages.py",
     "tests/architecture/test_manual_catalog.py",
     "tests/architecture/test_ui_controls.py",
@@ -306,6 +311,7 @@ tests = [
     "packages/frontend/tests/test_reader_state.py",
     "packages/frontend/tests/test_articles.py",
     "packages/frontend/tests/test_controls.py",
+    "packages/database/tests/test_objects.py",
     "tests/architecture/test_static_checks.py",
     "tests/architecture/test_python_policy.py",
     "tests/architecture/test_development.py",

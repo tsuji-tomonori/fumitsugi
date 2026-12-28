@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from threading import Lock
 
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 
 HEADING = "合成・表保存中断100"
 TEXT = "障害対象の版"

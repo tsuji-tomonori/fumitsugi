@@ -368,6 +368,11 @@ def generate(require_infra=False, out=Path("build/evidence")):
     save(out / "quickstart.md", guide)
     links.append(("役割別クイックスタート", "quickstart.md"))
     links.append(("全受入条件と操作ガイド・画面追試", "guide-traceability.md"))
+    if require_infra:
+        from packages.tools.ci.input_observations import write as write_inputs
+
+        write_inputs(out)
+        links.append(("画面入力の宣言・実行範囲と受入結果", "input-observations.md"))
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
         ("条件ID別の合否・実行元", "condition-results.json"),

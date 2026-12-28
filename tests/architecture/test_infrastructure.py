@@ -830,7 +830,8 @@ def test_isolated_recovery(template, expected_error, monkeypatch, tmp_path, requ
 def test_recovery_checkpoint_integrity(template, tmp_path, monkeypatch, expected_error, request):
     """同じ合成業務の判断票・取消・失敗再試行を実復元で確認し、隔離外の親リンクとRPO/RTO・未実行記録の改変を拒否する。"""
 
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.objects import Objects
+    from packages.database.src.store import transaction
     from packages.tools.testing import recovery
 
     data = template.to_json()

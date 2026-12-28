@@ -5,6 +5,7 @@ from copy import deepcopy
 
 import pytest
 
+from packages.database.src.objects import Objects as RevisionObjects
 from packages.frontend.src.web_app import editor, native_tables
 from packages.frontend.src.web_app.actions.attachment_download import fetch_attachment
 from packages.frontend.src.web_app.native_grid import Grid
@@ -2010,7 +2011,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
     monkeypatch.setenv("WIKI_DB", str(path))
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "metadata-objects"))
     with store.transaction(True) as db:
-        wiki = Wiki(db, store.Objects(), "owner", admin=True)
+        wiki = Wiki(db, RevisionObjects(), "owner", admin=True)
         project = group(wiki, members=["reader"])
         locked = group(wiki, name="別の提供元")
         tag = group(wiki, "部署", members=["reader"])["id"]
@@ -2049,7 +2050,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
     def no_object(*args):
         raise AssertionError("分類一覧は本文を取得しません。")
 
-    monkeypatch.setattr(store.Objects, "read", no_object)
+    monkeypatch.setattr(RevisionObjects, "read", no_object)
     calls, materialized, logical = [], Counter(), Counter()
     projected, projected_bytes, version_rows, version_bytes = Counter(), Counter(), Counter(), Counter()
     decode, sql = store.Store.decode, store.Store.sql
@@ -2130,7 +2131,7 @@ def catalog_metadata_projection_http(expected_error, monkeypatch, tmp_path):
         # 非所属の閲覧申請、承認、世代失効を実業務判定で確認する。
         locked_key = f"{12:032x}"
         with store.transaction(True) as db:
-            reader = Wiki(db, store.Objects(), "reader")
+            reader = Wiki(db, RevisionObjects(), "reader")
             grant = reader.request_access(locked_key)
             assert grant["status"] == "承認済み"
         before, _ = sample(http, True)
@@ -6705,7 +6706,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
     objects = tmp_path / "objects"
     objects.mkdir()
     monkeypatch.setenv("WIKI_OBJECTS", str(objects))
-    store.Objects().save("body", {"text": "private fixture"})
+    RevisionObjects().save("body", {"text": "private fixture"})
     assert list(storage_trace.object_snapshot()) == ["body"]
     with store.transaction(True) as db:
         db.put("doc", {"id": "one", "text": "original"})
@@ -6724,7 +6725,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         assert list(db.indexed_audit(audit["trace"])) == [audit]
         from packages.backend.src.wiki import Wiki
 
-        assert Wiki(db, store.Objects(), "owner").row("doc", "one")["id"] == "one"
+        assert Wiki(db, RevisionObjects(), "owner").row("doc", "one")["id"] == "one"
         db.prefetch("doc", ["one", "two"])
         assert db.get("doc", "two") == {"id": "two"}
         assert len(db.rows("doc")) == 2 and len(db.window("doc", "", 1)) == 1
@@ -9643,6 +9644,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
 
     monkeypatch.setattr(native, "server_at", server)
     monkeypatch.setattr(native, "observed_cases", child)
+    monkeypatch.setattr(native, "capture_native", lambda directory, _root: {"stage": directory.name})
     monkeypatch.setattr(native, "hashes", hashes)
     monkeypatch.setattr(native, "print_hashes", hashes)
     monkeypatch.setattr(native, "inventory", lambda _path: files)
@@ -9670,6 +9672,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
         and not active
     )
     assert result["source"] == source and result["scope"] == "isolated-synthetic-only"
+    assert result["input_ranges"] == {"stage": "input-ranges"}
     assert result["distribution"] == native.fingerprint(files) and result["feature_flag"] == "on-for-fixture"
     assert result["print_artifacts"] == hashes(native.PRINT_DIRECTORY)
     for key, value in (

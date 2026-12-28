@@ -53,7 +53,8 @@ def process_fixture(revision):
     """合成画面で確定した専用の公開版を本物の索引ワーカーで処理する。"""
     import re
 
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.objects import Objects
+    from packages.database.src.store import transaction
 
     if (
         os.getenv("QUEUE_URL")

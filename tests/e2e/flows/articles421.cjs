@@ -37,12 +37,28 @@ module.exports=async function verifyArticles(page,role) {
   assert.deepEqual(new Map(screenLinks),paths,"[manual-screen-permissions]");
   assert.deepEqual(await listing.evaluateAll(links=>links.map(a=>a.dataset.articleId).sort()),expected);
   assert.deepEqual(await page.locator("li[data-step]").evaluateAll(nodes=>nodes.map(n=>n.dataset.step).sort()),[...allowed].sort());
+  const actualSteps=await page.locator("[data-procedure] [data-control]").evaluateAll(nodes=>nodes.map(n=>[
+    n.closest("[data-procedure]").dataset.procedure,n.dataset.control,...Array.from(n.querySelectorAll("p"),p=>p.textContent)
+  ]));
+  const expectedSteps=Object.values(source.operations).filter(r=>allowed.has(r.guide)).map(r=>[r.guide,r.control,r.step,r.result]);
+  assert.deepEqual(actualSteps.sort(),expectedSteps.sort(),"[manual-operation-controls]");
   const [id,key]={"管理者":["ACCESS-004","metadata"],"監査担当":["OPS-051","100-audit-export"],
     "閲覧する人":["KNOW-003","question"],"執筆する人":["UI-001","title"],"承認する人":["PUB-003","approval"]}[role];
   const [owner,title,path]=steps[key];
   assert.equal(owner,role);
   assert.ok(expected.includes(id));
   const field=page.getByLabel("操作や条件IDで記事を探す",{exact:true});
+  const refresh=source.operations["notice-refresh334"];
+  await field.fill(refresh.control);
+  await field.press("Enter");
+  const noticeID=steps[refresh.guide][3];
+  await page.locator('.manual-list [data-article-id="'+noticeID+'"]').click();
+  const operation=page.locator('#guide-'+noticeID+' [data-procedure="'+refresh.guide+'"]');
+  await operation.waitFor();
+  assert.deepEqual(await operation.locator("[data-control] p").allTextContents(),[refresh.step,refresh.result]);
+  await page.getByRole("link",{name:"記事の一覧に戻る",exact:true}).click();
+  await field.waitFor();
+  assert.equal(await field.inputValue(),refresh.control,"[manual-operation-search]");
   await field.fill(id.toLowerCase());
   await field.press("Enter");
   await page.waitForURL(url=>url.hash.includes("term="+id.toLowerCase()));

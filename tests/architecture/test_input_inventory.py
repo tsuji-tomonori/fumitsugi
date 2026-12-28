@@ -193,7 +193,7 @@ def test_input_inventory_matches_declarations(expected_error):
         assert isinstance(entry["remaining"], list)
         assert entry["evidence"] or entry["remaining"], entry["screens"]
         for evidence in entry["evidence"]:
-            path, observation = evidence.rsplit("#", 1)
+            path, observation = evidence.split("#", 1)
             assert path.startswith("tests/"), evidence
             assert observation in Path(path).read_text(), f"観測根拠の変更・削除: {evidence}"
 
