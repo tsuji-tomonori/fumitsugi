@@ -1,6 +1,7 @@
 """画面の登録・条件・部品・通信のコード上の出典を列挙する。"""
 
 import ast
+from itertools import pairwise
 from pathlib import Path
 
 from packages.frontend.src.web_app.routing.navigation import PATHS
@@ -113,6 +114,8 @@ class Calls(ast.NodeVisitor):
     def dom_attributes(self, node):
         """同じ文ブロックで生成直後に付けられる属性を字面で保持する。"""
         parent = self.parents[-1] if self.parents else None
+        if isinstance(parent, ast.IfExp) and node in (parent.body, parent.orelse) and len(self.parents) > 1:
+            parent = self.parents[-2]
         if not isinstance(parent, ast.Assign) or len(parent.targets) != 1:
             return "結果=" + self.result_target()
         target = parent.targets[0]
@@ -175,8 +178,10 @@ class Calls(ast.NodeVisitor):
             kind = "表の操作群"
         elif name.startswith("t.") or name.startswith("getattr(t, "):
             kind = "表示部品"
-        elif name == "document.createElement":
+        elif name in {"document.createElement", "dom_button"}:
             return name, expression(node.args[0]), self.dom_attributes(node)
+        elif name in {"view_button", "edit_button", "remove_button"}:
+            return name, expression(node.args[0]), "、".join(map(expression, node.keywords)) or "—"
         elif name.endswith(".setAttribute") and node.args and expression(node.args[0]) == "'contenteditable'":
             kind = "編集可能領域"
         elif name == "window.prompt":
@@ -233,7 +238,12 @@ class Calls(ast.NodeVisitor):
                 else [k for k in keywords if k] or [expression(arg) for arg in node.args]
             )
             self.state.extend((column, owner, name, item, guard) for item in items)
-        control_guard = " / ".join([guard, *self.loops])
+        conditions = [
+            expression(parent.test) if child is parent.body else f"not ({expression(parent.test)})"
+            for parent, child in pairwise([*self.parents, node])
+            if isinstance(parent, ast.IfExp) and child is not parent.test
+        ]
+        control_guard = " / ".join([" and ".join([*self.guards, *conditions]) or "—", *self.loops])
         if (
             name in ("add", "append")
             and len(node.args) >= 2

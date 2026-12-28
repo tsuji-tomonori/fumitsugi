@@ -1402,6 +1402,7 @@ def test_screen_source_input_controls(expected_error):
     import json
     from collections import Counter
 
+    from packages.tools.ci import ui_controls
     from packages.tools.testing.screen_source import Calls, source_rows
     from tests.architecture.test_input_inventory import INVENTORY, inputs, require_inventory
 
@@ -1447,6 +1448,20 @@ def test_screen_source_input_controls(expected_error):
         require_inventory(counts, locations)
 
     compare(controls)
+    kinds = {"button", "link", "view_button", "edit_button", "remove_button", "dom_button"}
+    expected = Counter()
+    for path, line, _, action in ui_controls.report()["sites"]:
+        name = "dom_button" if action == "DOM" else action if action in kinds else "button"
+        expected[f"{path}:{line}", name] += 1
+    extracted = Counter((row[0], row[2]) for row, _ in controls if row[2] in kinds)
+    require_inventory(extracted, expected)
+    assert {name for _, name in extracted} == kinds
+    for name in kinds:
+        sample = next(key for key in extracted if key[1] == name)
+        with expected_error(ValueError, match="余分な登録"):
+            require_inventory(extracted - Counter([sample]), expected)
+        with expected_error(ValueError, match="未登録入力"):
+            require_inventory(extracted + Counter([sample]), expected)
     for label in (
         "select（補助選択）",
         "self.select（規則入力）",
@@ -1464,6 +1479,12 @@ def test_screen_source_input_controls(expected_error):
         with expected_error(ValueError, match="未登録入力"):
             compare([*controls, rows[0]])
     output = "\n".join(source_rows())
+    assert "|view_button|'記事を検索'|on_click=search|" in output
+    assert "|dom_button|'danger'|結果=action、textContent='外す'" in output
+    assert "action.setAttribute('aria-label'" in output
+    assert "|dom_button|'view'|結果=card、className='approval-graph-node'|editable" in output
+    assert "|document.createElement|'div'|結果=card、className='approval-graph-node'|not (editable)" in output
+    assert "render_label=render_label、**attrs" in output
     assert "native-import-column-{i + 1}" in output and "enumerate(rows[0])" in output
     assert "data-import-column" in output and "id=key" in output
     assert "select（補助選択）|f'series-{i}'" in output and "i in range(6)" in output
