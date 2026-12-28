@@ -2,10 +2,12 @@
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 from packages.tools.ci import formal_scope
@@ -213,6 +215,32 @@ def validate_impact_declaration(body, records, tests, previous=None, previous_te
     return {"classification": classification, "reason": why, "links": links}
 
 
+def validate_direct_impact(body, declaration, review):
+    """既存の宣言検査に加え、明示呼出候補を漏れなく扱う。"""
+    required = review["required"]
+    if declaration["classification"] != "影響なし":
+        if missing := {cid for cid, node in required.items() if declaration["links"].get(cid) != node}:
+            raise ValueError(f"製品の明示呼出に対応する受入IDが不足: {sorted(missing)}")
+        if re.search(r"^影響候補維持理由[：:]", body, re.M):
+            raise ValueError("機能変更と影響候補維持理由を混在できません。")
+        return
+    reasons = {}
+    for line in body.splitlines():
+        if not line.startswith(("影響候補維持理由：", "影響候補維持理由:")):
+            continue
+        match = re.fullmatch(
+            r"影響候補維持理由[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+(tests/[^\s]+::test_\w+)[ \t]+(\S.*)", line
+        )
+        if not match:
+            raise ValueError("影響候補維持理由に固定ID・登録検査先・具体的根拠が必要です。")
+        cid, node, why = match.groups()
+        if cid in reasons or required.get(cid) != node or why.strip() in {"なし", "不明", "影響なし", "-", "N/A"}:
+            raise ValueError(f"影響候補維持理由と製品の明示呼出候補が不一致: {cid}")
+        reasons[cid] = why
+    if missing := required.keys() - reasons.keys():
+        raise ValueError(f"製品の明示呼出候補の維持理由が不足: {sorted(missing)}")
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], encoding="utf-8")
 
@@ -225,7 +253,35 @@ def acceptance_bodies(source, path):
     }
 
 
-def references():
+def impact_base(base, producer):
+    source = git("rev-parse", "HEAD").strip()
+    if producer is not None and (
+        producer.get("sha") != source or subprocess.run(["git", "diff", "--quiet", "HEAD"], check=False).returncode
+    ):
+        raise ValueError("PR影響証跡の検査対象に未確定変更があります。")
+    if producer is not None and (producer["event"] == "pull_request") != bool(base):
+        raise ValueError("PR影響証跡の基準と実行種別が不一致です。")
+    if producer is not None and producer["event"] not in {"pull_request", "push", "schedule"}:
+        raise ValueError("PR影響証跡の実行種別が不正です。")
+    # push/scheduleではPR本文を推測せず、統合コミット自身の第一親との差だけを記録する。
+    comparison = git("rev-parse", "--verify", base or "HEAD^1").strip()
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        raise ValueError("PR影響証跡には完全なGit履歴が必要です。")
+    return source, comparison
+
+
+def impact_body(source, comparison):
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    pull = event["pull_request"]
+    if pull["head"]["sha"] != source or pull["base"]["sha"] != comparison:
+        raise ValueError("PR影響証跡の本文と比較版が不一致です。")
+    body = "" if pull["body"] is None else pull["body"]
+    if not isinstance(body, str):
+        raise ValueError("PR影響証跡の本文が不正です。")
+    return body
+
+
+def references(out=Path("build/evidence")):
     from packages.backend.src.api import app
 
     paths = sorted(Path("tests").rglob("test_*.py"))
@@ -234,7 +290,6 @@ def references():
         source = path.read_text()
         current.update(acceptance(source, str(path)))
         current_bodies.update(acceptance_bodies(source, str(path)))
-    out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)
     trace(out, current, verify=True)
     base = os.getenv("PR_BASE")
@@ -249,6 +304,12 @@ def references():
         producer = identity()
         attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
     check(base, git, out / "reachability.json", producer=producer, attempt=attempt)
+    from packages.tools.ci.history_impact import pr_impact
+
+    source_sha, comparison = impact_base(base, producer)
+    review = pr_impact(comparison, source_sha)
+    record = review | {"producer": producer, "attempt": attempt, "declaration": {"status": "未検証"}}
+    (out / "pr-impact.json").write_text(impact_bytes(record), encoding="utf-8")
     if base:
         from packages.tools.ci.history import dependency_changed_tests
 
@@ -267,26 +328,96 @@ def references():
             previous = read_catalog(git("show", f"{base}:{CATALOG.relative_to(Path.cwd())}"))
         elif git("ls-tree", base, "--", "packages/tools/ci/conditions.json"):
             previous = json.loads(git("show", f"{base}:packages/tools/ci/conditions.json"))
-        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        body = event["pull_request"]["body"] or ""
+        body = impact_body(source_sha, comparison)
         reason_changed((old, previous), (current, catalog()), body)
         modified = {node for node, syntax in current_bodies.items() if old_bodies.get(node) != syntax}
         current_sources = {str(path): path.read_text() for path in Path("tests").rglob("*.py")}
         dependency_changes = dependency_changed_tests(old_sources, current_sources)
         dependency_reason_changed(body, dependency_changes)
         modified |= dependency_changes
-        validate_impact_declaration(body, catalog(), current, previous, old, modified)
+        declaration = validate_impact_declaration(body, catalog(), current, previous, old, modified)
+        dependency_reason_changed(body, review["required"])
+        validate_direct_impact(body, declaration, review)
+        record["declaration"] = {
+            "status": "照合済み",
+            "body_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            "classification": declaration["classification"],
+            "links": declaration["links"],
+        }
+    else:
+        record["declaration"] = {
+            "status": "PR本文適用外",
+            "body_sha256": None,
+            "classification": None,
+            "links": {},
+        }
     validate_registry(catalog(), public_operations(app.routes), previous)
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]
     formal_scope.verify(catalog(), current, old, set(paths), lambda path: git("show", f"{base}:{path}"))
+    # 全G1検査が成功して初めて最終receiptにする。途中診断は公開前再照合で採用されない。
+    (out / "pr-impact.json").write_text(impact_bytes(record), encoding="utf-8")
+    print(
+        json.dumps(
+            {
+                "source": source_sha,
+                "base": comparison,
+                "producer": producer,
+                "attempt": attempt,
+                "changed_paths": len(review["paths"]),
+                "static_changes": len(review["full"]["changes"]),
+                "static_conditions": len(review["full"]["links"]),
+                "untraced": len(review["full"]["untraced"]),
+                "unparsed": len(review["full"]["unparsed"]),
+                "required": len(review["required"]),
+                "declaration": record["declaration"]["status"],
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
     print(json.dumps(selection(paths), ensure_ascii=False))
+
+
+def impact_bytes(record):
+    return json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+def verify_impact_saved(path, attempt):
+    """到達性成果物を混ぜず、同じGitとイベントからG1・候補全量を独立再計算する。"""
+    if (
+        path.name != "pr-impact.json"
+        or path.is_symlink()
+        or path.parent.is_symlink()
+        or not path.is_file()
+        or {item.name for item in path.parent.iterdir()} != {path.name}
+        or not os.getenv("VERIFIED_COMMIT")
+        or type(attempt) is not int
+        or attempt < 1
+        or int(os.environ["GITHUB_RUN_ATTEMPT"]) != attempt
+    ):
+        raise ValueError("PR影響証跡の欠落・余剰・試行が不一致です。")
+    stored = path.read_bytes()
+    with tempfile.TemporaryDirectory() as directory:
+        # 出力先は独立。既に照合したreachability.jsonを上書きしない。
+        out = Path(directory)
+        references(out)
+        expected = (out / "pr-impact.json").read_bytes()
+    if stored != expected:
+        raise ValueError("PR影響証跡の検証元・本文・候補全量が独立再計算と一致しません。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("gate")
-    gate = parser.parse_args().gate
+    parser.add_argument("report", nargs="?", type=Path)
+    parser.add_argument("--check-attempt", type=int)
+    arguments = parser.parse_args()
+    gate = arguments.gate
     if gate == "references":
         references()
+    elif gate == "impact-readback":
+        if arguments.report is None or arguments.check_attempt is None:
+            parser.error("impact-readback requires report and --check-attempt")
+        verify_impact_saved(arguments.report, arguments.check_attempt)
     else:
         passed(GATES[gate] if gate in GATES else GATES.keys(), json.loads(os.environ["RESULTS"]))

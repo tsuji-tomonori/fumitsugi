@@ -8,7 +8,7 @@ module.exports=async function knowledge(browser,portal,guideCapture){
   try{
     for(const [key,token] of Object.entries(actors)){
       const context=contexts[key]=await browser.newContext({locale:"ja-JP"});
-      await context.addInitScript(t=>localStorage.setItem("access",t),token);
+      await context.addInitScript(({origin,token})=>{if(location.origin===origin)localStorage.setItem("access",token);},{origin:new URL(portal).origin,token});
     }
     async function api(actor,path,status,data,method=data?"POST":"GET"){
       const response=await contexts[actor].request.fetch(portal+"api/"+path,{method,data,
@@ -125,6 +125,43 @@ module.exports=async function knowledge(browser,portal,guideCapture){
     assert.deepEqual(suggestedIds,[first.id],"[dictionary-allowed-selection]");
     assert.equal(await picker.locator("option[value='"+second.id+"']").count(),0);
     if(guideCapture) await guideCapture(editor,"100-dictionary-scope",editor.locator("#suggestion-result"));
+    const control=await publish("辞書候補の対照文書（合成）","説明","分類を付けない対照文書。");
+    const isPublication=req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/documents/"+tagged.id+"/revisions";
+    const writes=[];
+    const watch=req=>{if(isPublication(req)) writes.push(req);};
+    editor.on("request",watch);
+    await editor.getByRole("button",{name:"公開へ",exact:true}).click();
+    const pending=editor.waitForResponse(r=>isPublication(r.request()));
+    await editor.getByRole("button",{name:"即時公開する",exact:true}).click();
+    const response=await pending;
+    assert.equal(response.status(),201,"[dictionary-publish-status]");
+    assert.deepEqual(response.request().postDataJSON().metadata,[first.id],"[dictionary-publish-metadata]");
+    const saved=await response.json();
+    assert.notEqual(saved.published,tagged.published);
+    await editor.getByText(/公開しました/).first().waitFor();
+    assert.equal(writes.length,1,"[dictionary-publish-once]");
+    editor.off("request",watch);
+    const readback=await api("reader","documents/"+tagged.id,200);
+    assert.deepEqual([readback.id,readback.metadata],[saved.published,{[first.id]:first.name}],"[dictionary-publish-readback]");
     await editor.close();
+
+    const catalog=await pageFor("reader","#/documents","文書");
+    const filter=catalog.locator("#metadata-filter");
+    await filter.waitFor();
+    assert.equal(await filter.locator("option[value='"+second.id+"']").count(),0,"[dictionary-filter-hidden-option]");
+    await filter.selectOption(first.id);
+    const listing=catalog.waitForResponse(r=>new URL(r.url()).pathname==="/api/catalog"&&
+      new URL(r.url()).searchParams.get("metadata")===first.id&&r.request().method()==="GET");
+    await catalog.getByRole("button",{name:"検索",exact:true}).click();
+    const filtered=await listing;
+    assert.equal(filtered.status(),200);
+    const result=await filtered.json();
+    assert.deepEqual(result.rows.map(row=>[row.id,row.revision,row.metadata]),
+      [[tagged.id,saved.published,{[first.id]:first.name}]],"[dictionary-filter-result]");
+    assert.ok(!result.rows.some(row=>row.id===control.id||row.id===hidden.id));
+    await catalog.getByRole("link",{name:"辞書候補の合成文書",exact:true}).waitFor();
+    assert.equal(await filter.inputValue(),first.id,"[dictionary-filter-selection]");
+    assert.equal(await catalog.getByRole("link",{name:"辞書候補の対照文書（合成）",exact:true}).count(),0,"[dictionary-filter-control-absent]");
+    await catalog.close();
   }finally{await Promise.all(Object.values(contexts).map(c=>c.close()));}
 };

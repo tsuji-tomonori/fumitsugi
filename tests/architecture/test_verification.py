@@ -161,9 +161,36 @@ def test_evidence_fan_in():
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]
-    assert {item["artifact-ids"] for item in downloads} == {
-        "${{ needs." + name + ".outputs.artifact }}" for name in sources
+    impact_id = "${{ needs.references.outputs.impact_artifact }}"
+    expected_ids = {"${{ needs." + name + ".outputs.artifact }}" for name in sources} | {impact_id}
+    assert len(downloads) == len(expected_ids)
+    assert {item["artifact-ids"] for item in downloads} == expected_ids
+    [impact_download] = [item for item in downloads if item["artifact-ids"] == impact_id]
+    assert impact_download == {
+        "artifact-ids": impact_id,
+        "path": "${{ runner.temp }}/verified-pr-impact",
+        "digest-mismatch": "error",
     }
+    references = jobs["references"]
+    assert references["outputs"]["impact_artifact"] == "${{ steps.impact_upload.outputs.artifact-id }}"
+    assert references["outputs"]["impact_digest"] == "${{ steps.impact_upload.outputs.artifact-digest }}"
+    assert references["outputs"]["attempt"] == "${{ github.run_attempt }}"
+    [impact_upload] = [step for step in references["steps"] if step.get("id") == "impact_upload"]
+    assert impact_upload["with"] == {
+        "name": "pr-impact-${{ github.run_attempt }}",
+        "if-no-files-found": "error",
+        "path": "build/evidence/pr-impact.json",
+    }
+    [impact_readback] = [step for step in jobs["reports"]["steps"] if "impact-readback" in step.get("run", "")]
+    assert impact_readback["env"] == {
+        "PR_BASE": "${{ github.event.pull_request.base.sha }}",
+        "PRODUCER_ATTEMPT": "${{ needs.references.outputs.attempt }}",
+    }
+    assert impact_readback["run"].splitlines() == [
+        'source="$RUNNER_TEMP/verified-pr-impact/pr-impact.json"',
+        'uv run --locked python -m packages.tools.ci.gates impact-readback "$source" --check-attempt "$PRODUCER_ATTEMPT"',
+        'cp -- "$source" build/evidence/pr-impact.json',
+    ]
     for name in (
         *sources,
         *parts,

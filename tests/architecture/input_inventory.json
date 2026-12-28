@@ -1984,7 +1984,18 @@
         "tests/e2e/native_sheets202.cjs#maxSheetName",
         "tests/architecture/test_input_inventory.py#test_native_axis_sheet_and_discard_action_contract",
         "tests/e2e/native_sheets202.cjs#[sheet-name-action-focus]",
-        "tests/e2e/native_sheets202.cjs#[sheet-axis-action-focus]"
+        "tests/e2e/native_sheets202.cjs#[sheet-axis-action-focus]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-ten-add]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-eleven-refused]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-refusal-keeps-tabs]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-no-notice]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-cancel-keeps-original]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-ten-duplicate]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-saving-rejects-repeat]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-single-draft]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-http-readback]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-public-unchanged]",
+        "tests/e2e/native_sheets202.cjs#[sheet-cap-draft-no-notice]"
       ],
       "remaining": [
         "実Chrome1280/320で名前空/201/重複、行0/1001・列0/101の拒否と入力保持/無送信、200文字名で追加後に改名・同版保存/再読込を確認。合法最大行列・シート10/11の最大個数・各境界の全実機・実OS IME・公式同一版CIと本番有効化は未確認。",

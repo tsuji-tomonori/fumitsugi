@@ -334,6 +334,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("試験配備の失敗検知と復旧", "recovery.json"),
         ("品質ゲートの運用と引き継ぎ", "quality-gates.md"),
         ("配布入口と孤立・循環・未到達資材の差分", "reachability.json"),
+        ("変更の静的影響候補・未追跡・宣言照合（実行合格とは別）", "pr-impact.json"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),
         ("監査照会の実測値とSQLiteの実行計画", "audit-scale.json"),

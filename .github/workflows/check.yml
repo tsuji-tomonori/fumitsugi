@@ -20,6 +20,8 @@ jobs:
     outputs:
       artifact: ${{ steps.reachability_upload.outputs.artifact-id }}
       digest: ${{ steps.reachability_upload.outputs.artifact-digest }}
+      impact_artifact: ${{ steps.impact_upload.outputs.artifact-id }}
+      impact_digest: ${{ steps.impact_upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -36,6 +38,14 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: uv run --locked python -m packages.tools.ci.gates references
+      - name: PR影響候補の全量・比較版・宣言照合を保存
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: impact_upload
+        with:
+          name: pr-impact-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/pr-impact.json
       - name: 到達性の比較結果と検証元を保存
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -953,6 +963,19 @@ jobs:
           cp -- "$source" build/evidence/reachability.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          artifact-ids: ${{ needs.references.outputs.impact_artifact }}
+          path: ${{ runner.temp }}/verified-pr-impact
+          digest-mismatch: error
+      - name: PR影響候補の全量・比較版・実行・試行・本文を再照合して証跡に追加
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PRODUCER_ATTEMPT: ${{ needs.references.outputs.attempt }}
+        run: |
+          source="$RUNNER_TEMP/verified-pr-impact/pr-impact.json"
+          uv run --locked python -m packages.tools.ci.gates impact-readback "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source" build/evidence/pr-impact.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           artifact-ids: ${{ needs.native-coverage.outputs.artifact }}
           path: ${{ runner.temp }}/verified-native-coverage
           digest-mismatch: error
@@ -985,6 +1008,7 @@ jobs:
           NATIVE_PRODUCER_REQUIRED: "1"
           NATIVE_PART_PRODUCERS_REQUIRED: "1"
           NATIVE_PURE_PRODUCER_REQUIRED: "1"
+          PR_IMPACT_PRODUCER_REQUIRED: "1"
         run: |
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence

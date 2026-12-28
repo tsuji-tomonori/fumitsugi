@@ -204,6 +204,135 @@ def measure(
     return {"measurements": results}
 
 
+def metadata_pages(
+    app,
+    reads,
+    read_bytes,
+    statements,
+    version_reads,
+    version_bytes,
+    query_rows,
+    query_bytes,
+    tags,
+    tag_id,
+    project_id,
+    monkeypatch,
+):
+    """既存の805文書の分類付き実HTTPを、原本経路と投影経路で交互に計測する。"""
+    import hashlib
+    import json
+    import os
+    import sqlite3
+    from contextlib import closing
+
+    from packages.backend.src import catalog
+    from packages.database.src import store
+
+    samples = 11
+    pages = (1, len(tags) // 20 + 1, ceil(len(tags) / 10))
+    measured = {}
+
+    def no_object(*args):
+        raise AssertionError("分類一覧は本文を読取りません。")
+
+    def query_plans():
+        # EXPLAIN は実HTTPが発行したSQL/bindの複製を別のSQLite接続で評価。
+        # 計測したHTTPのSQL発行回数や行数へ混ぜない。
+        found = {}
+        with closing(sqlite3.connect(os.environ["WIKI_DB"])) as conn:
+            for statement, args in statements:
+                if statement == store.CATALOG_SQLITE:
+                    kind = "window"
+                elif statement == store.CATALOG_METADATA_SQLITE:
+                    kind = "projection"
+                    keys = json.loads(args[1])
+                    assert args[0] == tag_id and 0 < len(keys) <= 100 and len(set(keys)) == len(keys)
+                elif (
+                    args
+                    and args[0] == "rev"
+                    and statement.startswith("SELECT id,version,payload FROM entries WHERE kind=? AND id IN (")
+                ):
+                    kind = "revision"
+                elif (
+                    args
+                    and args[0] == "rev"
+                    and statement.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN (")
+                ):
+                    kind = "revision-version"
+                else:
+                    continue
+                lines = [row[-1] for row in conn.execute("EXPLAIN QUERY PLAN " + statement, args)]
+                plans = found.setdefault(kind, [])
+                if lines not in plans:
+                    plans.append(lines)
+        return found
+
+    with monkeypatch.context() as guard, TestClient(app) as http:
+        guard.setattr(store.Objects, "read", no_object)
+        for label, page in zip(("first", "middle", "last"), pages, strict=True):
+            expected = tags[(page - 1) * 10 : page * 10]
+            elapsed = {"before": [], "after": []}
+            costs = {"before": [], "after": []}
+            bodies = []
+            for index in range(samples):
+                for mode in ("before", "after") if index % 2 == 0 else ("after", "before"):
+                    for counter in (reads, read_bytes, version_reads, version_bytes, query_rows, query_bytes):
+                        counter.clear()
+                    statements.clear()
+                    with monkeypatch.context() as patch:
+                        if mode == "before":
+                            patch.setattr(
+                                catalog,
+                                "page",
+                                lambda *args, **kwargs: catalog.window_page(*args, **kwargs, projection=False),
+                            )
+                        start = perf_counter()
+                        response = http.get(
+                            "/api/catalog", params={"number": page, "metadata": tag_id, "space": project_id}
+                        )
+                        elapsed[mode].append((perf_counter() - start) * 1000)
+                    assert response.status_code == 200
+                    body = response.json()
+                    assert (body["number"], body["total"]) == (page, len(tags))
+                    assert [(row["id"], row["revision"]) for row in body["rows"]] == expected
+                    assert body["permitted"] == [] and body["work"] and project_id in body["spaces"]
+                    assert all(statement.startswith("SELECT ") for statement, _ in statements)
+                    bodies.append(response.content)
+                    cost = {
+                        "sql": len(statements),
+                        "window_sql": sum(statement == store.CATALOG_SQLITE for statement, _ in statements),
+                        "projection_sql": sum(
+                            statement == store.CATALOG_METADATA_SQLITE for statement, _ in statements
+                        ),
+                        "rows": dict(reads),
+                        "decoded_bytes": dict(read_bytes),
+                        "version_rows": dict(version_reads),
+                        "version_logical_bytes": dict(version_bytes),
+                        "query_rows": dict(query_rows),
+                        "query_bytes": dict(query_bytes),
+                        "http_bytes": len(response.content),
+                        "http_sha256": hashlib.sha256(response.content).hexdigest(),
+                        "plans": query_plans(),
+                    }
+                    costs[mode].append(cost)
+            assert all(body == bodies[0] for body in bodies)
+            pair = {}
+            for mode in costs:
+                assert all(cost == costs[mode][0] for cost in costs[mode])
+                pair[mode] = costs[mode][0] | {
+                    "samples": samples,
+                    "elapsed_ms": elapsed[mode],
+                    "p95_ms": round(sorted(elapsed[mode])[ceil(samples * 0.95) - 1], 3),
+                }
+            measured[label] = {
+                "page": page,
+                "total": len(tags),
+                "rows": [list(item) for item in expected],
+                "costs": pair,
+            }
+    return {"dataset_documents": 805, "object_reads": 0, "dsql_execution": False, "pages": measured}
+
+
 def equivalent(app, principal, monkeypatch, targets, metadata, space, access):
     from packages.backend.src import catalog
     from packages.database.src import store
@@ -311,6 +440,12 @@ def sql_dialect():
         (membership[0], json.dumps(membership)),
     )
     assert "x' OR TRUE" not in conn.execute.call_args.args[0]
+    conn.reset_mock()
+    conn.execute.return_value = [(membership[0], 4, "doc"), (membership[1], 5, None)]
+    assert board.catalog_metadata("rev", membership, membership[0]) == {
+        membership[0]: {"id": membership[0], "document": "doc", "status": "公開済み", "candidate": False},
+        membership[1]: {"candidate": True},
+    }
     return True
 
 

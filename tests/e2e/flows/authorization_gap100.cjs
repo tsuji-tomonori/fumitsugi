@@ -6,7 +6,7 @@ module.exports=async function authorization(browser,portal,guideCapture){
   try{
     for(const [key,token] of Object.entries(actors)){
       const context=contexts[key]=await browser.newContext({locale:"ja-JP"});
-      await context.addInitScript(t=>localStorage.setItem("access",t),token);
+      await context.addInitScript(({origin,token})=>{if(location.origin===origin)localStorage.setItem("access",token);},{origin:new URL(portal).origin,token});
     }
     async function call(actor,path,status,data,method=data?"POST":"GET"){
       const response=await contexts[actor].request.fetch(portal+"api/"+path,{method,data,headers:{Authorization:"Bearer "+actors[actor]}});
@@ -121,20 +121,51 @@ module.exports=async function authorization(browser,portal,guideCapture){
     const director=await group("合成承認省略役職","title100",["writer"],["usage-auditor"]);
     const delegate=await group("合成委任先部署","部署",["writer"],["reader"]);
     const mandatory=await group("合成管理承認の班","プロジェクト",["writer"],[],{access_steps:["admin"]});
-    const conditional=await published(mandatory,"役職・部署別の承認（合成）",{access_steps:["delegate/"+delegate.id],auto_values:[director.id]});
-    const directorReq=await access(conditional,"lead"), staffReq=await access(conditional,"reader");
-    assert.deepEqual(directorReq.steps,["admin"]);
-    assert.deepEqual(staffReq.steps,["admin",delegate.id]);
+    const conditional=await published(mandatory,"役職・部署別の承認（合成）");
+    const beforeSettings=(await call("writer",path(conditional)+"?workspace=true",200)).settings;
+    for(const field of ["access_steps","auto_values"]){
+      if(Object.hasOwn(beforeSettings,field))assert.deepEqual(beforeSettings[field],[]);
+    }
+    assert.deepEqual([beforeSettings.published,beforeSettings.draft],[conditional.published,null]);
     const edit=await contexts.writer.newPage();
     await edit.goto(portal+"#/workspace/"+conditional.id);
     await edit.locator("#body").waitFor();
     await edit.locator("#document-settings > summary").click();
     const values=edit.locator("#auto-values");
     await values.waitFor();
+    const order=edit.locator("#access-order");
+    assert.equal(await order.inputValue(),"");
+    assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[]);
+    await order.fill("delegate/"+delegate.id);
+    await values.selectOption(director.id);
+    const isSettings=req=>req.method()==="PUT"&&new URL(req.url()).pathname==="/api/"+path(conditional)+"/settings";
+    const writes=[];
+    const watch=req=>{if(isSettings(req)) writes.push(req);};
+    edit.on("request",watch);
+    const settingsPending=edit.waitForResponse(r=>isSettings(r.request()));
+    await edit.getByRole("button",{name:"条件を更新",exact:true}).click();
+    const response=await settingsPending;
+    assert.equal(response.status(),200,"[conditional-settings-put]");
+    const submitted=response.request().postDataJSON();
+    assert.deepEqual(submitted,{project:mandatory.id,expected:conditional.sequence,viewers:[],steps:[],
+      access_steps:["delegate/"+delegate.id],auto_values:[director.id],request_access:false},"[conditional-settings-payload]");
+    await edit.locator("#document-settings").waitFor({state:"hidden"});
+    assert.equal(writes.length,1,"[conditional-settings-once]");
+    edit.off("request",watch);
+    const saved=(await call("writer",path(conditional)+"?workspace=true",200)).settings;
+    assert.deepEqual([saved.access_steps,saved.auto_values,saved.published,saved.draft],
+      [["delegate/"+delegate.id],[director.id],conditional.published,null],"[conditional-settings-readback]");
+    await edit.goto(portal+"#/workspace/"+conditional.id);
+    await edit.locator("#body").waitFor();
+    await edit.locator("#document-settings > summary").click();
+    await values.waitFor();
     const selectedRoleIds=await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value));
     assert.deepEqual(selectedRoleIds,[director.id],"[conditional-auto-values-selected]");
     assert.ok((await edit.locator("#access-order").inputValue()).includes("delegate/"+delegate.id));
     if(guideCapture) await guideCapture(edit,"100-conditional-approval",values);
+    const directorReq=await access(conditional,"lead"), staffReq=await access(conditional,"reader");
+    assert.deepEqual(directorReq.steps,["admin"]);
+    assert.deepEqual(staffReq.steps,["admin",delegate.id]);
     const allowed=await approve(directorReq,"admin");
     assert.equal(allowed.status,"承認済み");
     await setGroup(director,{members:[]});
