@@ -1,6 +1,6 @@
 """配布単位ごとの責務と、受入を観測するテストの配置。"""
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 PACKAGES = {
     "agent": "検索・埋め込み・根拠抽出",
@@ -142,6 +142,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "packages/frontend/tests/test_reader_state.py": ("閲覧資格の変更と回答の表示状態", ("frontend",)),
     "tests/architecture/layout/test_boundaries.py": (
         "業務別受付と認可の境界",
         ("backend", "agent", "database", "tools"),
@@ -235,12 +236,37 @@ SUITES = {
 }
 
 
+def in_tests(path):
+    parts = PurePosixPath(path).parts
+    return (
+        path == "conftest.py"
+        or parts[:1] == ("tests",)
+        or len(parts) > 3
+        and parts[0] == "packages"
+        and parts[1] in PACKAGES
+        and parts[2] == "tests"
+    )
+
+
+def input_files(pattern="*.py"):
+    roots = [Path("tests"), *(Path("packages").glob("*/tests"))]
+    files = [path for root in roots for path in root.rglob(pattern)]
+    common = Path("conftest.py")
+    if common.is_file() and common.match(pattern):
+        files.append(common)
+    return sorted(files)
+
+
 def validate(paths, packages, suites):
     tracked = set()
     for name in paths:
         path = PurePosixPath(name)
         if path.match("test_*.py") or path.match("*_test.py") or path.match("tests/e2e/*.cjs"):
             tracked.add(name)
+            if name.startswith("packages/") and (
+                not in_tests(name) or name not in suites or suites[name][1] != (path.parts[1],)
+            ):
+                raise ValueError(f"単体試験の配置または担当が異なります。{name}")
     if tracked != suites.keys():
         raise ValueError(f"テスト配置・登録: {sorted(tracked ^ suites.keys())}")
     owners = {owner for _, names in suites.values() for owner in names}

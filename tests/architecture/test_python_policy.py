@@ -112,7 +112,10 @@ def test_delivery_measurements(tmp_path, monkeypatch, expected_error):
             )
         )
         and p.endswith(".py")
+        and p.split("/")[2] != "tests"
     }
+    assert "packages/frontend/tests/test_reader_state.py" in paths
+    assert "packages/frontend/tests/test_reader_state.py" not in result
     assert result["packages/model/encoder/handler.py"]["delivery"] == ["独立推論"]
     assert result["packages/model/src/spreadsheet_formula.py"]["delivery"] == ["業務Lambda", "画面"]
     assert result["packages/backend/src/api.py"]["delivery"] == ["業務Lambda"]

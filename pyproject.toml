@@ -35,7 +35,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.coverage.run]
 branch = true
 relative_files = true
-omit = ["*/.venv/*", "*/node_modules/*", "*/vendor/*", "*/dist/*", "*/cdk.out/*"]
+omit = ["packages/*/tests/*", "*/.venv/*", "*/node_modules/*", "*/vendor/*", "*/dist/*", "*/cdk.out/*"]
 
 [tool.coverage.report]
 include_namespace_packages = true
@@ -284,6 +284,7 @@ tests = [
     "tests/architecture/test_quality_gates.py::test_rule_inventory",
     "tests/architecture/test_portal_shards.py::test_portal_shards",
     "tests/architecture/layout/test_boundaries.py",
+    "packages/frontend/tests/test_reader_state.py",
     "tests/architecture/test_static_checks.py",
     "tests/architecture/test_python_policy.py",
     "tests/architecture/test_development.py",

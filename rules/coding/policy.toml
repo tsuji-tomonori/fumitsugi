@@ -1,7 +1,7 @@
 [[rule]]
 id = "DEV-017"
 name = "Pythonの書式と対象バージョンを統一する"
-targets = ["packages/**/*.py", "tests/**/*.py", "pyproject.toml"]
+targets = ["packages/**/*.py", "tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py", "pyproject.toml"]
 risk = "再現不能な構文や機械的な差分が混入する"
 reason = "固定版のRuffで書式と構文を再検査する"
 exception = "同梱した第三者資材とビルド出力は書き換えない"
@@ -49,7 +49,7 @@ threshold = "継手の850最終行と65分岐を同じ構文単位で比較で�
 [[rule]]
 id = "DEV-057"
 name = "関数とクラスを区別できる英語名を使い、テストの目的を日本語で記述する"
-targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py", "tests/**/*.py"]
+targets = ["packages/*/src/**/*.py", "packages/model/encoder/handler.py", "packages/infra/*.py", "packages/tools/ci/cognito/*.py", "tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py"]
 risk = "処理の入口や検査の目的を特定しにくい"
 reason = "実装の関数は小文字と下線、クラスは大文字始まりとし、受入試験は冒頭で目的を宣言する"
 exception = "引数に直接渡す無名関数と生成した配布資材は別名を強制しない"
@@ -113,7 +113,7 @@ threshold = "既存診断を一律に免除すると同数の別の誤りに気�
 [[rule]]
 id = "DEV-061"
 name = "配布・検査の変更でバグにつながる構文や廃止対象APIを増やさない"
-targets = ["packages/**/*.py", "tests/**/*.py", "pyproject.toml"]
+targets = ["packages/**/*.py", "tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py", "pyproject.toml"]
 risk = "共有する初期値や動的評価で意図しない結果を招く"
 reason = "Ruffのバグ・危険な構文・新API・検査用規則を実行する"
 exception = "既存の検査式と実測の対応を保つためPT018は保留する。対象外のセキュリティ規則は独立の検査と個別レビューに委ねる"

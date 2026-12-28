@@ -98,7 +98,7 @@ def test_generated_regressions(tmp_path, request):
             "pytest",
             "-q",
             "-p",
-            "tests.conftest",
+            "conftest",
             "-o",
             "enable_assertion_pass_hook=true",
             f"--junitxml={report}",

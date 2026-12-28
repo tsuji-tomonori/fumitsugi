@@ -11,7 +11,7 @@ from pathlib import Path
 
 from packages.tools.ci.formal_scope import BINDINGS
 from packages.tools.ci.registry import catalog
-from packages.tools.ci.suite_layout import SUITES
+from packages.tools.ci.suite_layout import SUITES, input_files
 from packages.tools.testing import storage_inventory as storage
 from packages.tools.testing.condition_results import direct_checks, pytest_error_aliases
 from packages.tools.testing.mutation import CASES
@@ -231,7 +231,7 @@ def scope(records, collected, endpoints, function_names):
         or Counter(background) != Counter(WORK.keys())
     ):
         raise ValueError("実登録のHTTP操作または配備関数の検証義務が不一致です。")
-    tests = unique([item for path in sorted(Path("tests").rglob("test_*.py")) for item in checks(path)])
+    tests = unique([item for path in input_files("test_*.py") for item in checks(path)])
     obligations = claims(records, tests, collected)
     bindings = HANDLERS | WORK
     if (

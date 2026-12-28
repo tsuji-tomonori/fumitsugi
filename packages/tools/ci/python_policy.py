@@ -8,6 +8,7 @@ from pathlib import Path
 
 from packages.infra.approval_graph_floor import reader_sources
 from packages.tools.build_frontend import python_sources
+from packages.tools.ci.suite_layout import in_tests
 from packages.tools.design_docs import lambda_layout, layout_python, save
 
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -105,6 +106,8 @@ def inventory(root=Path(".")):
     web = {p.relative_to(root) for p in python_sources(root).values()}
     files = {}
     for p in sources:
+        if in_tests(p.as_posix()):
+            continue
         kinds = []
         if any(p.is_relative_to(base) for base in runtime):
             kinds.append("業務Lambda")

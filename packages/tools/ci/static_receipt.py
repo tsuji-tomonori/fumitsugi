@@ -19,7 +19,9 @@ RECORD = "static-analysis.json"
 
 
 def tracked(ref):
-    names = subprocess.check_output(["git", "ls-tree", "-rz", "--name-only", ref, "--", "packages", "tests"])
+    names = subprocess.check_output(
+        ["git", "ls-tree", "-rz", "--name-only", ref, "--", "packages", "tests", "conftest.py"]
+    )
     return names.decode().rstrip("\0").split("\0")
 
 

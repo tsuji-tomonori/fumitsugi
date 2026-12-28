@@ -9,6 +9,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from packages.tools.ci.suite_layout import in_tests
+
 METRICS = {
     "line": ("covered_lines", "num_statements"),
     "branch": ("covered_branches", "num_branches"),
@@ -328,7 +330,8 @@ def source_files(root):
     return {
         path.as_posix()
         for path in root.rglob("*.py")
-        if not any(
+        if not in_tests(path.as_posix())
+        and not any(
             part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in path.parts
         )
     }

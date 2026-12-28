@@ -315,13 +315,17 @@ def layout_inventory(root):
     web = {path.relative_to(root): name for name, path in python_sources(root).items()}
     runtime = lambda_layout(root)
     direct_tests = defaultdict(set)
-    for path in layout_python(root, "tests"):
+    from packages.tools.ci.suite_layout import in_tests
+
+    for path in [*layout_python(root, "tests"), *(item for item in paths if in_tests(item.as_posix()))]:
         if path.name.startswith("test_"):
             for target in layout_imports(root, path, modules, browser):
                 direct_tests[target].add(path)
     rows = []
     for path in paths:
         delivery = []
+        if in_tests(path.as_posix()):
+            delivery.append("パッケージ単体試験（配布対象外）")
         if any(path.is_relative_to(parent) for parent in runtime):
             delivery.append("業務Lambda:" + path.as_posix())
         if path in web:

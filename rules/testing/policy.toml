@@ -1,7 +1,7 @@
 [[rule]]
 id = "DEV-004"
 name = "指定の検査式が検出した変異だけを合格にする"
-targets = ["packages/tools/testing/mutation.py", "tests/**/*.py"]
+targets = ["packages/tools/testing/mutation.py", "tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py"]
 risk = "起動失敗を欠陥検出と誤認する"
 reason = "正常実行と対象JUnitの失敗箇所を突き合わせる"
 exception = "等価または判定不能の変異を検出に数えない"
@@ -33,7 +33,7 @@ threshold = "行90％・分岐85％は既存の品質契約を維持するため
 [[rule]]
 id = "DEV-008"
 name = "欠陥の負例と既存の正常操作を対で再生する"
-targets = ["tests/**/*.py", "packages/tools/testing/*.py"]
+targets = ["tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py", "packages/tools/testing/*.py"]
 risk = "誤った入力を一律拒否する実装が通る"
 reason = "同一の業務条件で既存の成功を残す"
 exception = "個別の外部配送は再生する合成操作に含めない"
@@ -49,7 +49,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-049"
 name = "実際に到達した検査式だけを条件別に記録する"
-targets = ["packages/tools/testing/condition_results.py", "packages/tools/testing/obligation_runtime.py", "tests/**/*.py"]
+targets = ["packages/tools/testing/condition_results.py", "packages/tools/testing/obligation_runtime.py", "tests/**/*.py", "packages/*/tests/**/*.py", "conftest.py"]
 risk = "真の定数や未実行の検査式で合格になる"
 reason = "収集した項目、意味のある検査、例外の観測結果を突き合わせる"
 exception = "補助関数の失敗を別条件の成功に流用しない"

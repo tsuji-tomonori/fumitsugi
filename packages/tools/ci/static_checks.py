@@ -16,7 +16,7 @@ from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 
-from packages.tools.ci.suite_layout import PACKAGES
+from packages.tools.ci.suite_layout import PACKAGES, in_tests
 
 REFERENCE = "e1c8055f0ef29e3ac13c3cb72456053d424dc8d6"
 STRICT = (
@@ -83,10 +83,10 @@ def sha(text):
 
 
 def scope(paths):
-    files = sorted(p for p in paths if p.startswith(("packages/", "tests/")) and p.endswith(".py"))
+    files = sorted(p for p in paths if (p.startswith("packages/") or in_tests(p)) and p.endswith(".py"))
     areas = {}
     for path in files:
-        if path.startswith("tests/"):
+        if in_tests(path):
             continue
         package = path.split("/")[1]
         if path.startswith("packages/model/encoder/"):
