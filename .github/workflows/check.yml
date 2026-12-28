@@ -316,6 +316,7 @@ jobs:
           uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean >> "$GITHUB_STEP_SUMMARY"
           lean -DwarningAsError=true tests/formal/proofs/Contracts.lean
           lean -DwarningAsError=true tests/formal/proofs/SqlSpec.lean
+          echo 'c93d257679fea9873b4db48b815882ae3ebc572ff94d25d92fd28a2335698a84  tests/formal/proofs/Audit.lean' | sha256sum --check --strict
   distribution-capture:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
