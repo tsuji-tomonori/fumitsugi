@@ -1246,10 +1246,13 @@
         "tests/e2e/native_merge191.cjs#grid-merge-confirm",
         "tests/e2e/native_merge191.cjs#grid-merge-center",
         "tests/test_native_grid.py#test_native_merge_preserves_boundaries_and_values",
-        "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation"
+        "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation",
+        "tests/e2e/native_merge191.cjs#[merge191-mode-change-invalidates]",
+        "tests/e2e/native_merge191.cjs#[merge191-merge-row-column-modes]",
+        "tests/e2e/native_merge191.cjs#[merge191-managed-undo-restores]"
       ],
       "remaining": [
-        "全結合モードを実UIで選択して保存したかは別途確認。"
+        "行単位・列単位の結合はPC幅で操作と取消を確認。下書き保存と再読込は矩形結合で確認。行単位・列単位の保存は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1487,11 +1490,12 @@
         "tests/e2e/native_data196.cjs#[named-table-cancel-no-write]",
         "tests/e2e/native_data196.cjs#[named-table-name-200-saved]",
         "tests/e2e/native_data196.cjs#[named-table-name-reopened]",
-        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract"
+        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract",
+        "tests/e2e/native_review199.cjs#[named-table-current-controls]",
+        "tests/e2e/native_review199.cjs#[named-table-archive-readonly]"
       ],
       "remaining": [
-        "全閲覧端末は未確認。",
-        "旧公開版に名前付き表がある場合の操作非表示を個別に実UIで追試することは未確認。"
+        "全閲覧端末は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1608,7 +1612,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "集計元変更と再指定の新規実ブラウザー回帰、全範囲・最大出力・全異常の実UI個別試験は未確認。"
+        "全範囲・最大出力・全異常の実UI個別試験は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -2150,7 +2154,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "集計元変更・不正範囲からの再指定の新規実ブラウザー回帰、全範囲・権限組合せの実機、実OS IMEは未確認。"
+        "全範囲・権限組合せの実機、実OSのIMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",

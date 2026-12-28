@@ -528,7 +528,7 @@
     "QA-592": ["tests/architecture/test_manual_actions.py::test_operation_guide_source", 1, 6, 9, "576f7c7d92e3e1471da08d05b361dbc1f95997e976352142d42e62420855c8e8"],
     "QA-593": ["tests/architecture/test_manual_actions.py::test_operation_guide_intervals", 1, 3, 3, "1857c7c365887d63f4ec4e9311cfc5a269e5a21f740d67565cecbd5121afb2ee"],
     "QA-594": ["tests/architecture/test_input_observations.py::test_input_observations", 1, 6, 11, "964fa8949e3d28e90322e7eac53693e0556f2a5d6e26eb5d27eba46897405230"],
-    "QA-595": ["tests/architecture/test_input_observations.py::test_input_inventory_reachable", 1, 3, 0, "013d6ed5bf172a8323b5debe24310fe4e88572e91cc6e9acf2a033039d35291c"],
+    "QA-595": ["tests/architecture/test_input_observations.py::test_input_inventory_reachable", 1, 4, 0, "2cf5ee08d480010fb9f5fdc393934ae66f5840adc05060171265710833b9efca"],
     "QA-596": ["packages/database/tests/test_objects.py::test_revision_objects", 1, 5, 3, "2fef58960a4bf7387879c8a984f2f97cf99eba8cd646f80cd130747ee05c33f4"],
     "UI-001": ["tests/architecture/test_portal.py::test_required_fields_match_models", 1, 14, 0, "19a8eefb258d835472f3b430e40e58dbde58a1a9e6f1d8bcdb80258c130bb46e"],
     "UI-002": ["tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence", 1, 8, 0, "412e27ecc636612b5f5a8e23a2b6833e44b243eea604fbc99b6950f8345d24fb"],
