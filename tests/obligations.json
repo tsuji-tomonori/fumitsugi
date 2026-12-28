@@ -263,7 +263,7 @@
     "QA-129": ["tests/architecture/test_screen_routes99.py::test_writer_journey_receipt", 1, 8, 4, "48682d6e6d6a773da4517be60eb403caa1a35fb260f2b9cf1276a4863ec8b6cf"],
     "QA-130": ["tests/architecture/test_expanded_unit88.py::test_expanded_http_contract_unit_boundaries", 1, 45, 27, "c877a65d1718a1626d3b1645c2914196cf30d4e1be6459652771fb9dffb0e3f9"],
     "QA-131": ["tests/architecture/test_screen_routes99.py::test_settings_action_receipt", 1, 5, 8, "3f1b756048163c8d87d69e43d4f8569cc42cbb594b981941456cad2871ca952d"],
-    "QA-132": ["tests/architecture/test_frontend_coverage_report.py::test_native_coverage_requires_distinct_on_measurements", 1, 98, 46, "8f3d7e6be50dad7009418e8876c0e2b3f23624217b57d2863a3cecba62128f49"],
+    "QA-132": ["tests/architecture/test_frontend_coverage_report.py::test_native_coverage_requires_distinct_on_measurements", 1, 99, 48, "2a54331f47657678539bbed9a35613d38a69c8840fc820150e1cf058e4e80a0e"],
     "QA-133": ["tests/architecture/test_portal.py::test_editor_structure_contract", 1, 12, 0, "0e9d8935fcb067b2b9c0cca9baafaa73511f426ee135df1f3a5baeb59b4bb2c9"],
     "QA-134": ["tests/architecture/test_portal.py::test_document_create_recovery_contract", 1, 9, 5, "b69aa6be652a54b50d9d2a770ed49cbc5bf8b979b754f68dc6acd44a382a4ec0"],
     "QA-135": ["tests/test_native_spreadsheet_floor.py::test_reader_contract_floor_rejects_legacy", 1, 8, 8, "bf8ab2be9da4c34514ab38158104f9616c10bb47a780058209c31f2e9793a270"],
