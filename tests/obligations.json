@@ -349,7 +349,7 @@
     "QA-219": ["tests/architecture/test_expanded_unit88.py::test_cli_build_receipt_orchestration_unit", 1, 9, 11, "d353709d8903ee3823a5207f21953943cd59aa43fb1b5a8e520cc201b316529a"],
     "QA-220": ["tests/architecture/test_infrastructure.py::test_recovery_checkpoint_integrity", 1, 10, 4, "fa124c3cb0d53eea06847f1baac71e9a16403dc0ac2ab514bfa37537e9cfb5b7"],
     "QA-221": ["tests/architecture/test_expanded_unit88.py::test_lambda_builder_receipt_unit", 1, 12, 11, "d2df0d98e0e58eff3323d1389c09be9464f6e4baad926836881038ba6b1b860f"],
-    "QA-222": ["tests/architecture/test_expanded_unit88.py::test_core_capture_independent_unit", 1, 13, 27, "4141513ae47c5982172a4ab8217e780223b2fb753cf208ef59d31aea31e4da72"],
+    "QA-222": ["tests/architecture/test_expanded_unit88.py::test_core_capture_independent_unit", 1, 14, 27, "addf2f283618761e95ed80e88dbbbeb3bda7ef29ea37f968c152fdc7b094993c"],
     "QA-223": ["tests/architecture/test_expanded_unit88.py::test_capacity_inventory_independent_unit", 1, 15, 21, "3b4cc3ae72a25a089cd53e69f319175ef35a5607f979dcbdd1f8ea85652478dd"],
     "QA-224": ["tests/test_http_contracts.py::test_directory_dependency_boundary", 1, 14, 2, "8794bc3d77da01569dee19c5e896d8046dc880267651d8494f1341ad2174b629"],
     "QA-225": ["tests/architecture/test_expanded_unit88.py::test_scale_and_log_inventory_independent_unit", 1, 17, 8, "46679d99590a3ca6af924ee294b1b4f0f3f3279f85db15bb247ece10ff0c2e14"],

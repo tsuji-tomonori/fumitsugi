@@ -8316,6 +8316,8 @@ def test_cli_build_receipt_orchestration_unit(tmp_path, monkeypatch, expected_er
         (vendor / (name + ".tgz")).write_bytes(name.encode())
     (fixture / "build/evidence/screenshots/guide-images").mkdir(parents=True)
     (fixture / "build/evidence/screenshots/guide-images/sample").write_bytes(b"fixture")
+    (fixture / "build/guide-scenes").mkdir()
+    (fixture / "build/guide-scenes/sample.json").write_text("{}")
     directory = tmp_path / "frontend"
     directory.mkdir()
     child_stages = stage_map(frontend.TARGETS)
@@ -8340,6 +8342,7 @@ def test_cli_build_receipt_orchestration_unit(tmp_path, monkeypatch, expected_er
             assert (run_root / SOURCE / "link.py").is_symlink()
         if context == "frontend-difference":
             assert (run_root / DIST / "old.txt").is_file()
+            assert (run_root / "build/guide-scenes/sample.json").read_text() == "{}"
         if context == "frontend-replace":
             (run_root / DIST / "old.txt").unlink()
             (run_root / DIST / "app.py").write_text("fixture")
@@ -9854,6 +9857,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
         "build/verified-site/app.py": b"print('fixture')",
         "build/verified-site/release.json": json.dumps({"sha": source["sha"]}).encode(),
         "build/verified-site/guide-images/example.png": b"fixture guide",
+        "build/verified-site/guide-pages/example.html": b"fixture example",
         **{f"{folder}/example.png": f"fixture {folder}".encode() for folder in c.IMAGE_DIRS},
         str(c.CONTROL): b"synthetic positive",
         "build/evidence/browser.jsonl": b'["initial","GET","/api/catalog",200,[]]\n',
@@ -9881,7 +9885,9 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     report_path = root / "build/frontend.json"
     raw["build/frontend.json"] = json.dumps({"sha": source["sha"], "files": inventory(root / c.SITE)}).encode()
     report_path.write_bytes(raw["build/frontend.json"])
-    monkeypatch.setattr(native_distribution, "DERIVED", {"release.json", "guide-images/example.png"})
+    monkeypatch.setattr(
+        native_distribution, "DERIVED", {"release.json", "guide-images/example.png", "guide-pages/example.html"}
+    )
     listed = set(raw) - {c.CONTROL} | c.FINAL_ONLY
     monkeypatch.setattr(c, "files", lambda *args, **kwargs: sorted(listed))
     monkeypatch.setattr(provenance, "files", c.files)
@@ -9978,6 +9984,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     guide_archive = tmp_path / "guide-archive"
     guide_archive.mkdir()
     cli("guide-input", staged, guide_checkout)
+    assert (guide_checkout / DIST / "guide-pages/example.html").read_bytes() == b"fixture example"
     shard_check.assert_called_with(staged, guide_checkout, source, current)
     guide_image = guide_checkout / DIST / "guide-images/example.png"
     guide_image.parent.mkdir()
