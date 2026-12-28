@@ -42,6 +42,11 @@ module.exports=async function writerJourney99(browser,origin){
       };
     },{origin:new URL(origin).origin,token});
     const page=await writer.newPage(), review=await reviewer.newPage();page.setDefaultTimeout(20000);review.setDefaultTimeout(20000);
+    const external=[],errors=[];
+    for(const target of [page,review]){
+      target.on("pageerror",error=>errors.push(error.message));
+      target.on("request",request=>{if(/^https?:/.test(request.url())&&new URL(request.url()).origin!==new URL(origin).origin)external.push(request.url())});
+    }
     const button=(label,target=page)=>target.getByRole("button",{name:label,exact:true});
     const edit=origin+"#/workspace/"+doc.id;
     const payload=(state,kind,id)=>state.rows[kind+"/"+id]?.[1];
@@ -82,7 +87,9 @@ module.exports=async function writerJourney99(browser,origin){
         const after=snapshot(),delta=deltaOf(before,after);assert.deepEqual(after.invocations,before.invocations);await verify(before,after,delta,outcome);
         const objects=Object.keys(after.objects).filter(key=>!(key in before.objects)).length;
         fs.appendFileSync("build/evidence/browser.jsonl",JSON.stringify({action:name,requests:actual,storage_checked:true,delta:delta.map(r=>r.op+" "+r.kind).sort(),new_objects:objects,publication_unchanged:document(before).published===document(after).published})+"\n");
-        const dir=process.env.FUMITSUGI_WRITER99_SCREENSHOTS;if(dir){fs.mkdirSync(dir,{recursive:true});await target.screenshot({path:path.join(dir,name+".png"),fullPage:true,animations:"disabled"})}
+        const dir=process.env.FUMITSUGI_WRITER99_SCREENSHOTS;if(dir){fs.mkdirSync(dir,{recursive:true});await target.screenshot({path:path.join(dir,name+".png"),fullPage:true,animations:"disabled"});
+          if(name==="writer-publication-stale-vote")fs.writeFileSync(path.join(dir,name+"-snapshots.json"),JSON.stringify({before,after}));
+        }
         console.log(name+" "+JSON.stringify(actual)+" "+JSON.stringify(delta.map(r=>r.op+" "+r.kind)));
         return outcome;
       }finally{target.off("request",start);target.off("response",finish);await target.evaluate(()=>sessionStorage.removeItem("trace99-writer-journey"))}
@@ -145,6 +152,12 @@ module.exports=async function writerJourney99(browser,origin){
     const current=document(snapshot());
     const resubmitted=await api(resource+"/revisions",wr,"POST",{expected:current.sequence,title:"照合129取下げ対象",sections:[{heading:"概要",text:"未承認の次の本文。"}],metadata:[tag.id]},201);
     await opened(page,resubmitted.draft);
+    await opened(review,resubmitted.draft);
+    await button("この版を承認",review).waitFor();
+    const reviewerIdentity=await api("me",rv);
+    assert.equal(reviewerIdentity.subject,"reviewer");assert.equal(reviewerIdentity.admin,true);assert.equal(reviewerIdentity.auditor,false);
+    assert.ok(payload(snapshot(),"group",group.id).leaders.includes("reviewer"));
+    assert.equal(selected(snapshot(),"rev",resubmitted.draft).author,"writer");
     const withdrawn=await action("writer-publication-withdraw",page,async()=>{
       const got=response(page,"/withdrawal");await button("公開申請を取り下げる").click();const reply=await got;assert.equal(reply.status(),200);assert.deepEqual(reply.request().postDataJSON(),{expected:resubmitted.sequence});
       await page.getByText("公開申請を取り下げました。",{exact:true}).waitFor();return reply.json();
@@ -169,6 +182,33 @@ module.exports=async function writerJourney99(browser,origin){
     assert.equal(withdrawn.published,old);
     const beforeApproval=document(snapshot());
     const ready=await api(resource+"/revisions",wr,"POST",{expected:beforeApproval.sequence,title:"照合129最終承認",sections:[{heading:"概要",text:"承認される合成本文。"}],metadata:[tag.id]},201);
+    // 審査担当は取下げ前の画面のまま。新しい申請は別版・別sequenceで確定済み。
+    await review.getByRole("region",{name:"申請版の内容"}).getByRole("heading",{name:"照合129取下げ対象",exact:true}).waitFor();
+    await button("この版を承認",review).waitFor();
+    assert.notEqual(resubmitted.draft,ready.draft);assert.ok(ready.sequence>resubmitted.sequence);
+    const priorToStale=snapshot();
+    assert.equal(document(priorToStale).published,old);assert.equal(document(priorToStale).draft,ready.draft);
+    assert.equal(selected(priorToStale,"rev",resubmitted.draft).status,"取下げ");
+    assert.equal(selected(priorToStale,"rev",ready.draft).status,"承認待ち");
+    assert.deepEqual(selected(priorToStale,"rev",ready.draft).votes,[]);
+    await action("writer-publication-stale-vote",review,async()=>{
+      const got=response(review,"/votes");await button("この版を承認",review).click();const reply=await got;
+      assert.equal(reply.status(),409,"[writer-stale-publication-vote-409]");
+      assert.equal(reply.request().headers().authorization,"Bearer "+rv);
+      assert.deepEqual(reply.request().postDataJSON(),{revision:resubmitted.draft,accept:true,expected:resubmitted.sequence,reason:null});
+      assert.deepEqual(await reply.json(),{detail:"承認状態が変わりました。"});
+      await review.waitForURL(/#\/workspace$/);
+      await review.getByText("他の担当者が更新しました。最新の承認状況を表示しました。",{exact:true}).waitFor();
+      await review.getByRole("link",{name:"照合129最終承認",exact:true}).waitFor();
+      assert.equal(await button("この版を承認",review).count(),0);
+    },(a,b,d)=>{
+      assert.deepEqual(a,priorToStale);unchanged(a,b,d);assert.deepEqual(a.bodies,b.bodies);
+      assert.deepEqual(b,a,"[writer-stale-publication-vote-no-side-effects]");
+      assert.equal(document(b).draft,ready.draft);assert.equal(document(b).published,old);
+      assert.deepEqual(selected(b,"rev",ready.draft).votes,[]);
+    });
+    const visibleBeforeApprove=await api(resource,wr);
+    assert.deepEqual([visibleBeforeApprove.id,visibleBeforeApprove.sections[0].text],[old,"現行の合成本文。"]);
     await opened(review,ready.draft);await button("この版を承認",review).waitFor();
     await action("writer-publication-approve",review,async()=>{
       const got=response(review,"/votes");await button("この版を承認",review).click();const reply=await got;assert.equal(reply.status(),200);
@@ -244,6 +284,7 @@ module.exports=async function writerJourney99(browser,origin){
     assert.deepEqual(snapshot(),beforeDeniedRead,"[writer-revoked-reopen-no-side-effects]");
     const stillVisible=await api(resource,rv);
     assert.deepEqual([stillVisible.id,stillVisible.sections],[visible.id,visible.sections],"[writer-revoked-original-public]");
+    assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
     return Object.keys(expected).length;
   }finally{await fixture.close();await writer.close();await reviewer.close()}
 };

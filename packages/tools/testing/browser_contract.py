@@ -205,7 +205,7 @@ def observe(app):
                     elif action in JOURNEY_ACTIONS:
                         query = journey_query(query)
                     elif action in WRITER_JOURNEY_ACTIONS:
-                        query = writer_journey_query(query)
+                        query = writer_journey_query(query, scope.get("fumitsugi.test.actor"), action)
                     elif action in SETTINGS_ACTIONS:
                         query = settings_query(query)
                     elif action in REVIEW_ACTIONS:

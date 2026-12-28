@@ -78,6 +78,44 @@ module.exports=async function nativeRules201(browser,origin,width,external,error
       await required("choices");await field.fill(large);await setRule();assert.equal(await field.getAttribute("aria-invalid"),"true");assert.match(await msg.innerText(),/100件/);assert.equal(await field.inputValue(),large);assert.equal(await rule("existing").locator("option").count(),oldOptions);assert.equal(await cell(2,1).innerText(),oldCell);assert.equal(noWrites.length,0);
       await field.fill(["赤","青",...Array.from({length:98},(_,i)=>"候補"+i)].join("\n"));
     },"赤","緑","text","B3");
+    // 型付き候補は入力文字列と数値・真偽値・時刻の意味を混同せず、再選択・保存・公開後にも同じ内容を保つ。
+    const listRule=await rule("existing").inputValue();assert.ok(listRule);
+    const choicesField=rule("choices"),choiceCount=await rule("existing").locator("option").count();
+    await rule("choice-kind").selectOption("number");await choicesField.fill("12x");await rejectField("choices","値の型");
+    await rule("choice-kind").selectOption("boolean");await choicesField.fill("invalid");await rejectField("choices","真偽値");
+    await choicesField.fill("True\nFalse");await setRule();await edit("True","boolean");assert.equal(await cell(2,1).innerText(),"True");
+    await rule("existing").selectOption(listRule);await rule("choice-kind").selectOption("mixed");
+    for(const [invalid,error] of [
+      [{kind:"number",value:12},"配列"],
+      [[{kind:"number"}],"項目"],
+      [[{kind:"number",value:1000000000000001}],"数値の保存範囲"],
+      [[{kind:"number",value:"12.5"}],"選択肢の型"],
+      [[{kind:"boolean",value:1}],"選択肢の型"],
+      [[{kind:"date",value:"bad-date"}],"Invalid isoformat string"],
+      [[{kind:"time",value:"bad-time"}],"Invalid isoformat string"],
+      [[{kind:"datetime",value:"bad-datetime"}],"Invalid isoformat string"],
+    ]){
+      await choicesField.fill(JSON.stringify(invalid));await rejectField("choices",error);
+      assert.equal(await rule("existing").inputValue(),listRule);assert.equal(await cell(2,1).innerText(),"True");
+    }
+    const mixedChoices=[
+      {kind:"text",value:"赤"},{kind:"text",value:"青"},{kind:"number",value:12.5},{kind:"number",value:1000000000000000},
+      {kind:"boolean",value:true},{kind:"boolean",value:false},{kind:"date",value:"2026-12-15"},
+      {kind:"time",value:"09:30"},{kind:"datetime",value:"2026-12-15T09:30:45"},{kind:"text",value:"改行\nあり"},
+      ...Array.from({length:90},(_,i)=>({kind:"text",value:"候補"+i})),
+    ];
+    await choicesField.fill(JSON.stringify(mixedChoices));await setRule();
+    assert.equal(await rule("existing").inputValue(),listRule);assert.equal(await rule("existing").locator("option").count(),choiceCount);
+    await rule("existing").selectOption(warnRule);await rule("existing").selectOption(listRule);
+    assert.equal(await rule("choice-kind").inputValue(),"mixed","[rule-mixed-types-restored]");assert.deepEqual(JSON.parse(await choicesField.inputValue()),mixedChoices);
+    await edit("12.5","number");assert.equal(await cell(2,1).innerText(),"12.5");await edit("12.5","text",true,"B3");
+    await edit("1000000000000000","number");assert.equal(await cell(2,1).innerText(),"1000000000000000");
+    await edit("False","boolean");assert.equal(await cell(2,1).innerText(),"False");await edit("False","text",true,"B3");
+    await edit("2026-12-15","date");assert.equal(await cell(2,1).innerText(),"2026-12-15");
+    await edit("09:30","time");assert.equal(await cell(2,1).innerText(),"09:30");
+    await edit("2026-12-15T09:30:45","datetime");assert.equal(await cell(2,1).innerText(),"2026-12-15T09:30:45");
+    await edit("改行\nあり","text");assert.equal(await cell(2,1).textContent(),"改行\nあり");
+    await edit("赤","text");assert.equal(await cell(2,1).innerText(),"赤");assert.deepEqual(noWrites,[]);
     await coverage.checkpoint("rules-"+width+"-validation",page);
 
     await click(0,2);await rule("group").selectOption("format_rules");await rule("format-kind").selectOption("value");await rule("operator").selectOption("gt");await rule("value-kind").selectOption("number");await required("value");await rule("value").fill("");await rejectField("value","文字の値");await rule("value").fill("99");
@@ -147,6 +185,7 @@ module.exports=async function nativeRules201(browser,origin,width,external,error
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const saving=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await saving).status(),200);assert.deepEqual(noWrites,[origin+"api/"+resource+"/personal-draft",origin+"api/"+resource+"/personal-draft"]);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,sheet=draft.spreadsheet.tables[0].sheets[0];
+    assert.deepEqual(sheet.validation_rules.find(rule=>rule.id===listRule).choices,mixedChoices,"[rule-mixed-types-saved]");
     assert.equal(sheet.validation_rules.find(rule=>rule.kind==="list").choices.length,100);assert.equal(sheet.validation_rules.find(rule=>rule.kind==="formula").formula,"=A3>0"+" ".repeat(1995),"[rule-formula-valid-limit]");
     assert.equal(sheet.validation_rules.length,7);assert.equal(sheet.format_rules.length,4);assert.equal(sheet.protections.length,1);assert.deepEqual(sheet.removed_rules,[lock]);
     assert.equal(sheet.cells.find(c=>c.row==="r1"&&c.column==="c3").style.background,"#112233");assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);

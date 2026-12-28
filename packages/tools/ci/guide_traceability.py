@@ -125,6 +125,24 @@ def associations(active, manifest, screens, followups, links):
 # 新しい利用者操作は、関連する案内を同時に消しても検査分母から漏らさない。
 RECENT_PRODUCT_STEPS = (
     (
+        "100-share-publication-task",
+        "ACCESS-035",
+        "approver",
+        "workspace",
+        "share_task100.cjs",
+        "[share-publication-pinned-revision]",
+        ("公開承認の件名とリンクをコピー", "指定された申請版", "承認資格"),
+    ),
+    (
+        "100-share-access-task",
+        "ACCESS-035",
+        "approver",
+        "requests",
+        "share_task100.cjs",
+        "[share-access-task-pinned-id]",
+        ("閲覧承認の件名とリンクをコピー", "指定された閲覧申請", "申請者", "許可されていない人"),
+    ),
+    (
         "100-workspace-page-bounded",
         "QA-141",
         "writer",
@@ -479,6 +497,10 @@ WORKFLOW_CHECKPOINTS = {
         ("portal", "tests/e2e/flows/inquiry_reply108.cjs", "[inquiry-answer-single-post]"),
         ("portal", "tests/e2e/flows/inquiry_reply108.cjs", "[inquiry-answer-single-notice]"),
         ("portal", "tests/e2e/flows/inquiry_race108.cjs", "[inquiry-race-single-commit]"),
+        ("portal", "tests/e2e/flows/inquiry_trace99.cjs", "[inquiry-notice-readonly]"),
+        ("portal", "tests/e2e/flows/inquiry_trace99.cjs", "[inquiry-notice-other-actor-denied]"),
+        ("portal", "tests/e2e/flows/inquiry_trace99.cjs", "[inquiry-notice-read-still-pending]"),
+        ("portal", "tests/e2e/flows/inquiry_trace99.cjs", "[inquiry-notice-complete-removes-task]"),
     ),
     "OPS-051": (
         ("portal", "tests/e2e/flows/usage126.cjs", "[usage-audit-search-required]"),
@@ -557,6 +579,20 @@ def workflow_refs(*groups):
 
 WORKFLOW_CHECKPOINTS.update(
     {
+        "ACCESS-035": workflow_refs(
+            (
+                "share_task100",
+                "[share-publication-pinned-revision]",
+                "[share-publication-other-actor-denied]",
+                "[share-access-task-pinned-id]",
+                "[share-access-other-actor-excluded]",
+                "[share-links-no-write]",
+                "[share-links-business-rows-unchanged]",
+                "[share-links-originals-unchanged]",
+                "[share-publication-denied-no-side-effects]",
+                "[share-access-denied-no-side-effects]",
+            ),
+        ),
         "UI-053": workflow_refs(
             (
                 "editor_external_link166",
@@ -991,6 +1027,11 @@ WORKFLOW_CHECKPOINTS.update(
                 "assert.equal(pin,(await current.json()).id)",
                 'assert.deepEqual(await response.body(),Buffer.from(sample,"base64"))',
                 'assert.equal(await page.locator(".reader-cover").count(),0)',
+                "[cover-reader-real-pin]",
+                "[cover-reader-real-obsolete]",
+                "[cover-reader-refusal-no-audit]",
+                "[cover-reader-cleared-attachment]",
+                "[cover-reader-nonmutating]",
             ),
         ),
         "PUB-048": workflow_refs(
@@ -1185,6 +1226,11 @@ WORKFLOW_CHECKPOINTS.update(
             ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-unselected]"),
             ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-body-retained]"),
             ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-no-submit]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-two-sources-import-no-write]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-two-sources-import-saved]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-two-sources-retained-no-write]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-two-sources-public-unchanged]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-two-sources-retained-saved]"),
         ),
         "UI-071": workflow_refs(
             (

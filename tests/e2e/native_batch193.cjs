@@ -72,6 +72,31 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     assert.equal(await cell(8,0).innerText(),"5",await page.locator("#grid-message").innerText());
     if(width===1280) await capture(page,"native-batch-fill",cell(8,0));
     else await capture(page,"native-batch-fill-320",cell(8,0));
+    // A calendar interval must cross February's leap day without collapsing a two-day step.
+    async function batchInput(r,c,kind,value){
+      await click(r,c);await button("セルを編集").click();
+      await page.locator("#grid-value-kind").selectOption(kind);await page.locator("#grid-value").fill(value);
+      await button("セル入力を確定").click();
+    }
+    await batchInput(6,2,"date","2024-02-27");await batchInput(7,2,"date","2024-02-29");
+    await direction.selectOption("down");await count.fill("1");await page.locator("#grid-fill-series").check();
+    await select(6,2,7,2);await fill.click();
+    assert.equal(await cell(8,2).innerText(),"2024-03-02","[batch-calendar-interval]");
+    await click(8,2);await button("セルを編集").click();
+    assert.equal(await page.locator("#grid-value-kind").inputValue(),"date");
+    assert.equal(await page.locator("#grid-value").inputValue(),"2024-03-02");
+    await button("セル入力を取消").click();assert.deepEqual(edits,[]);
+    // A generated out-of-bounds number or a non-series source must not alter any cell.
+    await batchInput(6,3,"number","1000000000000000");await click(6,3);
+    const beforeOverflow=await values();await fill.click();
+    assert.match(await page.locator("#grid-message").innerText(),/数値の保存範囲を超えます/);
+    assert.deepEqual(await values(),beforeOverflow);assert.deepEqual(edits,[]);
+    await button("行列・セルの操作を元に戻す").click();assert.equal(await cell(6,3).innerText(),"");
+    await batchInput(6,3,"text","不定");await click(6,3);const beforeNonSeries=await values();await fill.click();
+    assert.match(await page.locator("#grid-message").innerText(),/数値または日付の範囲/);
+    assert.deepEqual(await values(),beforeNonSeries);assert.deepEqual(edits,[]);
+    await button("行列・セルの操作を元に戻す").click();assert.equal(await cell(6,3).innerText(),"");
+    await click(8,0);
     const query=page.locator("#grid-search-query"),whole=page.locator("#grid-search-whole"),mode=page.locator("#grid-search-mode"),results=page.locator("#grid-search-results"),replacement=page.locator("#grid-replace-text");
     const search=button("セルを検索"),replaceAll=button("検索結果を一括置換"),replaceOne=button("選択した一件を置換"),confirm=button("対象を置換する"),cancel=button("置換を取消");
     assert.equal(await dialog.locator('label[for="grid-search-query"] .required').isVisible(),true);assert.equal(await query.getAttribute("aria-required"),"true");assert.equal(await query.getAttribute("required"),null);
@@ -122,10 +147,12 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     assert.deepEqual(draft.spreadsheet.tables[0].sheets.find(s=>s.id==="other"),initial.spreadsheet.tables[0].sheets.find(s=>s.id==="other"));
     assert.deepEqual(saved.cells.find(c=>c.row==="r3"&&c.column==="c2").input,{kind:"text",value:"=1+2"});
     assert.deepEqual(saved.cells.find(c=>c.row==="r9"&&c.column==="c1").input,{kind:"number",value:5});
+    assert.deepEqual(saved.cells.find(c=>c.row==="r9"&&c.column==="c3").input,{kind:"date",value:"2024-03-02"});
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("batch-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();
     const inline=page.locator('#rich-body [data-inline-row="8"][data-inline-column="0"]');assert.equal(await inline.innerText(),"5");
+    assert.equal(await page.locator('#rich-body [data-inline-row="8"][data-inline-column="2"]').innerText(),"2024-03-02");
     if(!mobile){
       await button("公開へ").click();const published=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");
       await button("即時公開する").click();assert.equal((await published).status(),201);

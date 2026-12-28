@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {execFileSync}=require("node:child_process");
 
-module.exports=async function inquiryTrace99(browser,origin){
+module.exports=async function inquiryTrace99(browser,origin,guideCapture){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const python=process.env.FUMITSUGI_BROWSER_PYTHON||path.resolve(process.env.VIRTUAL_ENV||".venv","bin/python");
   const snapshot=()=>JSON.parse(execFileSync(python,["-m","tests.e2e.trace99_snapshot","--inquiry"],{encoding:"utf8",maxBuffer:32*1024*1024}));
@@ -145,14 +145,62 @@ module.exports=async function inquiryTrace99(browser,origin){
       });
     }
     const handoff=await transition(admin,"inquiry-handoff332","担当を引き継ぐ",{action:"引継",expected:1},"対応中","browser-user");assert.equal(handoff.assignee,"browser-user");
+    const beforeAnswerFeed=await api("messages","GET",undefined,200,"reader-fixture");
     await row(admin,ticket.id).locator("#reply-"+ticket.id).fill(reply);
     await transition(admin,"inquiry-answer332","回答を送る",{action:"回答",expected:2,answer:reply},"回答済み","browser-user");
+    // OPS-045: 同じ実受付の回答通知を本人だけが読み、既読と完了を区別する。
+    const beforeNotice=snapshot();
+    const noticeList=wait(reporter,"GET","messages",200);await reporter.goto(origin+"#/notices");
+    const feed=await (await noticeList).json();
+    await reporter.getByRole("heading",{level:1,name:"公開通知",exact:true}).waitFor();
+    const newItems=feed.items.filter(item=>!beforeAnswerFeed.items.some(old=>old.id===item.id));
+    assert.equal(newItems.length,1);const notice=newItems[0];
+    assert.deepEqual(notice,{id:notice.id,kind:"問い合わせ回答",title:"回答を確認してください",target:null,action:true,read:false});
+    assert.equal(feed.unread,beforeAnswerFeed.unread+1);assert.equal(feed.pending,beforeAnswerFeed.pending+1);
+    const order=items=>items.map(item=>item.kind+"　"+item.title);
+    const entries=page=>page.locator(".entry").filter({has:page.locator("strong")});
+    const showFeed=async(page,actual)=>{
+      await page.locator("#notice-count").getByText("未読 "+actual.unread+"件　要対応 "+actual.pending+"件",{exact:true}).waitFor();
+      assert.deepEqual(await entries(page).locator("strong").allTextContents(),order(actual.items));
+    };
+    await showFeed(reporter,feed);assert.deepEqual(snapshot(),beforeNotice,"[inquiry-notice-readonly]");
+    const outsider=await actorPage("editor-fixture","documents");
+    const otherIdentity=await api("me","GET",undefined,200,"editor-fixture");assert.equal(otherIdentity.subject,"writer");assert.equal(otherIdentity.admin,false);
+    const otherNoticeList=wait(outsider,"GET","messages",200);await outsider.goto(origin+"#/notices");
+    const otherFeed=await (await otherNoticeList).json();assert.ok(!otherFeed.items.some(item=>item.id===notice.id));
+    await showFeed(outsider,otherFeed);
+    assert.deepEqual(await api("messages/"+notice.id+"/read","PUT",undefined,404,"editor-fixture"),{detail:"対象の通知がありません。"});assert.deepEqual(snapshot(),beforeNotice,"[inquiry-notice-other-actor-denied]");
+    const notification=actual=>entries(reporter).nth(actual.items.findIndex(item=>item.id===notice.id));
+    const marked=wait(reporter,"PUT","messages/"+notice.id+"/read",200);
+    await notification(feed).getByRole("button",{name:"既読にする",exact:true}).click();
+    const markResponse=await marked;assert.equal(markResponse.request().postData(),null);
+    const readFeed=await markResponse.json();assert.equal(readFeed.unread,feed.unread-1);assert.equal(readFeed.pending,feed.pending);
+    const byId=items=>items.map(item=>JSON.stringify(item)).sort();
+    assert.deepEqual(byId(readFeed.items),byId(feed.items.map(item=>item.id===notice.id?{...item,read:true}:item)));
+    await showFeed(reporter,readFeed);await notification(readFeed).getByText("既読",{exact:true}).waitFor();
+    const afterRead=snapshot();assert.deepEqual(changes(beforeNotice,afterRead).map(r=>[r.op,r.kind,r.key]),[["C","read-receipt","read-receipt/"+notice.id]]);
+    assert.deepEqual(afterRead.rows["read-receipt/"+notice.id],[1,{id:notice.id,owner:"reader"}]);
+    assert.deepEqual(afterRead.objects,beforeNotice.objects);assert.deepEqual(afterRead.invocations,beforeNotice.invocations);
+    assert.equal(await notification(readFeed).getByRole("link",{name:"対応する",exact:true}).count(),1,"[inquiry-notice-read-still-pending]");
+    if(guideCapture)await guideCapture(reporter,"100-inquiry-reader-notice",notification(readFeed).getByRole("link",{name:"対応する",exact:true}));
+    assert.deepEqual(snapshot(),afterRead);
     await action(reporter,"inquiry-reader-board332",async()=>{
-      const response=wait(reporter,"GET","inquiry-threads",200);await reporter.goto(board);
+      const response=wait(reporter,"GET","inquiry-threads",200);await notification(readFeed).getByRole("link",{name:"対応する",exact:true}).click();
       const current=(await (await response).json()).find(r=>r.id===ticket.id);assert.equal(current.generation,3);assert.equal(current.answer,reply);assert.deepEqual(current.actions,["確認"]);
       await row(reporter,ticket.id).getByText(reply,{exact:true}).waitFor();await row(reporter,ticket.id).getByRole("button",{name:"回答を確認して完了",exact:true}).waitFor();
     });
+    if(guideCapture)await guideCapture(reporter,"100-inquiry-reader-complete",row(reporter,ticket.id).getByRole("button",{name:"回答を確認して完了",exact:true}));
     const done=await transition(reporter,"inquiry-confirm332","回答を確認して完了",{action:"確認",expected:3},"完了","reader");assert.deepEqual(done.actions,[]);
+    const afterComplete=snapshot();const finalNoticeList=wait(reporter,"GET","messages",200);await reporter.goto(origin+"#/notices");
+    const completedFeed=await (await finalNoticeList).json();assert.deepEqual(completedFeed.items,readFeed.items.filter(item=>item.id!==notice.id));
+    assert.equal(completedFeed.unread,readFeed.unread);assert.equal(completedFeed.pending,readFeed.pending-1);
+    await showFeed(reporter,completedFeed);assert.deepEqual(snapshot(),afterComplete,"[inquiry-notice-complete-removes-task]");
+    assert.deepEqual(afterComplete.rows["inquiry-notice/"+ticket.id],afterRead.rows["inquiry-notice/"+ticket.id]);
+    assert.deepEqual(afterComplete.rows["read-receipt/"+notice.id],afterRead.rows["read-receipt/"+notice.id]);
+    if(process.env.FUMITSUGI_INQUIRY100_EVIDENCE){
+      const dir=process.env.FUMITSUGI_INQUIRY100_EVIDENCE;fs.mkdirSync(dir,{recursive:true});
+      fs.writeFileSync(path.join(dir,"inquiry-notice100.json"),JSON.stringify({ticket,notice,feed,otherFeed,readFeed,completedFeed,beforeNotice,afterRead,afterComplete}));
+    }
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
   }finally{for(const context of contexts)await context.close().catch(()=>{});await fixture.close()}
 };

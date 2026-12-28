@@ -51,6 +51,50 @@ OFFICIAL_LIMITS = (
         "kind": "リージョン既定割当・調整可能（アカウント実値ではない）",
     },
 )
+# 公開資料の代表割当。全サービスの全API割当を網羅する一覧ではない。
+# 実アカウントへの照会は行わず、構成資源の数を実使用量に流用しない。
+SERVICE_LIMITS = {
+    "S3": ("汎用バケット数", 10000, "個/アカウント", True, "s3.html", "AWS::S3::Bucket"),
+    "DSQL": ("接続数", 10000, "接続/クラスタ", True, "dsql.html", None),
+    "IAM": ("ロール数", 1000, "個/アカウント", True, "iam-service.html", "AWS::IAM::Role"),
+    "SecretsManager": (
+        "シークレット数",
+        500000,
+        "個/アカウント・リージョン",
+        False,
+        "asm.html",
+        "AWS::SecretsManager::Secret",
+    ),
+    "SQS": ("キューポリシーサイズ", 8192, "バイト/キュー", False, "sqs-service.html", None),
+    "Logs": ("サブスクリプションフィルター数", 5, "個/ロググループ", False, "cwl_region.html", None),
+    "SNS": ("標準トピック数", 100000, "個/アカウント", True, "sns.html", None),
+    "StepFunctions": (
+        "ステートマシン数",
+        100000,
+        "個/アカウント・リージョン",
+        True,
+        "step-functions.html",
+        "AWS::StepFunctions::StateMachine",
+    ),
+    "ApiGatewayV2": ("HTTP APIルート数", 300, "個/HTTP API", True, "apigateway.html", None),
+    "CloudFront": ("キャッシュ動作数", 75, "個/ディストリビューション", True, "cf_region.html", None),
+    "Cognito": (
+        "東京のユーザープール数",
+        1000,
+        "個/アカウント・東京リージョン",
+        True,
+        "cognito.html",
+        "AWS::Cognito::UserPool",
+    ),
+}
+SERVICE_LIMITS_AT = "2026-12-28T04:21:45+00:00"
+ACTION_SERVICES = {
+    "apigateway": "ApiGatewayV2",
+    "cognito-idp": "Cognito",
+    "states": "StepFunctions",
+    **{name.lower(): name for name in SERVICE_LIMITS},
+    "lambda": "Lambda",
+}
 REPORT = Path("build/evidence/capacity.json")
 TEMPLATE = Path("cdk.out/Fumitsugi.template.json")
 PURPOSE = {
@@ -477,6 +521,67 @@ def measure(template, directory, assets):
     return {"layers": layers, "functions": functions}
 
 
+def service_quota_scope(template):
+    """合成資源・明示IAM許可のサービス別代表割当を、アカウントの実値と分離する。"""
+    groups = {"CloudFormation": {}}
+    actions = set()
+    for row in template["Resources"].values():
+        kind = row["Type"]
+        parts = kind.split("::")
+        # CDKメタデータ・カスタム資源もスタックの資源数には含める。
+        service = parts[1] if len(parts) == 3 and parts[0] == "AWS" and parts[1] != "CDK" else "CloudFormation"
+        count = groups.setdefault(service, {})
+        count[kind] = count.get(kind, 0) + 1
+        props = row.get("Properties", {})
+        # 信頼ポリシーのSTS AssumeRoleは業務用IAM操作の列挙に含めない。
+        policies = [props.get("PolicyDocument", {})] if kind == "AWS::IAM::Policy" else []
+        if kind == "AWS::IAM::Role":
+            policies.extend(p.get("PolicyDocument", {}) for p in props.get("Policies", []))
+        for policy in policies:
+            for statement in policy.get("Statement", []):
+                if statement.get("Effect") != "Allow":
+                    continue
+                allowed = statement.get("Action", [])
+                for action in [allowed] if isinstance(allowed, str) else allowed:
+                    prefix = action.partition(":")[0] if isinstance(action, str) else ""
+                    actions.add(ACTION_SERVICES.get(prefix, "未登録IAMサービス"))
+    for service in actions:
+        groups.setdefault(service, {})
+    rows = []
+    for service, counts in sorted(groups.items()):
+        if service == "CloudFormation":
+            limits = [dict(OFFICIAL_LIMITS[0])]
+        elif service == "Lambda":
+            limits = [dict(limit) for limit in OFFICIAL_LIMITS[1:]]
+        elif service in SERVICE_LIMITS:
+            name, value, unit, adjustable, page, resource_type = SERVICE_LIMITS[service]
+            limits = [
+                {
+                    "name": name,
+                    "scope": "公式",
+                    "value": value,
+                    "unit": unit,
+                    "kind": "既定割当・調整可能" if adjustable else "固定上限",
+                    "source": "https://docs.aws.amazon.com/general/latest/gr/" + page,
+                    "at": SERVICE_LIMITS_AT,
+                    "stack_configured": counts.get(resource_type, 0) if resource_type else None,
+                }
+            ]
+        else:
+            limits = []
+        rows.append(
+            {
+                "service": service,
+                "resource_types": dict(sorted(counts.items())),
+                "explicit_iam_permission": service in actions,
+                "official": limits,
+                "official_status": "代表項目確認済み" if limits else "未取得",
+                "account": {"status": "未取得", "quota": None, "usage": None, "remaining": None},
+            }
+        )
+    return rows
+
+
 def capacity_report(template, measurements, source, template_sha):
     resources = template["Resources"]
     kept = retained_resources(template)
@@ -536,6 +641,7 @@ def capacity_report(template, measurements, source, template_sha):
         "retained": kept,
         "limits": list(OFFICIAL_LIMITS),
         "measurements": measurements,
+        "service_quota_scope": service_quota_scope(template),
         "observations": observations,
         "account": {
             "status": "未取得",
@@ -673,6 +779,28 @@ def inventory(template, limits=(), observations=None):
             rows.append(
                 f"|{name}|{used if used is not None else '未取得'}|{scope}|{record.get('value', '未取得')}{'（' + record['kind'] + '）' if record.get('kind') else ''}|{left if left is not None else '未判定'}|{record.get('source', '未取得')}|{record.get('at', '未取得')}|"
             )
+    rows += [
+        "",
+        "## サービス別の割当対象",
+        "",
+        "合成資源数と明示IAM許可の対象を列挙する。代表公開割当であり、全APIの割当一覧ではない。",
+        "構成数はアカウント全体の使用量ではなく、使用量・余裕は実照会まで未判定。",
+        "",
+        "|サービス|合成種別と構成数|明示IAM許可|代表公開割当|実割当・使用量・残量|",
+        "|---|---|---|---|---|",
+    ]
+    for service in service_quota_scope(template):
+        kinds = "、".join(f"{kind}: {count}" for kind, count in service["resource_types"].items()) or "なし"
+        declared = (
+            "、".join(
+                f"{limit['name']}: {limit['value']} {limit.get('unit', '')}（{limit['kind']}）"
+                f" [{limit['at']}]({limit['source']})"
+                for limit in service["official"]
+            )
+            or "未取得"
+        )
+        iam = "あり" if service["explicit_iam_permission"] else "明示許可なし"
+        rows.append(f"|{service['service']}|{kinds}|{iam}|{declared}|未取得・未取得・未判定|")
     return rows
 
 

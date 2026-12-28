@@ -1379,7 +1379,7 @@ def test_personal_shelf(client, checked_response):
         assert len([r for r in db.rows("audit") if r["kind"] == "閲覧" and r["actor"] == "reader"]) == 2
 
 
-def test_personal_notices(client, checked_response):
+def test_personal_notices(client, checked_response, monkeypatch, tmp_path, request):
     """管理者の送信前確認と所属を照合し、再送・二人の既読・所属変更・未対応の承認を独立に管理する。"""
     from tests.test_model_authorization import setup_lifecycle
 
@@ -1490,6 +1490,17 @@ def test_personal_notices(client, checked_response):
     login("project-outsider")
     with feed("project-bulletin-outsider") as response:
         assert response.json() == {"items": [], "unread": 0, "pending": 0}
+
+    import json
+
+    from tests.notice125 import verify_notice_pages
+
+    # 独立した合成原本で既存の通知条件の追加読出しを実測する。
+    with monkeypatch.context() as isolated:
+        measured = verify_notice_pages(isolated, tmp_path)
+    request.node.user_properties.append(
+        ("paging_notices125", json.dumps(measured, ensure_ascii=False, sort_keys=True))
+    )
 
 
 def test_usage_and_audit_export(client, checked_response):

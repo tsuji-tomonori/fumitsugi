@@ -747,19 +747,73 @@
           "approver",
           "requests",
           "閲覧承認への共有URLを開く"
+        ],
+        [
+          "approver",
+          "workspace",
+          "共有された申請版のURLから担当する公開承認を開く"
         ]
       ],
       "screens": [
-        "100-share-link"
+        "100-share-link",
+        "100-share-publication-task",
+        "100-share-access-task"
       ],
       "guide": [
-        "100-share-link"
+        "100-share-link",
+        "100-share-publication-task",
+        "100-share-access-task"
       ],
       "followups": [
         [
           "portal",
           "tests/e2e/portal.cjs",
           "assert.match(publicationLink"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-publication-pinned-revision]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-access-task-pinned-id]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-access-other-actor-excluded]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-links-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-links-business-rows-unchanged]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-publication-other-actor-denied]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-links-originals-unchanged]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-publication-denied-no-side-effects]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/share_task100.cjs",
+          "[share-access-denied-no-side-effects]"
         ]
       ]
     },
@@ -1717,6 +1771,11 @@
           "reader",
           "notices",
           "回答の通知を確認する"
+        ],
+        [
+          "reader",
+          "activity-history",
+          "回答の内容を確認して完了する"
         ]
       ],
       "screens": [
@@ -1725,10 +1784,14 @@
         "115-inquiry-empty-1280-dark",
         "115-inquiry-empty-1280-light",
         "115-inquiry-empty-390-dark",
-        "115-inquiry-empty-390-light"
+        "115-inquiry-empty-390-light",
+        "100-inquiry-reader-notice",
+        "100-inquiry-reader-complete"
       ],
       "guide": [
-        "100-inquiry-response"
+        "100-inquiry-response",
+        "100-inquiry-reader-notice",
+        "100-inquiry-reader-complete"
       ],
       "followups": [
         [
@@ -1750,6 +1813,26 @@
           "portal",
           "tests/e2e/flows/inquiry_race108.cjs",
           "[inquiry-race-single-commit]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_trace99.cjs",
+          "[inquiry-notice-readonly]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_trace99.cjs",
+          "[inquiry-notice-other-actor-denied]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_trace99.cjs",
+          "[inquiry-notice-read-still-pending]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_trace99.cjs",
+          "[inquiry-notice-complete-removes-task]"
         ]
       ]
     },
@@ -2563,10 +2646,14 @@
       ],
       "screens": [
         "145-cover-desktop",
-        "145-cover-mobile"
+        "145-cover-mobile",
+        "100-cover-reader-pin",
+        "100-cover-reader-obsolete"
       ],
       "guide": [
-        "145-cover-desktop"
+        "145-cover-desktop",
+        "100-cover-reader-pin",
+        "100-cover-reader-obsolete"
       ],
       "followups": [
         [
@@ -2613,6 +2700,31 @@
           "portal",
           "tests/e2e/cover_reader.cjs",
           "assert.equal(await page.locator(\".reader-cover\").count(),0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[cover-reader-real-pin]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[cover-reader-real-obsolete]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[cover-reader-refusal-no-audit]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[cover-reader-cleared-attachment]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[cover-reader-nonmutating]"
         ]
       ]
     },
@@ -4170,10 +4282,14 @@
         ]
       ],
       "screens": [
-        "100-intake-preview"
+        "100-intake-preview",
+        "100-intake-preview-imported-new",
+        "100-intake-preview-retained-new"
       ],
       "guide": [
-        "100-intake-preview"
+        "100-intake-preview",
+        "100-intake-preview-imported-new",
+        "100-intake-preview-retained-new"
       ],
       "followups": [
         [
@@ -4200,6 +4316,31 @@
           "intake",
           "tests/e2e/markdown-intake.cjs",
           "[intake-preview-no-submit]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-two-sources-import-no-write]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-two-sources-import-saved]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-two-sources-retained-no-write]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-two-sources-public-unchanged]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-two-sources-retained-saved]"
         ]
       ]
     },
@@ -6390,6 +6531,8 @@
     "100-intake-duplicate": "Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。",
     "100-intake-missing": "Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。",
     "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。",
+    "100-intake-preview-imported-new": "取り込んだ添付と追加する添付を選び、保存前のプレビューで本文の両方の添付リンクを確認します。取り込む添付を外すか追加を取り消すと、そのリンクだけが消えます。",
+    "100-intake-preview-retained-new": "公開済み文書の編集で引き継ぐ添付と追加する添付を選び、保存前のプレビューでリンクを確認します。下書きを保存しても公開済みの版は変わりません。",
     "100-legacy-revision": "添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。",
     "100-metadata-filter": "文書一覧の検索条件で表示を許可された分類を選び、「検索」を押します。アクセスできない属性や文書は結果に表示されません。",
     "100-metadata-key-limit": "メタデータの項目キーは画面に案内する形式と長さに従います。違反した項目キーと公開範囲を確認し、修正して「項目を保存」を押します。",
@@ -6467,6 +6610,8 @@
     "115-selection-viewers": "執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。",
     "145-attachment-unavailable": "添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。",
     "145-cover-desktop": "文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。",
+    "100-cover-reader-pin": "閲覧する人が文書を開くと、現行の公開版と同じ版のカバー画像が表示されます。本文・版番号・画像を確認します。",
+    "100-cover-reader-obsolete": "文書を開いた直後に公開版が更新され、旧版のカバーを取得できなかった場合は「カバー画像を表示できません。」と表示されます。文書を開き直して新しい版を確認します。",
     "145-header-search-ime": "上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。",
     "145-return-reason-limit-1280": "公開申請を差し戻すときは理由を200文字以内で入力します。超過した入力は修正できるよう保持されます。承認するときに理由の入力は不要です。",
     "157-quote-ambiguous-mobile": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（スマートフォン）",
@@ -6516,7 +6661,11 @@
     "196-formatted-link-writer-pc": "整形編集でリンクの文字を選び、「太字」と「マーカー」を押します。「下書きを保存」し、読み直しても書式とリンク先が残ります。（PC）",
     "196-formatted-link-writer-mobile": "整形編集でリンクの文字を選び、「太字」と「マーカー」を押します。「下書きを保存」し、読み直しても書式とリンク先が残ります。（スマートフォン）",
     "196-formatted-link-reader-pc": "文書から質問し、「引用した版と節を開く」を押します。リンクの太字やマーカーを確認し、同じ公開版の添付を取得できます。（PC）",
-    "196-formatted-link-reader-mobile": "文書から質問し、「引用した版と節を開く」を押します。リンクの太字やマーカーを確認し、同じ公開版の添付を取得できます。（スマートフォン）"
+    "196-formatted-link-reader-mobile": "文書から質問し、「引用した版と節を開く」を押します。リンクの太字やマーカーを確認し、同じ公開版の添付を取得できます。（スマートフォン）",
+    "100-inquiry-reader-notice": "「公開通知」で問い合わせ回答を確認します。既読にしても要対応は残ります。「対応する」を押して自分のタスクを開きます。",
+    "100-inquiry-reader-complete": "自分の問い合わせの回答内容を確認し、問題がなければ「回答を確認して完了」を押します。完了すると要対応の通知から消えます。",
+    "100-share-publication-task": "「公開承認の件名とリンクをコピー」して共有します。担当者はURLから指定された申請版と担当状況を確認します。閲覧権や承認資格を持たない人は承認できません。",
+    "100-share-access-task": "「閲覧承認の件名とリンクをコピー」して共有します。担当者はURLから指定された閲覧申請、申請者と承認状況を確認します。許可されていない人はタスクを開けません。"
   },
   "guide_aliases": {
     "100-rich-ime-cancel": [

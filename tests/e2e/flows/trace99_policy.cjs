@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
 
-module.exports=async function trace99(browser,origin){
+module.exports=async function trace99(browser,origin,guideCapture){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const context=await browser.newContext();
   async function policy(method="GET",data){
@@ -23,7 +23,7 @@ module.exports=async function trace99(browser,origin){
       await require("./access_trace99.cjs")(browser,origin);
       await require("./settings_trace99.cjs")(browser,origin);
       await require("./review_trace99.cjs")(browser,origin);
-      await require("./inquiry_trace99.cjs")(browser,origin);
+      await require("./inquiry_trace99.cjs")(browser,origin,guideCapture);
       await require("./dashboard_trace99.cjs")(browser,origin);
     }finally{
       const current=await policy();

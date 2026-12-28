@@ -1316,7 +1316,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal, captureOn);
     await require("./flows/bulletin115.cjs")(browser, portal, captureOn);
     await require("./flows/profile_input115.cjs")(browser, portal, captureOn);
-    await require("./flows/trace99_policy.cjs")(browser, portal);
+    await require("./flows/trace99_policy.cjs")(browser, portal, captureOn);
     await require("./flows/approval_preview105.cjs")(browser, portal, captureOn);
     await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);
     await require("./flows/editor_limits115.cjs")(browser, portal, captureOn);
@@ -1344,6 +1344,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.deepEqual(writerLinks,[1280,390]);
     const formattedLinks=await require("./flows/formatted_link196.cjs")(browser,portal,captureOn);
     assert.deepEqual(formattedLinks,[1280,390]);
+    await require("./flows/share_task100.cjs")(browser,portal,captureOn,operationPython);
     complete();
   } finally {
     await browser.close();

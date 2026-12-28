@@ -126,6 +126,158 @@ def test_implementation_requirement_reverse_history(tmp_path, monkeypatch):
     assert latest in {record["sha"] for record in inverse["conditions"]["QA-001"]}
     check_browser_source_history(out)
     check_precise_registered_references(tmp_path, monkeypatch)
+    check_fixture_scope_history(tmp_path, monkeypatch)
+
+
+def check_fixture_scope_history(tmp_path, monkeypatch):
+    from packages.tools.ci.history_impact import impact
+
+    # 最新の実供給・消費・検査ソースを独立Gitに保存し、過去版の解析に現行コードを混ぜない。
+    source_root = Path(__file__).resolve().parents[2]
+    paths = (
+        "tests/e2e/server.py",
+        "packages/tools/testing/browser_contract.py",
+        "packages/tools/testing/draft_retry99.py",
+    )
+    original = {path: (source_root / path).read_text(encoding="utf-8") for path in paths}
+    producer, consumer, retry = paths
+    fixed = '    request.scope["fumitsugi.test.actor"] = account[0]\n'
+    old = original[producer].replace(fixed, "")
+    assert old != original[producer]
+    root = tmp_path / "scope-repo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    registry_path = "packages/tools/ci/conditions.json"
+    catalog = {
+        "QA": {
+            "operations": [],
+            "conditions": {
+                "QA-176": "test_personal_draft_retry_http",
+                "QA-232": "test_personal_draft_response_consistency",
+                "QA-409": "test_generic_access",
+            },
+        }
+    }
+    put(registry_path, json.dumps(catalog))
+    put(
+        "tests/test_scope.py",
+        "def test_personal_draft_retry_http(): pass\n"
+        "def test_personal_draft_response_consistency(): pass\n"
+        "def test_generic_access(): pass\n",
+    )
+    for path, source in original.items():
+        put(path, old if path == producer else source)
+    before = commit("No recorded fixture actor")
+    put(producer, original[producer])
+    valid = commit("Record actor for the fixed retry")
+    symbol = "tests.e2e.server.browser_actor"
+    found = impact(before, valid)
+    assert found["changes"] == {symbol: "変更"} and found["untraced"] == [] and not found["unparsed"]
+    assert found["operations"] == {}
+    assert set(found["links"]) == {"QA-176", "QA-232"}
+    for cid in ("QA-176", "QA-232"):
+        assert found["links"][cid] == {
+            "test": ["tests/test_scope.py::" + catalog["QA"]["conditions"][cid]],
+            "symbols": [symbol],
+            "via": ["当時の合成actor供給・固定再送検査"],
+            "operations": [],
+        }
+
+    # 両版の片側から真の過去参照を拾う仕様は維持し、誤対応した供給・消費だけを持つ別履歴を検査する。
+    cases = (
+        (producer, '"fumitsugi.test.actor"', '"fumitsugi.test.actor.other"'),
+        (producer, fixed.strip(), 'note = "request.scope[fumitsugi.test.actor]"'),
+        (producer, "app.dependency_overrides[principal] = browser_actor", "pass"),
+        (
+            producer,
+            "app.dependency_overrides[principal] = browser_actor",
+            "app.dependency_overrides[principal] = browser_actor\napp.dependency_overrides.clear()",
+        ),
+        (producer, "api = TestClient(observe(app))", "api = TestClient(app)"),
+        (consumer, "elif action in DRAFT_RETRY_ACTIONS:", "elif action in INQUIRY_ACTIONS:"),
+        (consumer, "elif action in WRITER_JOURNEY_ACTIONS:", "elif action in INQUIRY_ACTIONS:"),
+        (
+            consumer,
+            'writer_journey_query(query, scope.get("fumitsugi.test.actor"), action)',
+            'writer_journey_query(query, scope.get("fumitsugi.test.actor"), "draft-response-lost99")',
+        ),
+        (
+            consumer,
+            "from packages.tools.testing.writer_journey99 import query_shape as writer_journey_query",
+            "from packages.tools.testing.writer_journey99 import query_shape as writer_journey_query"
+            "\nwriter_journey_query = ambiguous_callback",
+        ),
+        (
+            consumer,
+            'query = writer_journey_query(query, scope.get("fumitsugi.test.actor"), action)',
+            'query = writer_journey_query(query, scope.get("fumitsugi.test.actor"), action)'
+            '\n                        note = scope.get("fumitsugi.test.actor")',
+        ),
+        (consumer, 'scope.get("fumitsugi.test.actor")', 'scope.get("fumitsugi.test.other")'),
+        (consumer, 'scope.get("fumitsugi.test.actor")', "scope.get(actor_key)"),
+        (
+            consumer,
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query",
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query"
+            "\ndraft_retry_query = ambiguous_callback",
+        ),
+        (
+            consumer,
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query",
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query"
+            "\nif dynamic_flag:\n    from packages.tools.testing.inquiry_actions99 import query_shape as draft_retry_query",
+        ),
+        (
+            consumer,
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query",
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query"
+            "\ndef draft_retry_query(query, actor): return query\n",
+        ),
+        (
+            producer,
+            "app.dependency_overrides[principal] = browser_actor",
+            "browser_actor = ambiguous_callback\napp.dependency_overrides[principal] = browser_actor",
+        ),
+        (
+            consumer,
+            "from packages.tools.testing.draft_retry99 import query_shape as draft_retry_query",
+            "from packages.tools.testing.inquiry_actions99 import query_shape as draft_retry_query",
+        ),
+        (
+            consumer,
+            '("個人下書き再送（QA-176・QA-232）", DRAFT_RETRY_ACTIONS)',
+            '("個人下書き再送（QA-409）", DRAFT_RETRY_ACTIONS)',
+        ),
+        (retry, 'actor != "writer"', 'actor != "reader"'),
+    )
+    for index, (path, expected, replacement) in enumerate(cases):
+        command("checkout", "-qb", "invalid-" + str(index), before)
+        for file, source in original.items():
+            put(file, old if file == producer else source)
+        if path != producer:
+            assert expected in original[path]
+            put(path, original[path].replace(expected, replacement))
+        baseline = commit("Keep unrelated fixture wiring") if path != producer else before
+        candidate = original[producer]
+        if path == producer:
+            assert expected in candidate
+            candidate = candidate.replace(expected, replacement)
+        put(producer, candidate)
+        latest = commit("Record a different or unregistered scope")
+        changed = impact(baseline, latest)
+        assert symbol in changed["untraced"], (index, changed)
+        assert not any(symbol in row["symbols"] for row in changed["links"].values()), (index, changed)
+
+    command("checkout", "-qb", "missing-registration", before)
+    catalog["QA"]["conditions"].pop("QA-232")
+    put(registry_path, json.dumps(catalog))
+    baseline = commit("No retry consistency registration")
+    put(producer, original[producer])
+    latest = commit("Record actor without a registered consumer")
+    assert symbol in impact(baseline, latest)["untraced"]
 
 
 def check_browser_source_history(out):

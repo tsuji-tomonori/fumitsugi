@@ -1076,6 +1076,8 @@ def collect(sha):
         for key, entry in nodes.items()
     } | assets
     browser_edges = registered_captures(assets, definitions_by_path)
+    if scope_conditions := registered_fixture_scope(files, catalog):
+        browser_edges["tests.e2e.server.browser_actor"].update(scope_conditions)
     browser_sources = browser_operation_sources(assets, definitions_by_path)
     return nodes, edges, routes, catalog, hashes, errors, source_edges, browser_edges, browser_sources
 
@@ -1104,6 +1106,196 @@ def cjs_references(blob):
                 if literal := re.fullmatch(r"[\"']([\w-]+)[\"']", arg):
                     captures[literal.group(1)].update(selectors)
     return captures
+
+
+def registered_fixture_scope(files, catalog):
+    """固定の合成actor供給と、同じキーを使う再送検査の明示登録だけを候補にする。"""
+    paths = (
+        "tests/e2e/server.py",
+        "packages/tools/testing/browser_contract.py",
+        "packages/tools/testing/draft_retry99.py",
+    )
+    expected = {
+        "QA-176": "test_personal_draft_retry_http",
+        "QA-232": "test_personal_draft_response_consistency",
+    }
+    conditions = (catalog or {}).get("QA", {}).get("conditions", {})
+    if any(conditions.get(cid) != name for cid, name in expected.items()):
+        return set()
+    if not all(path in files for path in paths):
+        return set()
+    try:
+        server, contract, retry = (ast.parse(blob_text(files[path])) for path in paths)
+    except SyntaxError, UnicodeError, ValueError:
+        return set()
+
+    def single(nodes, name):
+        matches = [node for node in nodes if isinstance(node, DEFS) and node.name == name]
+        return matches[0] if len(matches) == 1 else None
+
+    def exact(nodes, source):
+        expected_shape = fingerprint(ast.parse(source).body[0])
+        return sum(fingerprint(node) == expected_shape for node in nodes) == 1
+
+    def expression(node, source):
+        return fingerprint(node) == fingerprint(ast.parse(source, mode="eval").body)
+
+    def key_count(node):
+        return sum(
+            isinstance(item, ast.Constant) and item.value == "fumitsugi.test.actor" for item in ast.walk(node)
+        )
+
+    def unique_bindings(node, names):
+        count = defaultdict(int)
+        for item in ast.walk(node):
+            if isinstance(item, ast.alias):
+                if item.name == "*":
+                    return False
+                count[item.asname or item.name.split(".")[0]] += 1
+            elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                count[item.name] += 1
+            elif isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)):
+                count[item.id] += 1
+            elif isinstance(item, ast.arg):
+                count[item.arg] += 1
+            elif isinstance(item, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+                count[item.name] += 1
+            elif isinstance(item, ast.MatchMapping):
+                count[item.rest] += 1
+            elif isinstance(item, (ast.Global, ast.Nonlocal)):
+                for name in item.names:
+                    count[name] += 1
+        return all(count[name] == 1 for name in names)
+
+    # 条件付きimport・同名定義・shadow・代入も含め、固定名の束縛が一意でなければ推測しない。
+    if not (
+        unique_bindings(server, {"app", "principal", "TestClient", "observe", "browser_actor"})
+        and unique_bindings(contract, {"DRAFT_RETRY_ACTIONS", "draft_retry_query", "draft_retry_rows"})
+        and unique_bindings(retry, {"query_shape", "checked_actions", "report_rows"})
+    ):
+        return set()
+
+    actor = single(server.body, "browser_actor")
+    observe = single(contract.body, "observe")
+    report = single(contract.body, "report")
+    shape = single(retry.body, "query_shape")
+    receipt = single(retry.body, "report_rows")
+    if not all((actor, observe, report, shape, receipt)):
+        return set()
+    server_imports = import_bindings(server.body, "tests.e2e")
+    if (
+        server_imports.get("app") != "packages.backend.src.api.app"
+        or server_imports.get("principal") != "packages.backend.src.api.principal"
+        or server_imports.get("TestClient") != "fastapi.testclient.TestClient"
+        or key_count(server) != 1
+        or sum(qualified(node) == "app.dependency_overrides" for node in ast.walk(server)) != 1
+        or not exact(actor.body[-2:-1], 'request.scope["fumitsugi.test.actor"] = account[0]')
+        or not exact(actor.body[-1:], "return account")
+        or not exact(server.body, "app.dependency_overrides[principal] = browser_actor")
+    ):
+        return set()
+    recording = [
+        node
+        for node in server.body
+        if isinstance(node, ast.If) and expression(node.test, 'os.environ.get("RECORD_BROWSER") == "1"')
+    ]
+    if len(recording) != 1 or not (
+        exact(recording[0].body, "from packages.tools.testing.browser_contract import observe")
+        and exact(recording[0].body, "api = TestClient(observe(app))")
+    ):
+        return set()
+
+    imported = import_bindings(contract.body, "packages.tools.testing")
+    prefix = "packages.tools.testing.draft_retry99."
+    if any(
+        imported.get(alias) != prefix + name
+        for alias, name in (
+            ("DRAFT_RETRY_ACTIONS", "ACTIONS"),
+            ("draft_retry_query", "query_shape"),
+            ("draft_retry_rows", "report_rows"),
+        )
+    ):
+        return set()
+    middleware = single(observe.body, "middleware")
+    if middleware is None or not exact(observe.body[-1:], "return middleware"):
+        return set()
+    guarded = [node for node in middleware.body if isinstance(node, ast.Try)]
+    if len(guarded) != 1 or not exact(guarded[0].body[:1], "await app(scope, receive, emit)"):
+        return set()
+    routes = [
+        node for node in guarded[0].body if isinstance(node, ast.If) and expression(node.test, "route and status")
+    ]
+    if len(routes) != 1 or not exact(
+        routes[0].body, 'action = dict(scope["headers"]).get(b"x-test-action", b"").decode("ascii")'
+    ):
+        return set()
+    action_guards = [
+        node for node in routes[0].body if isinstance(node, ast.If) and expression(node.test, "action")
+    ]
+    if len(action_guards) != 1:
+        return set()
+    branches = [node for node in action_guards[0].body if isinstance(node, ast.If)]
+    # 辞書・動的dispatchや別の条件で消費する場合は、候補を推測しない。
+    matching, writer = [], []
+    for node in branches:
+        while isinstance(node, ast.If):
+            if expression(node.test, "action in DRAFT_RETRY_ACTIONS"):
+                matching.append(node)
+            if expression(node.test, "action in WRITER_JOURNEY_ACTIONS"):
+                writer.append(node)
+            node = node.orelse[0] if len(node.orelse) == 1 else None
+    if (
+        len(matching) != 1
+        or len(matching[0].body) != 1
+        or not exact(matching[0].body, 'query = draft_retry_query(query, scope.get("fumitsugi.test.actor"))')
+    ):
+        return set()
+
+    # 別業務の同じactor供給利用は固定分岐と一意のimportに限定し、再送への対応を増やさない。
+    if key_count(contract) != 1 and not (
+        key_count(contract) == 2
+        and len(writer) == 1
+        and len(writer[0].body) == 1
+        and exact(writer[0].body, 'query = writer_journey_query(query, scope.get("fumitsugi.test.actor"), action)')
+        and unique_bindings(contract, {"WRITER_JOURNEY_ACTIONS", "writer_journey_query"})
+        and imported.get("WRITER_JOURNEY_ACTIONS") == "packages.tools.testing.writer_journey99.ACTIONS"
+        and imported.get("writer_journey_query") == "packages.tools.testing.writer_journey99.query_shape"
+    ):
+        return set()
+
+    # 同じ固定操作集合について、実通信と検査の報告・条件名を照合する。文字列だけでは結ばない。
+    if not (
+        exact(
+            report.body, 'draft_retry_checks = [row for row in checks if row.get("action") in DRAFT_RETRY_ACTIONS]'
+        )
+        and exact(report.body, "rows.extend(draft_retry_rows(events, draft_retry_checks))")
+        and exact(retry.body, "ACTIONS = {LOST: Counter({PUT: 1}), REPLAY: Counter({PUT: 2})}")
+        and exact(retry.body, 'LOST = "draft-response-lost99"')
+        and exact(retry.body, 'REPLAY = "draft-response-replay99"')
+        and exact(receipt.body[:1], "checked_actions(events, checks)")
+        and len(shape.body) == 2
+        and isinstance(shape.body[0], ast.If)
+        and expression(shape.body[0].test, 'query != "" or actor != "writer"')
+        and len(shape.body[0].body) == 1
+        and isinstance(shape.body[0].body[0], ast.Raise)
+        and exact(shape.body[-1:], "return query")
+    ):
+        return set()
+    registrations = [
+        node
+        for node in ast.walk(report)
+        if isinstance(node, ast.Call)
+        and qualified(node.func) == "route_coverage_rows"
+        and len(node.args) == 4
+        and isinstance(node.args[-1], ast.Tuple)
+        and any(
+            expression(row, '("個人下書き再送（QA-176・QA-232）", DRAFT_RETRY_ACTIONS)')
+            for row in node.args[-1].elts
+        )
+    ]
+    if len(registrations) != 1:
+        return set()
+    return {(cid, "当時の合成actor供給・固定再送検査") for cid in expected}
 
 
 def registered_captures(assets, definitions_by_path):
