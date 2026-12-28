@@ -336,7 +336,7 @@
     "QA-206": ["tests/architecture/test_infrastructure.py::test_synthetic_partial_batch_contract", 1, 9, 4, "53b22329f99810dc2d4ecaff84f100c906c33f3a1783f712de11aa8ca034ce2a"],
     "QA-207": ["tests/architecture/test_expanded_unit88.py::test_storage_and_paging_receipt_unit", 1, 36, 25, "d5f54046e585bc6ef1bb9fbab2c52f12629aa35983fd07a051bea34e80675380"],
     "QA-208": ["tests/architecture/test_infrastructure.py::test_capacity_asset_bucket_scope", 1, 13, 2, "90e4799c985b247c18c3ac72bb6cb29cb9dbf2d6fd3fdaa10731743862479ca3"],
-    "QA-209": ["tests/architecture/test_expanded_unit88.py::test_browser_observer_release_independent_unit", 1, 16, 7, "d4482863a91b7a57d4a61c4604f4df955474414862b0137a25d3aa4768a05710"],
+    "QA-209": ["tests/architecture/test_expanded_unit88.py::test_browser_observer_release_independent_unit", 1, 17, 7, "2320d548be84e4b64e04a59fa03b40fcf69235c7e30f47c5cd3c0cef535053de"],
     "QA-210": ["tests/test_approval_graph.py::test_layered_skipped_join_and_changed_applicant", 2, 17, 0, "82cd94ef94bb1febfc169839642a2472b73f5b13dd88a2f93e5d24cf266dd979"],
     "QA-211": ["tests/architecture/test_expanded_unit88.py::test_native_distribution_guide_unit", 1, 15, 32, "a0728496e6d62cdd579fdfcbda83d826ab55f711c02ac95fabe88ad18f69ad38"],
     "QA-212": ["tests/test_storage.py::test_native_storage_replay_boundaries", 1, 19, 0, "d39a94f8ece5dbfe04dbf295048ad9acd2ffd15816335c112f9dc5975e192503"],
