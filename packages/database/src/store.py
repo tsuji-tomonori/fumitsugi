@@ -225,17 +225,21 @@ def uid():
     return uuid4().hex
 
 
+def storage_sdk():
+    import boto3
+    from botocore.config import Config
+
+    return boto3, Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+
+
 def connect(admin=False):
     host = os.environ.get("DSQL_HOST")
     if host:
-        import boto3
         import certifi
         import psycopg
-        from botocore.config import Config
 
-        client = boto3.client(
-            "dsql", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
-        )
+        boto3, config = storage_sdk()
+        client = boto3.client("dsql", config=config)
         sign = client.generate_db_connect_admin_auth_token if admin else client.generate_db_connect_auth_token
         return psycopg.connect(
             host=host,

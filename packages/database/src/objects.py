@@ -8,17 +8,15 @@ import json
 import os
 from pathlib import Path
 
+from packages.database.src.store import storage_sdk
+
 
 class Objects:
     def __init__(self):
         self.bucket = os.environ.get("BODY_BUCKET")
         if self.bucket:
-            import boto3
-            from botocore.config import Config
-
-            self.s3 = boto3.client(
-                "s3", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
-            )
+            boto3, config = storage_sdk()
+            self.s3 = boto3.client("s3", config=config)
 
     def save(self, revision, payload):
         data = json.dumps(payload, ensure_ascii=False).encode()
