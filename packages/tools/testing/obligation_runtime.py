@@ -16,6 +16,20 @@ from packages.tools.testing.storage_trace import operation
 ROOT = Path.cwd().resolve()
 STORE = "packages/database/src/store.py"
 TOOL = sys.monitoring.PROFILER_ID
+ENTRIES = {
+    ("api.py", "handler"): "api",
+    ("directory.py", "provision"): "provision",
+    ("operations.py", "notify"): "notify",
+    ("browser_session.py", "handler"): "session",
+    ("outbox.py", "dispatch"): "dispatch",
+    ("outbox.py", "recover"): "recover",
+    ("verification_cleanup.py", "handler"): "verification",
+    ("verification_cleanup.py", "cleanup"): "cleanup",
+    ("worker.py", "consume"): "consume",
+    ("worker.py", "process"): "process",
+    ("worker.py", "migrate"): "migrate",
+    ("index.py", "handler"): "cognito",
+}
 
 
 @lru_cache(maxsize=8192)
@@ -40,12 +54,32 @@ def sql_point(frame):
     return location(previous.f_code)[0], previous.f_lineno, verb, kind
 
 
+def stack_entries(frame):
+    while frame:
+        code = frame.f_code
+        if code.co_name in (
+            "handler",
+            "consume",
+            "process",
+            "dispatch",
+            "recover",
+            "cleanup",
+            "notify",
+            "provision",
+            "migrate",
+        ) and (site := location(code)):
+            if name := ENTRIES.get((site[0].rsplit("/", 1)[-1], code.co_name)):
+                yield name
+        frame = frame.f_back
+
+
 class Recorder:
     def __init__(self):
         self.active = False
         self.calls = set()
         self.sql = set()
         self.sites = set()
+        self.entry_sql = set()
 
     def observe(self, code, offset):
         entry = location(code)
@@ -59,6 +93,7 @@ class Recorder:
             if code.co_name == "sql":
                 if point := sql_point(frame):
                     self.sql.add(point)
+                    self.entry_sql.update((name, *point[2:]) for name in stack_entries(frame.f_back))
             elif (kind := frame.f_locals.get("kind")) in INVARIANTS:
                 caller = frame.f_back
                 if caller and (site := location(caller.f_code)):
@@ -85,6 +120,7 @@ class Recorder:
         self.calls.clear()
         self.sql.clear()
         self.sites.clear()
+        self.entry_sql.clear()
         self.active = True
         try:
             yield
@@ -96,6 +132,7 @@ class Recorder:
             attempt=attempt,
             calls=sorted(self.calls),
             sql=sorted(self.sql),
+            entry_sql=sorted(self.entry_sql),
             sites=sorted(self.sites),
         )
         node.user_properties.append(("obligation", json.dumps(row, separators=(",", ":"))))

@@ -2088,9 +2088,14 @@ def test_storage_route_journey(client, monkeypatch, request):
     import json
 
     from packages.backend.src.api import app
+    from packages.tools.testing.operation_contract import Contract
     from tests.storage_routes97 import http_storage
 
-    result = http_storage(client, monkeypatch, request.node.user_properties)
+    contract = Contract()
+    result = http_storage(client, monkeypatch, request.node.user_properties, contract)
+    observed = contract.result()
+    assert observed.keys() == contract.cases.keys()
+    request.node.user_properties.append(("operation_contract", json.dumps(observed, sort_keys=True)))
     routes = {
         tuple(row["route"][:2])
         for row in result["routes"].values()

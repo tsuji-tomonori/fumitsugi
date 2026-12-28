@@ -137,6 +137,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_operation_contract.py": ("保存項目と操作別CRUD", ("tools",)),
     "tests/architecture/test_decision_space.py": ("判定表・業務例の独立性", ("tools",)),
     "tests/architecture/test_obligations.py": ("主張と検証義務の対応", ("tools",)),
     "tests/architecture/test_verification.py": ("CIと要求対応", ("tools",)),

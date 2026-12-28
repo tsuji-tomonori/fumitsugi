@@ -32,7 +32,7 @@ def evidence(junit, source, attempt):
         [raw] = props["obligation"]
         data = json.loads(raw, object_pairs_hook=scope.unique)
         if (
-            set(data) != {"source", "attempt", "node", "calls", "sites", "sql"}
+            set(data) != {"source", "attempt", "node", "calls", "sites", "sql", "entry_sql"}
             or data["source"] != source
             or data["node"] != node
             or type(data["attempt"]) is not int
@@ -44,7 +44,8 @@ def evidence(junit, source, attempt):
         result[node] = {
             "item": "items/" + item_name(node),
             "decision_cases": props["decision_cases"],
-            **{key: data[key] for key in ("calls", "sites", "sql")},
+            "operation_contract": props["operation_contract"],
+            **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {
                 kind: sorted({int(line) for line in props[name]})
@@ -88,10 +89,14 @@ def source_point(cache, path, line):
 
 
 def observations(row, data, cache):
-    for key in ("calls", "sql", "sites"):
+    for key in ("calls", "sql", "sites", "entry_sql"):
         if row[key] != list(map(list, sorted(set(map(tuple, row[key]))))):
             raise ValueError("実行位置の重複または順序違いです。")
     links = defaultdict(set)
+    for name, verb, kind in row["entry_sql"]:
+        if not any(op == verb and target == kind for _, _, op, target in row["sql"]):
+            raise ValueError("非HTTP経路のSQLと発行位置の対応が欠落しています。")
+        links["entry_sql"].add(f"{name} {verb} {kind}")
     for file, line in row["calls"]:
         links["calls"].add(source_point(cache, file, line))
     for file, line, verb, kind in row["sql"]:

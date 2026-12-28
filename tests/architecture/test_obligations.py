@@ -139,6 +139,7 @@ def test_obligation_runtime(tmp_path, monkeypatch, expected_error):
     assert any(file == runtime.STORE for file, _ in result["calls"])
     assert any(verb == "INSERT" and kind == "profile" for _, _, verb, kind in result["sql"])
     assert any(kind == "outbox" for _, _, _, kind in result["sites"])
+    assert ["process", "SELECT", "outbox"] in result["entry_sql"]
     assert not json.loads(follow.user_properties[0][1])["sql"]
     assert runtime.sql_point(SimpleNamespace(f_back=None)) is None
     import sys
@@ -188,6 +189,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
         "node": node,
         "attempt": 3,
         "calls": [[str(path), 1]],
+        "entry_sql": [["process", "INSERT", "outbox"]],
         "sites": [[str(path), 2, "put", "doc"]],
         "sql": [
             [str(path), 2, verb, kind]
@@ -270,6 +272,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
     assert result["reverse"]["issued_statement"]["key"] == [cid]
     assert result["reverse"]["proof_obligation"]["tests/formal/model.qnt valid check doc"] == [cid]
     assert result["reverse"]["route"]["packages/unit.py#L1"] == [cid]
+    assert result["reverse"]["entry_sql"]["process INSERT outbox"] == [cid]
     with monkeypatch.context() as patch:
         patch.setitem(data["sql"], "duplicate", data["sql"]["key"])
         with expected_error(ValueError, match="重複"):
@@ -285,6 +288,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
     for label, rows in (
         ("calls", [entry, entry]),
         ("sql", []),
+        ("entry_sql", [["process", "DELETE", "doc"]]),
         ("checked", {}),
         ("http", []),
         ("sites", [[str(path), 2, "put", "x"]]),
