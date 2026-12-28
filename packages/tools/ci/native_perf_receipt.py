@@ -97,7 +97,10 @@ def contract(checkout=Path(".")):
 
 def check_perf_measurements(measured, cases, browser, checkout=Path("."), *, operation=None):
     """通常版と分離したtrace版の生時間をそれぞれ再計算する。幅の省略は明示的な単一stageに限る。"""
-    expected = contract(checkout)
+    return _measurements(contract(checkout), measured, cases, browser, operation=operation)
+
+
+def _measurements(expected, measured, cases, browser, *, operation=None):
     if not isinstance(browser, str) or not re.fullmatch(r"Chromium [0-9]+(?:\.[0-9]+){3}", browser):
         raise ValueError("表計算性能試験のブラウザー版が不正です。")
     if operation not in (None, "input", "derived", "recovery"):
@@ -188,12 +191,27 @@ def check_perf_measurements(measured, cases, browser, checkout=Path("."), *, ope
 
 def check(report, checkout=Path(".")):
     """通常実測30回×2操作×2幅を再計算。未達は失敗値のまま保持する。"""
-    expected = contract(checkout)
+    return _check(contract(checkout), report)
+
+
+def _check(expected, report):
     if report.get("perfContract") != expected:
         raise ValueError("表計算性能試験の母集団・閾値・時計が不一致です。")
-    return check_perf_measurements(
-        report["perfMeasurements"], [f"perf-{width}" for width in WIDTHS], report["browser"], checkout
+    return _measurements(
+        expected, report["perfMeasurements"], [f"perf-{width}" for width in WIDTHS], report["browser"]
     )
+
+
+def stage_checker(checkout, baseline):
+    """一回の集約で固定表と通常版を検証し、各計測工程の生時間は個別に照合する。"""
+    expected = contract(checkout)
+    if baseline is not None:
+        _check(expected, baseline)
+
+    def check_trace(measured, case, browser, operation):
+        return _measurements(expected, measured, [case], browser, operation=operation)
+
+    return check_trace
 
 
 def require_targets(report, checkout=Path(".")):
@@ -208,8 +226,8 @@ def require_targets(report, checkout=Path(".")):
 
 def markdown(report, checkout=Path(".")):
     """合法な表の実測値と候補未適格・目標未達を別々に表示する。"""
-    measured = check(report, checkout)
     expected = contract(checkout)
+    measured = _check(expected, report)
     lines = [
         "",
         "### 表計算の応答時間（隔離Chromium・計測器なし）",
