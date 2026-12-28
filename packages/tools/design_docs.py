@@ -346,13 +346,67 @@ def layout_inventory(root):
     return rows
 
 
+def layer_inventory(rows, root):
+    from packages.infra.approval_graph_floor import reader_sources
+
+    roles = {
+        "packages/backend/src": {
+            "apis": "業務別のHTTP受付。認証済みの利用者と入力を業務処理に渡す。",
+            "responses": "公開応答の形を定義する。保存形式と分ける。",
+            "core": "引用の参照権限と版を業務上の根拠に照らして検査する。",
+        },
+        "packages/frontend/src/web_app": {
+            "pages": "表示する業務画面を構成する。",
+            "components": "複数の画面が使う部品と操作をまとめる。",
+            "actions": "添付や引用、取込の操作を画面から分ける。",
+            "apis": "認証状態と通信の境界を管理する。",
+            "routing": "URLと画面の遷移先を解決する。",
+            "runtime": "画面状態や入力の規則、操作案内を保持する。",
+        },
+    }
+    files = {path for path, *_ in rows}
+    readers = set(reader_sources(root))
+    if not readers <= files:
+        raise ValueError("読取り互換性を守る配布正本が配置表にありません。")
+    lines = [
+        "## 入口と責務ごとの配置",
+        "",
+        "業務APIの入口は `api.py`、認証は `authentication.py`、入力契約は `schemas.py` に置く。既存の業務判断と認可は文書・組織などの業務モジュールに置く。",
+        "画面は `app.py` から起動する。エディターと表計算は配布時の読込先を保ち、ブラウザーと純処理の検査を照合する。",
+        "パッケージ内の単体試験は `packages/<名前>/tests`、領域をまたぐ受入・E2Eは `tests` に置く。試験は製品の配布物から除く。",
+        "",
+        "| 配置 | 担当 | Python正本数 |",
+        "| --- | --- | ---: |",
+    ]
+    for base, areas in roles.items():
+        members = defaultdict(list)
+        for name in sorted(files):
+            if name.startswith(base + "/") and "/" in (key := name.removeprefix(base + "/")):
+                members[key.split("/")[0]].append(name)
+        if members.keys() != areas.keys():
+            raise ValueError(f"責務別の配置が未登録または欠落しています。{sorted(members.keys() ^ areas.keys())}")
+        for area, role in areas.items():
+            lines.append(f"| `{base}/{area}/` | {role} | {len(members[area])} |")
+    lines.extend(
+        [
+            "",
+            "## 並列承認と表計算の読取り互換性",
+            "",
+            "保存形式と内部依存の次の正本は、配備済みの公開版を切戻し先として保つため、パスと内容を合わせて照合する。",
+            "",
+            *(f"- `{path}`" for path in sorted(readers)),
+        ]
+    )
+    return lines
+
+
 def layout_docs(out, root):
     rows = layout_inventory(root)
     lines = [
         "# リポジトリの責務と実配置",
         "",
         "実ファイル、ビルドの配布選択、Pythonの静的直接importから生成した現状棚卸し。",
-        "移動完了・実行網羅の主張ではない。直接参照なしは未テストを意味しない。E2E・形式仕様・間接参照は別証跡で確認する。",
+        "直接参照なしは未テストを意味しない。E2E・形式仕様・間接参照は個々の証跡で確認する。",
         "",
         "| パッケージ | 現在のPython正本数 | 責務 | 分ける理由 |",
         "| --- | ---: | --- | --- |",
@@ -361,6 +415,8 @@ def layout_docs(out, root):
         lines.append(f"| {owner} | {sum(row[1] == owner for row in rows)} | {role} | {reason} |")
     lines.extend(
         (
+            "",
+            *layer_inventory(rows, root),
             "",
             "## 実ソース・配布位置・直接参照",
             "",
@@ -374,15 +430,6 @@ def layout_docs(out, root):
 
     for path, _, delivery, dependencies, tests in rows:
         lines.append(f"| `{path}` | {formatted(delivery)} | {formatted(dependencies)} | {formatted(tests)} |")
-    lines.extend(
-        (
-            "",
-            "## 移行の順序",
-            "UI/UX統合と同一SHAの配備・証跡確認後に、入口・業務・入出力・認可・画面の責務単位で小さく移す。",
-            "HTTP/OpenAPI、永続化、認可、URL、AWS論理ID、配布物、検査対象・閾値は維持する。",
-            "空ディレクトリや単なる転送レイヤーを作らず、旧参照は実移行後に取り除く。",
-        )
-    )
     save(out / "repository-layout.md", lines)
 
 
