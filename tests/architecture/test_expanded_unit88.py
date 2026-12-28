@@ -2674,6 +2674,7 @@ class UnitActor:
         self.public = []
         self.tasks = []
         self.requests = []
+        self.listing_sources = []
 
     def groups(self):
         return [r | {"is_member": self.member(r)} for r in self.db.rows("group")]
@@ -2687,7 +2688,9 @@ class UnitActor:
             yield row
             current = row.get("parent")
 
-    def listing(self, work=False):
+    def listing(self, work=False, *, source=None):
+        if source is not None:
+            self.listing_sources.append((work, source))
         return self.tasks if work else self.public
 
     def access_requests(self):
@@ -2864,7 +2867,20 @@ def test_governance_services_independent_units(expected_error, monkeypatch):
     assert activity.presentation(admin, db.get("inquiry", key))["answer"] is None
     assert activity.presentation(admin, db.get("inquiry", key))["history"] == []
     assert activity.presentation(reader, db.get("inquiry", key))["actions"] == ["確認"]
+    # The fixture retains its old no-source behavior and records only explicit source selection.
+    assert UnitActor.listing(reader) is reader.public
+    assert UnitActor.listing(reader, True) is reader.tasks
+    assert reader.listing_sources == []
+    source = db.rows("doc")
+    assert UnitActor.listing(reader, source=source) is reader.public
+    assert UnitActor.listing(reader, True, source=source) is reader.tasks
+    assert reader.listing_sources == [(False, source), (True, source)]
+    assert all(observed is source for _, observed in reader.listing_sources)
+    reader.listing_sources.clear()
     feed = messages.feed(reader)
+    (public, documents), (work, work_documents) = reader.listing_sources
+    assert public is False and work is True and documents is work_documents
+    assert {row["id"] for row in documents} == {"public", "hidden"}
     assert sorted(r["kind"] for r in feed["items"]) == sorted(
         ["周知", "公開", "公開承認依頼", "公開差戻し", "閲覧承認依頼", "閲覧差戻し", "問い合わせ回答"]
     )

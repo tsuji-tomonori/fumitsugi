@@ -15,7 +15,12 @@ module.exports=async function settingsTrace99(browser,origin){
     assert.equal(response.status(),status,resource+" "+await response.text());
     return response.json();
   }
-  let originalPolicy;
+  let originalPolicy,adminRevoked=false;
+  async function adminRole(action){
+    const change={action,target:"browser-user"};
+    const preview=await api("organization-changes/preview","POST",change,200,"review-fixture");
+    return api("organization-changes","POST",{change,receipt:preview.receipt},200,"review-fixture");
+  }
   try{
     originalPolicy=await api("approval-policy");
     const terms=policy=>({steps:policy.steps,access_steps:policy.access_steps,auto_values:policy.auto_values??[]});
@@ -33,7 +38,8 @@ module.exports=async function settingsTrace99(browser,origin){
       const impact=await api("organization-changes/preview","POST",change);
       await api("organization-changes","POST",{change,receipt:impact.receipt});
     }
-    await context.addInitScript(token=>{
+    await context.addInitScript(({token,allowedOrigin})=>{
+      if(location.origin!==allowedOrigin||window.top!==window)return;
       localStorage.setItem("access",token);
       const original=window.fetch.bind(window);
       window.fetch=(input,init)=>{
@@ -45,7 +51,7 @@ module.exports=async function settingsTrace99(browser,origin){
         if(action)headers.set("X-Test-Action",action);
         return original(input,{...init,headers});
       };
-    },token);
+    },{token,allowedOrigin:new URL(origin).origin});
     const page=await context.newPage();
     page.setDefaultTimeout(20000);
     const button=name=>page.getByRole("button",{name,exact:true});
@@ -160,16 +166,16 @@ module.exports=async function settingsTrace99(browser,origin){
     await heading("組織").waitFor();
     const groupEntry=page.locator(".entry").filter({has:page.getByText(deletable.name,{exact:true})});
     let impact;
-    async function preview(){
+    async function preview(target=deletable){
       await page.getByText("組織と管理権限の変更",{exact:true}).press("Enter");
       await page.locator("#change-action").selectOption("削除");
-      await page.locator("#change-target").fill(deletable.id);
+      await page.locator("#change-target").fill(target.id);
       const reply=wait("POST","organization-changes/preview",200);
       await button("影響範囲を確認").press("Enter");
       const response=await reply;
-      assert.deepEqual(response.request().postDataJSON(),command);
+      assert.deepEqual(response.request().postDataJSON(),{action:"削除",target:target.id});
       impact=await response.json();
-      assert.deepEqual([impact.groups,impact.documents,impact.references,impact.generation],[[],[],0,deletable.generation]);
+      assert.deepEqual([impact.groups,impact.documents,impact.references,impact.generation],[[],[],0,target.generation]);
       await page.getByRole("heading",{name:"管理変更の確認",exact:true}).waitFor();
       await page.getByText("設定・規程からの参照 0件",{exact:true}).waitFor();
     }
@@ -181,6 +187,35 @@ module.exports=async function settingsTrace99(browser,origin){
       await page.getByText("組織と管理権限の変更",{exact:true}).waitFor();
     });
     await preview();
+    const oldImpact=impact;
+    // Make the confirmation stale through a separate real API request, outside the measured interval.
+    const updated=await api("groups/"+deletable.id,"PUT",{
+      kind:deletable.kind,name:deletable.name,parent:deletable.parent,leaders:deletable.leaders,
+      members:["trace99-stale-member"],viewers:deletable.viewers,steps:deletable.steps,
+      access_steps:deletable.access_steps,auto_values:deletable.auto_values??[],expected:deletable.generation
+    });
+    assert.equal(updated.generation,oldImpact.generation+1);
+    await action("org-stale-confirm",async()=>{
+      const refused=wait("POST","organization-changes",409),reload=wait("POST","organization-changes/preview",200);
+      await button("変更を確定").press("Enter");
+      const rejected=await refused;
+      assert.deepEqual(rejected.request().postDataJSON(),{change:command,receipt:oldImpact.receipt});
+      assert.deepEqual(await rejected.json(),{detail:"影響範囲が変わりました。再確認してください。"});
+      const refreshed=await reload;assert.deepEqual(refreshed.request().postDataJSON(),command);
+      impact=await refreshed.json();
+      assert.notEqual(impact.receipt,oldImpact.receipt);
+      assert.deepEqual([impact.generation,impact.groups,impact.documents,impact.references],[updated.generation,[],[],0]);
+      await page.getByText("影響範囲が変わりました。最新の内容を確認してから確定してください。",{exact:true}).waitFor();
+      await page.getByRole("heading",{name:"管理変更の確認",exact:true}).waitFor();
+      assert.equal(await button("変更を確定").isEnabled(),true);
+    },async(a,b)=>{
+      assert.deepEqual(b,a,"[org-stale-physical-all-rows-unchanged]");
+      assert.equal(b.rows["org-audit/"+oldImpact.receipt],undefined);
+      assert.equal(b.rows["org-audit/"+impact.receipt],undefined);
+      assert.deepEqual(b.rows["group/"+deletable.id][1],updated);
+      const current=(await api("groups")).find(g=>g.id===deletable.id);
+      assert.equal(current.generation,updated.generation);assert.deepEqual(current.members,updated.members);
+    });
     await action("org-confirm",async()=>{
       const reply=wait("POST","organization-changes",200);
       await button("変更を確定").press("Enter");
@@ -202,8 +237,39 @@ module.exports=async function settingsTrace99(browser,origin){
       assert.ok(!(await api("groups")).some(g=>g.id===deletable.id));
       assert.ok((await api("groups")).some(g=>g.id===rosterGroup.id));
     });
-    console.log("QA-131 構成管理9操作区間・合成確定行照合完了");
+    // The same authorized confirmation UI is open before another administrator revokes access.
+    const blocked=await createGroup("照合99権限喪失専用");
+    if(!snapshot().rows["profile/browser-user"]){
+      const mine=await api("profile");
+      await api("profile","PUT",{name:"照合99管理者",display_name:"照合99管理者",expected:mine.generation});
+    }
+    await page.reload();await heading("組織").waitFor({timeout:60000});await preview(blocked);
+    const deniedImpact=impact,deniedCommand={action:"削除",target:blocked.id};
+    assert.equal((await api("me")).admin,true);
+    await adminRole("剥奪");adminRevoked=true;
+    assert.equal((await api("me")).admin,false);
+    await action("org-denied-confirm",async()=>{
+      const refused=wait("POST","organization-changes",403);
+      await button("変更を確定").press("Enter");
+      const response=await refused;
+      assert.deepEqual(response.request().postDataJSON(),{change:deniedCommand,receipt:deniedImpact.receipt});
+      assert.deepEqual(await response.json(),{detail:"この操作を行う権限がありません。"});
+      await page.getByText("管理権限を確認してください。",{exact:true}).waitFor();
+      await heading("組織").waitFor();
+      assert.equal(await button("変更を確定").count(),0);
+      assert.equal(await page.getByText("組織と管理権限の変更",{exact:true}).count(),0);
+    },async(a,b)=>{
+      assert.deepEqual(b,a,"[org-denied-physical-all-rows-unchanged]");
+      assert.equal(b.rows["org-audit/"+deniedImpact.receipt],undefined);
+      assert.equal(b.rows["group/"+blocked.id][1].generation,blocked.generation);
+      const current=(await api("groups")).find(g=>g.id===blocked.id);
+      assert.equal(current.generation,blocked.generation);
+    });
+    await adminRole("付与");adminRevoked=false;
+    assert.equal((await api("me")).admin,true);
+    console.log("QA-131 構成管理11操作区間・合成確定行照合完了");
   }finally{
+    if(adminRevoked)await adminRole("付与");
     if(originalPolicy){
       const now=await api("approval-policy");
       const terms={steps:originalPolicy.steps,access_steps:originalPolicy.access_steps,auto_values:originalPolicy.auto_values??[]};

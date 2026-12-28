@@ -27,7 +27,7 @@ async function openCurrentQuote(page,panel,doc,test,sectionNumber,activate){
     received,checked,activate(panel.getByRole("button",{name:"質問する",exact:true}))
   ]);
   assert.equal(response.status(),200);
-  assert.deepEqual(response.request().postDataJSON(),{query:test.query,document:doc.id});
+  assert.deepEqual(response.request().postDataJSON(),{query:test.query,document:doc.id},"[manual-reader-question-doc-scope]");
   const result=await response.json();assert.equal(result.status,"引用",test.query);
   assert.deepEqual(result.citations.map(hit=>[hit.document,hit.revision,hit.section,hit.text]),[[doc.id,doc.revision,sectionNumber,test.text]]);
   assert.equal(result.answer,test.answer,test.query);
@@ -41,7 +41,13 @@ async function openCurrentQuote(page,panel,doc,test,sectionNumber,activate){
   await panel.locator(".reader-ask:not([aria-busy='true']):enabled").waitFor();
   const citation=turn.getByRole("button",{name:"引用した版と節を開く",exact:true});
   await citation.waitFor();
+  const openedRevision=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id&&
+    new URL(r.url()).searchParams.get("revision")===doc.revision&&r.request().method()==="GET");
   await activate(citation);
+  const opened=await openedRevision;
+  assert.equal(opened.status(),200);
+  const view=await opened.json();
+  assert.deepEqual([view.id,view.sections[sectionNumber-1].text],[doc.revision,test.text],"[manual-citation-version-read]");
   // アプリはpushStateによる同一文書内の移動。loadイベントではなく実URLと後続の実節表示を照合する。
   await page.waitForURL(url=>url.href===expectedUrl,{waitUntil:"commit"});
   return result;
@@ -68,7 +74,9 @@ module.exports=async function structuredQuotes157(browser,origin,folder=process.
       const touch=width===390;
       const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:900},isMobile:touch,hasTouch:touch,acceptDownloads:true});
       try{
-        await context.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+        await context.addInitScript(({origin:allowed})=>{
+          if(window.top===window&&location.origin===allowed)localStorage.setItem("access","reader-fixture");
+        },{origin:new URL(origin).origin});
         const page=await context.newPage();page.setDefaultTimeout(30000);
         await page.goto(new URL("#/documents/"+doc.id,origin).href);
         await page.getByRole("heading",{name,level:1,exact:true}).waitFor();
@@ -108,7 +116,7 @@ module.exports=async function structuredQuotes157(browser,origin,folder=process.
           if(test.query==="添付資料"){
             const link=section.getByRole("button",{name:"照合票",exact:true});
             const download=page.waitForEvent("download");
-            const fileRequest=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/attachments/"+encodeURIComponent(attachment)));
+            const fileRequest=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id+"/attachments/"+encodeURIComponent(attachment)&&r.request().method()==="GET");
             await activate(link);const actual=await fileRequest;
             assert.equal(actual.status(),200);assert.equal(new URL(actual.url()).searchParams.get("revision"),doc.revision);
             assert.deepEqual(await actual.body(),bytes);assert.deepEqual(fs.readFileSync(await (await download).path()),bytes,"[structured-quote-attachment]");

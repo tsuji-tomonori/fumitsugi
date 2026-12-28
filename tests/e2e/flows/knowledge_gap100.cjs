@@ -44,12 +44,16 @@ module.exports=async function knowledge(browser,portal,guideCapture){
     const awaited=search.waitForResponse(r=>new URL(r.url()).pathname==="/api/search"&&r.request().method()==="POST");
     await search.locator("#search").fill(query);
     await search.getByRole("button",{name:"検索",exact:true}).click();
-    const hits=await (await awaited).json();
+    const searchResponse=await awaited;
+    assert.equal(searchResponse.status(),200,"[manual-semantic-search-status]");
+    assert.deepEqual(searchResponse.request().postDataJSON(),{query},"[manual-semantic-search-query]");
+    const hits=await searchResponse.json();
     assert.ok(hits.some(h=>h.document===relevant.id&&h.revision===relevant.published&&h.section===1));
     assert.ok(!hits.some(h=>h.document===unrelated.id));
     await search.getByRole("link",{name:"文書を開く",exact:true}).first().waitFor();
     const shown=search.locator("article strong").filter({hasText:/^切り戻し手順（合成）$/});
     await shown.waitFor();
+    assert.ok(await shown.isVisible(),"[manual-semantic-search-shown]");
     assert.equal(await search.locator("article strong").filter({hasText:/^食事手順（合成）$/}).count(),0);
     if(guideCapture) await guideCapture(search,"100-semantic-search",shown);
     await search.close();
@@ -71,6 +75,8 @@ module.exports=async function knowledge(browser,portal,guideCapture){
     const fallback=await publish("遷移縮退百の手順","専用意味試験百 切り戻し",fallbackText);
     const rescued=await ask(questions,"遷移縮退百");
     assert.deepEqual(rescued.citations.map(h=>[h.document,h.revision,h.section]),[[fallback.id,fallback.published,1]]);
+    assert.ok(await questions.locator("article").getByText(rescued.answer,{exact:true}).first().isVisible(),
+      "[manual-question-fallback-shown]");
     if(guideCapture) await guideCapture(questions,"100-fallback-grounding",questions.locator("article").getByText(rescued.answer,{exact:true}).first());
     const missing=await ask(questions,"無関係百鼠");
     assert.equal(missing.status,"根拠不足");assert.deepEqual(missing.citations,[]);

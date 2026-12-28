@@ -1,0 +1,1167 @@
+{
+  "app.ask POST /api/answers": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "質問",
+        "手動送信",
+        "answer_api_answers_post",
+        "本人が閲覧できる公開版の節からの引用",
+        "state['result']",
+        "—",
+        [["'answers'","'POST'","{'query': query}","False","None","False"],[["Try","body"]],["query = value('question')"]],
+        [["app","populate","button",["'根拠を調べる'"],[["validate","True"]],[["If","else","state.get('denied')"],["If","else","page in ('文書', '公開通知')"],["If","else","page == 'メタデータ・承認設定'"],["If","else","page == '閲覧申請'"],["If","else","page == '編集・承認'"],["If","else","page == '操作ガイド'"],["If","else","page == '組織'"],["If","else","page == 'レビュー'"],["If","else","page == '操作履歴'"],["If","else","page == '閲覧状況'"],["If","body","page == '質問'"]]]]
+      ]
+    ]
+  },
+  "app.audit_download POST /api/audit-export": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "閲覧状況・操作履歴",
+        "同じ検索票による手動出力",
+        "audit_export_api_audit_export_post",
+        "当該組織に現在所属する管理者・監査担当のみ",
+        "rows",
+        "—",
+        [["'audit-export?' + urlencode(previous_audit())","'POST'","None","False","None","False"],[["Try","body"]],[]],
+        [["app","audit_panel","button",["'監査記録を出力'"],[["validate","lambda: dashboard_validation(True)"]],[]]]
+      ]
+    ]
+  },
+  "app.audit_search GET /api/audit-records": {
+    "status": "shared",
+    "calls": [
+      [
+        "閲覧状況・操作履歴",
+        "手動検索・同検索のページ読込",
+        "audit_records_api_audit_records_get",
+        "当該組織に現在所属する管理者・監査担当のみ、再取得時も対象を再照合",
+        "state['audit_view']",
+        "—",
+        [["'audit-records?' + urlencode(params | {'page': page or 1, 'limit': 20})","'GET'","None","False","None","False"],[["Try","body"]],["params = submitted if page is None else previous_audit()"]],
+        [["app","audit_panel","button",["'前の監査ページ'","current['page'] - 1"],[["validate","lambda: dashboard_validation(True)"]],[["If","body","current['page'] > 1"]]],["app","audit_panel","button",["'次の監査ページ'","current['page'] + 1"],[["validate","lambda: dashboard_validation(True)"]],[["If","body","current['page'] < current['pages']"]]],["app","audit_panel","button",["'監査記録を検索'"],[["validate","lambda: dashboard_validation(True)"]],[]]]
+      ]
+    ]
+  },
+  "app.contact_operations POST /api/activity/{trace}/inquiries": {
+    "status": "pending",
+    "calls": [
+      [
+        "質問・文書・操作履歴",
+        "手動送信・別画面",
+        "submit_inquiry_api_activity__trace__inquiries_post",
+        "現在も参照できる要求IDの問い合わせ",
+        "式／戻り値不使用",
+        "—",
+        [["'activity/' + trace + '/inquiries?scope=' + (scope or state['history_scope'])","'POST'","None","False","proof","False"],[],[]],
+        [["app","activity_page","button",["'この要求IDで運営に問い合わせる'","rows[0]['trace']"],[],[["If","body","rows"]]],["app","populate","button",["'この回答について運営に問い合わせる'","result['request_id']","'self'","result['inquiry_proof']"],[],[["If","else","state.get('denied')"],["If","else","page in ('文書', '公開通知')"],["If","else","page == 'メタデータ・承認設定'"],["If","else","page == '閲覧申請'"],["If","else","page == '編集・承認'"],["If","else","page == '操作ガイド'"],["If","else","page == '組織'"],["If","else","page == 'レビュー'"],["If","else","page == '操作履歴'"],["If","else","page == '閲覧状況'"],["If","body","page == '質問'"],["If","body","(result := state['result'])"]]]]
+      ]
+    ]
+  },
+  "app.open_messages GET /api/messages": {
+    "status": "pending",
+    "calls": [
+      [
+        "公開通知",
+        "手動読込・復帰時自動読込",
+        "messages_list_api_messages_get",
+        "現在の所属と要対応状況に応じた本人の通知",
+        "feed",
+        "—",
+        [["'messages'","'GET'","None","False","None","False"],[],[]],
+        [["app","notifications","button",["'未読と要対応を確認'"],[],[]],["app","visibility_changed","perform",["()"],[],[["If","else","document.hidden"],["If","body","state.pop('refresh_feed', False) and state.get('page') == '公開通知'"]]]]
+      ]
+    ]
+  },
+  "app.preview_message POST /api/bulletins": {
+    "status": "pending",
+    "calls": [
+      [
+        "公開通知",
+        "手動確認",
+        "send_bulletin_api_bulletins_post",
+        "管理者、送信時に宛先の再照合が必要",
+        "preview",
+        "—",
+        [["'bulletins'","'POST'","body","False","None","False"],[],["body = dict(target=value('audience-id'), title=value('bulletin-title'), nonce=str(window.crypto.randomUUID()))"]],
+        [["app","notifications","button",["'対象と内容を確認'"],[["cancel","True"],["validate","True"]],[["If","else","(proposal := state.get('bulletin'))"]]]]
+      ]
+    ]
+  },
+  "app.publish_message POST /api/bulletins": {
+    "status": "pending",
+    "calls": [
+      [
+        "公開通知",
+        "手動送信",
+        "send_bulletin_api_bulletins_post",
+        "管理者、送信時に宛先の再照合が必要",
+        "式／戻り値不使用",
+        "—",
+        [["'bulletins'","'POST'","{**body, 'receipt': preview['receipt']}","False","None","False"],[],[]],
+        [["app","notifications","button",["'この対象へ送信'","body","preview"],[],[["If","body","(proposal := state.get('bulletin'))"]]]]
+      ]
+    ]
+  },
+  "app.read_notice PUT /api/messages/{key}/read": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "公開通知",
+        "手動送信",
+        "read_message_api_messages__key__read_put",
+        "本人に現在表示できる通知だけ",
+        "state['feed']",
+        "—",
+        [["'messages/' + key + '/read'","'PUT'","None","False","None","False"],[],[]],
+        [["app","notifications","button",["'既読にする'","row['id']"],[],[["If","body","(feed := state.get('feed'))"],["For","body","row","feed['items']"],["If","body","not row['read']"]]]]
+      ]
+    ]
+  },
+  "app.shelf_change PUT /api/shelf/{key}": {
+    "status": "pending",
+    "calls": [
+      [
+        "文書",
+        "手動送信",
+        "change_shelf_api_shelf__key__put",
+        "本人、現在の公開版を閲覧可能な場合のみ",
+        "式／戻り値不使用",
+        "—",
+        [["'shelf/' + key","'PUT'","{'revision': revision, 'action': action}","False","None","False"],[],[]],
+        [["app","documents","button",["'お気に入りに追加'","view['document']","view['id']","'追加'"],[],[["If","body","(view := state['view'])"]]],["app","documents","button",["action","row['id']","row['revision']","action"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","else","row.get('requires_request')"],["If","body","page == '文書' and state.get('shelf')"]]]]
+      ]
+    ]
+  },
+  "app.show_event GET /api/activity/{trace}": {
+    "status": "pending",
+    "calls": [
+      [
+        "操作履歴",
+        "手動読込",
+        "activity_detail_api_activity__trace__get",
+        "現在も参照できる本人または組織の履歴",
+        "state['history_detail']",
+        "—",
+        [["'activity/' + trace + '?scope=' + state['history_scope']","'GET'","None","False","None","False"],[],[]],
+        [["app","activity_page","button",["'操作の詳細'","event['trace']"],[],[["For","body","event","rows if rows is not None else state['history_rows']"],["If","body","event['trace'] and rows is None"]]]]
+      ]
+    ]
+  },
+  "app.start GET /api/me": {
+    "status": "automatic",
+    "calls": [
+      [
+        "全画面共通",
+        "初期認証・自動読込",
+        "me_api_me_get",
+        "認証した本人",
+        "state['me']",
+        "bind_session()",
+        [["'me'","'GET'","None","False","None","False"],[["If","body","bind_session()"]],[]],
+        [["app","","perform",["()"],[],[]]]
+      ]
+    ]
+  },
+  "app.stats GET /api/documents/{key}/audit": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧状況",
+        "手動読込",
+        "audit_api_documents__key__audit_get",
+        "所属内の監査担当・管理者",
+        "data",
+        "—",
+        [["path + ('/audit' if detail else '/metrics') + '?' + urlencode(query)","'GET'","None","False","None","False"],[["Try","body"]],["path = 'documents/' + row['id']","query = {key: val for key, val in period.items() if val}","query['by_group'] = 'true'"]],
+        [["app","dashboard","button",["'閲覧明細'","row","True"],[["validate","dashboard_validation"]],[["For","body","row","measured"],["If","body","state['me']['auditor']"]]],["app","dashboard","button",["'集計'","row","False"],[["validate","dashboard_validation"]],[["For","body","row","measured"]]]]
+      ]
+    ]
+  },
+  "app.stats GET /api/documents/{key}/metrics": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧状況",
+        "手動読込",
+        "metrics_api_documents__key__metrics_get",
+        "所属内の監査担当・管理者または文書の所有者",
+        "data",
+        "—",
+        [["path + ('/audit' if detail else '/metrics') + '?' + urlencode(query)","'GET'","None","False","None","False"],[["Try","body"]],["path = 'documents/' + row['id']","query = {key: val for key, val in period.items() if val}","query['by_group'] = 'true'"]],
+        [["app","dashboard","button",["'閲覧明細'","row","True"],[["validate","dashboard_validation"]],[["For","body","row","measured"],["If","body","state['me']['auditor']"]]],["app","dashboard","button",["'集計'","row","False"],[["validate","dashboard_validation"]],[["For","body","row","measured"]]]]
+      ]
+    ]
+  },
+  "app.summarize GET /api/usage": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧状況",
+        "手動読込",
+        "usage_summary_api_usage_get",
+        "閲覧できる公開文書の所有者または所属の監査担当",
+        "state['usage']",
+        "—",
+        [["'usage?' + urlencode(params)","'GET'","None","False","None","False"],[["Try","body"]],["params = {k: v for k, v in period.items() if v}"]],
+        [["app","dashboard","button",["'文書横断で集計'"],[["validate","dashboard_validation"]],[]]]
+      ]
+    ]
+  },
+  "app.update_ticket GET /api/inquiry-threads": {
+    "status": "shared",
+    "calls": [
+      [
+        "操作履歴",
+        "手動送信後の再読込",
+        "inquiry_threads_api_inquiry_threads_get",
+        "本人・運営担当者。回答と経緯は本人または現在の担当者のみ",
+        "state['inquiries']",
+        "—",
+        [["'inquiry-threads'","'GET'","None","False","None","False"],[["Try","body"]],[]],
+        [["app","task_board","button",["label","row","action"],[["validate_inline","'reply-' + row['id'] if action == '回答' else None"]],[["For","body","(kind, row)","cards"],["For","body","action","row['actions']"]]]]
+      ],
+      [
+        "操作履歴",
+        "手動送信後の再読込",
+        "inquiry_threads_api_inquiry_threads_get",
+        "本人・運営担当者。回答と経緯は本人または現在の担当者のみ",
+        "state['inquiries']",
+        "—",
+        [["'inquiry-threads'","'GET'","None","False","None","False"],[["Try","handlers"],["except","Exception","failure"],["Try","body"]],[]],
+        [["app","task_board","button",["label","row","action"],[["validate_inline","'reply-' + row['id'] if action == '回答' else None"]],[["For","body","(kind, row)","cards"],["For","body","action","row['actions']"]]]]
+      ]
+    ]
+  },
+  "app.update_ticket POST /api/inquiry-threads/{key}": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "操作履歴",
+        "手動送信後の再読込",
+        "inquiry_action_api_inquiry_threads__key__post",
+        "本人の完了確認と、運営管理者の引受・引継・担当中の回答",
+        "accepted",
+        "—",
+        [["'inquiry-threads/' + key","'POST'","command","False","None","False"],[["Try","body"]],["key = row['id']","command = {'action': action, 'expected': row['generation']}","command['answer'] = draft.strip()"]],
+        [["app","task_board","button",["label","row","action"],[["validate_inline","'reply-' + row['id'] if action == '回答' else None"]],[["For","body","(kind, row)","cards"],["For","body","action","row['actions']"]]]]
+      ]
+    ]
+  },
+  "attachment_download.fetch_attachment GET /api/documents/{key}/attachments/{name}": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "文書・編集・承認",
+        "手動取得・提出時再取得",
+        "download_api_documents__key__attachments__name__get",
+        "添付を含む版の閲覧権限",
+        "return",
+        "—",
+        [["path","'GET'","None","True","None","False"],[],["path = f\"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}\"","path += '&revision=' + quote(revision, safe='')"]],
+        []
+      ]
+    ]
+  },
+  "governance_ui.apply_access POST /api/documents/{key}/access-requests": {
+    "status": "pending",
+    "calls": [
+      [
+        "文書",
+        "手動送信・別画面",
+        "request_access_api_documents__key__access_requests_post",
+        "公開対象に含まれる閲覧申請者",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + key + '/access-requests'","'POST'","{}","False","None","False"],[],[]],
+        [["app","documents","button",["'閲覧を申請'","row['id']"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","body","row.get('requires_request')"]]],["governance_ui","access_card","button",["'再申請'","row['document']"],[],[["If","else","row['can_vote']"],["If","body","row['status'] in ('再申請が必要', '差戻し', '取消済み', '取下げ') and row['author'] == state['me']['subject']"]]]]
+      ]
+    ]
+  },
+  "governance_ui.revoke POST /api/access-requests/{key}/revocation": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧申請",
+        "手動送信",
+        "revoke_access_api_access_requests__key__revocation_post",
+        "公開対象内の承認管理者",
+        "式／戻り値不使用",
+        "—",
+        [["'access-requests/' + row['id'] + '/revocation'","'POST'","{'expected': row['generation']}","False","None","False"],[["Try","body"]],[]],
+        [["governance_ui","access_card","button",["'取消を確定'","row"],[],[["If","body","row.get('can_revoke')"]]]]
+      ]
+    ]
+  },
+  "governance_ui.save_field PUT /api/metadata/{key}": {
+    "status": "pending",
+    "calls": [
+      [
+        "メタデータ・承認設定",
+        "手動送信",
+        "configure_metadata_api_metadata__key__put",
+        "管理者",
+        "式／戻り値不使用",
+        "—",
+        [["'metadata/' + key","'PUT'","{'label': value('field-label'), 'visibility': value('field-scope'), 'expected': item.get('generation', 0)}","False","None","False"],[],["key = item.get('id') or value('field-key').strip()"]],
+        [["governance_ui","configuration","button",["'項目を保存'","item"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","item is not None"]]]]
+      ]
+    ]
+  },
+  "governance_ui.save_policy PUT /api/approval-policy": {
+    "status": "pending",
+    "calls": [
+      [
+        "メタデータ・承認設定",
+        "手動送信",
+        "set_policy_api_approval_policy_put",
+        "管理者",
+        "式／戻り値不使用",
+        "—",
+        [["'approval-policy'","'PUT'","{'steps': route_value('publish-order'), 'access_steps': route_value('read-order'), 'auto_values': selected('auto-values'), 'expected': state['policy']['generation']}","False","None","False"],[],[]],
+        [["governance_ui","configuration","button",["'全体の経路を保存'"],[["cancel","True"],["validate","True"]],[]]]
+      ]
+    ]
+  },
+  "governance_ui.vote_access POST /api/access-requests/{key}/votes": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧申請",
+        "手動送信",
+        "access_vote_api_access_requests__key__votes_post",
+        "現在段の担当者、自己承認不可",
+        "式／戻り値不使用",
+        "—",
+        [["'access-requests/' + row['id'] + '/votes'","'POST'","{'expected': row['generation'], 'accept': accept, 'reason': None if accept else value('reason-' + row['id']).strip() or None, **selected_stage(row, 'access-stage-' + row['id'])}","False","None","False"],[["Try","body"]],[]],
+        [["governance_ui","access_card","button",["'閲覧を差し戻す'","row","False"],[["validate_inline","reason_key"]],[["If","body","row['can_vote']"]]],["governance_ui","access_card","button",["'閲覧を承認'","row","True"],[],[["If","body","row['can_vote']"]]]]
+      ]
+    ]
+  },
+  "governance_ui.withdraw_access POST /api/access-requests/{key}/withdrawal": {
+    "status": "pending",
+    "calls": [
+      [
+        "閲覧申請",
+        "手動送信",
+        "withdraw_access_api_access_requests__key__withdrawal_post",
+        "現在も閲覧対象である申請者本人、承認待ちの世代のみ",
+        "式／戻り値不使用",
+        "—",
+        [["'access-requests/' + row['id'] + '/withdrawal'","'POST'","{'expected': row['generation']}","False","None","False"],[["Try","body"]],[]],
+        [["governance_ui","access_card","button",["'閲覧申請を取り下げる'","row"],[],[["If","body","row['status'] == '承認待ち' and row['author'] == state['me']['subject'] and (not row.get('actions_stale'))"]]]]
+      ]
+    ]
+  },
+  "native_export_ui.fresh GET /api/documents/{key}": {
+    "status": "pending",
+    "calls": [
+      [
+        "文書",
+        "公開表の出力・印刷前に固定版を再認可して読込",
+        "doc_read_api_documents__key__get",
+        "本人が閲覧できる公開版または作業版、節を含む",
+        "view",
+        "—",
+        [["'documents/' + quote(self.document, safe='') + '?revision=' + quote(self.revision, safe='')","'GET'","None","False","None","True"],[],[]],
+        []
+      ]
+    ]
+  },
+  "reader.fill_cover GET /api/documents/{key}/attachments/{name}": {
+    "status": "automatic",
+    "calls": [
+      [
+        "文書",
+        "表紙の自動読込",
+        "download_api_documents__key__attachments__name__get",
+        "添付を含む版の閲覧権限",
+        "raw",
+        "—",
+        [["f'documents/{key}/attachments/{name}?revision={revision}&purpose=cover'","'GET'","None","True","None","False"],[["Try","body"]],["name = quote(cover['name'], safe='')"]],
+        []
+      ]
+    ]
+  },
+  "reader_ai.ask_reader POST /api/answers": {
+    "status": "shared",
+    "calls": [
+      [
+        "文書",
+        "手動送信",
+        "answer_api_answers_post",
+        "本人が閲覧できる公開版の節からの引用",
+        "result",
+        "—",
+        [["'answers'","'POST'","data","False","None","False"],[["Try","body"]],["data = {'query': question}","data['document'] = doc['document']"]],
+        [["reader_ai","reader_panel","button",["'質問する'","doc"],[["validate_inline","'reader-question'"]],[]]]
+      ]
+    ]
+  },
+  "reader_ai.recheck_reader_citations GET /api/catalog": {
+    "status": "support",
+    "calls": [
+      [
+        "文書",
+        "質問後に表示する会話の引用版を再認可して読込",
+        "catalog_page_api_catalog_get",
+        "本人に公開された文書の一覧・現在の引用資格の範囲のみ",
+        "rows",
+        "supported",
+        [["'catalog?' + urlencode([('references', key) for key in references])","'GET'","None","False","None","True"],[["If","body","supported"]],["references = sorted({hit['document'] for item in [*previous, result] if item for hit in item['citations']})"]],
+        []
+      ]
+    ]
+  },
+  "reader_ai.recheck_reader_citations GET /api/documents": {
+    "status": "support",
+    "calls": [
+      [
+        "文書",
+        "質問後に表示する会話の引用版を再認可して読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "rows",
+        "not (supported)",
+        [["'documents'","'GET'","None","False","None","True"],[["If","else","supported"]],[]],
+        []
+      ]
+    ]
+  },
+  "review_ui.approve POST /api/rules/{key}/approve": {
+    "status": "pending",
+    "calls": [
+      [
+        "レビュー",
+        "手動送信",
+        "approve_rule_api_rules__key__approve_post",
+        "規程作成者以外のプロジェクトリーダー",
+        "式／戻り値不使用",
+        "—",
+        [["'rules/' + key + '/approve'","'POST'","{}","False","None","False"],[],[]],
+        [["review_ui","reviews","button",["'規程を承認'","rule['id']"],[],[["For","body","rule","state['rules']"],["If","else","rule['approved_by']"],["If","body","rule['author'] != state['me']['subject']"]]]]
+      ]
+    ]
+  },
+  "review_ui.evaluate POST /api/rules/{key}/reviews": {
+    "status": "pending",
+    "calls": [
+      [
+        "レビュー",
+        "手動送信",
+        "evaluate_api_rules__key__reviews_post",
+        "プロジェクトリーダー、承認済みの規程",
+        "state['result']",
+        "—",
+        [["'rules/' + rule['id'] + '/reviews'","'POST'","{'facts': facts}","False","None","False"],[["Try","body"]],["facts = []"]],
+        [["review_ui","reviews","button",["'判定を確定'","rule"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[["If","body","(rule := state['view'])"]]]]
+      ]
+    ]
+  },
+  "review_ui.load_candidates POST /api/search": {
+    "status": "pending",
+    "calls": [
+      [
+        "レビュー",
+        "参照する版の候補再検索",
+        "search_api_search_post",
+        "本人が閲覧できる公開版の節",
+        "candidates[check]",
+        "—",
+        [["'search'","'POST'","{'query': check}","False","None","False"],[["For","body","check","rule['checks']"]],[]],
+        []
+      ]
+    ]
+  },
+  "review_ui.propose POST /api/rules": {
+    "status": "pending",
+    "calls": [
+      [
+        "レビュー",
+        "手動送信",
+        "new_rule_api_rules_post",
+        "プロジェクト所属者",
+        "式／戻り値不使用",
+        "—",
+        [["'rules'","'POST'","{'title': value('rule-title'), 'project': value('rule-project'), 'checks': words('checks')}","False","None","False"],[],[]],
+        [["review_ui","reviews","button",["'承認を依頼'"],[["cancel","True"],["preserve_on_error","True"],["validate","True"]],[]]]
+      ]
+    ]
+  },
+  "review_ui.replay GET /api/reviews/{key}": {
+    "status": "pending",
+    "calls": [
+      [
+        "レビュー",
+        "手動読込",
+        "replay_api_reviews__key__get",
+        "プロジェクト所属者、根拠の閲覧権限",
+        "state['result']",
+        "—",
+        [["'reviews/' + value('review-id')","'GET'","None","False","None","False"],[],[]],
+        [["review_ui","reviews","button",["'再現する'"],[["preserve_on_error","True"],["validate","True"]],[]]]
+      ]
+    ]
+  },
+  "ui.document_hits POST /api/search": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "文書・全画面の検索欄",
+        "検索・画面遷移中読込",
+        "search_api_search_post",
+        "本人が閲覧できる公開版の節",
+        "hits",
+        "—",
+        [["'search'","'POST'","{'query': query}","False","None","False"],[],[]],
+        []
+      ]
+    ]
+  },
+  "ui.public_document GET /api/documents/{key}": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "文書",
+        "詳細・引用への遷移時読込",
+        "doc_read_api_documents__key__get",
+        "本人が閲覧できる公開版または作業版、節を含む",
+        "view",
+        "—",
+        [["'documents/' + key + suffix","'GET'","None","False","None","False"],[["Try","body"]],["suffix = '?revision=' + params['revision'] if 'revision' in params else ''","suffix += ('&' if suffix else '?') + 'source=検索'"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/access-requests": {
+    "status": "automatic",
+    "calls": [
+      [
+        "閲覧申請・操作履歴",
+        "画面遷移時の自動読込",
+        "requests_api_access_requests_get",
+        "申請者または対象の承認担当",
+        "access_work",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and page == '操作履歴' and params.get('board') and (not next_page['denied'])",
+        [["'access-requests'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","body","page == '操作履歴'"],["If","body","params.get('board') and (not next_page['denied'])"]],[]],
+        []
+      ],
+      [
+        "閲覧申請・操作履歴",
+        "画面遷移時の自動読込",
+        "requests_api_access_requests_get",
+        "申請者または対象の承認担当",
+        "next_page['requests']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and not (page == '操作履歴') and page == '閲覧申請'",
+        [["'access-requests'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","else","page == '操作履歴'"],["If","body","page == '閲覧申請'"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/activity": {
+    "status": "automatic",
+    "calls": [
+      [
+        "操作履歴",
+        "画面遷移時の自動読込",
+        "activity_list_api_activity_get",
+        "本人または所属内の監査担当・管理者",
+        "history_rows",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and page == '操作履歴' and not (scope not in ('self', 'organization') or (scope == 'organization' and (not (me['admin'] or me['auditor']))))",
+        [["'activity?scope=' + scope","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","body","page == '操作履歴'"],["If","else","scope not in ('self', 'organization') or (scope == 'organization' and (not (me['admin'] or me['auditor'])))"]],["scope = params.get('scope', 'self')"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/approval-policy": {
+    "status": "automatic",
+    "calls": [
+      [
+        "メタデータ・承認設定",
+        "画面遷移時の自動読込",
+        "approval_policy_api_approval_policy_get",
+        "管理者",
+        "next_page['policy']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and not (page == '操作履歴') and not (page == '閲覧申請') and page in ('組織', 'メタデータ・承認設定') and page == 'メタデータ・承認設定'",
+        [["'approval-policy'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","else","page == '操作履歴'"],["If","else","page == '閲覧申請'"],["If","body","page in ('組織', 'メタデータ・承認設定')"],["If","body","page == 'メタデータ・承認設定'"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/catalog": {
+    "status": "automatic",
+    "calls": [
+      [
+        "全画面共通",
+        "画面遷移時の自動読込",
+        "catalog_page_api_catalog_get",
+        "本人に公開された文書の一覧・現在の引用資格の範囲のみ",
+        "catalog",
+        "citation and supported",
+        [["'catalog?number=1'","'GET'","None","False","None","False"],[["If","body","citation"],["Try","handlers"],["except","ResourceUnavailable",""],["If","body","supported"]],[]],
+        []
+      ],
+      [
+        "全画面共通",
+        "画面遷移時の自動読込",
+        "catalog_page_api_catalog_get",
+        "本人に公開された文書の一覧・現在の引用資格の範囲のみ",
+        "catalog",
+        "supported",
+        [["'catalog?' + urlencode(options)","'GET'","None","False","None","False"],[["If","body","supported"]],["options = [('references', ref) for ref in sorted(references)]"]],
+        []
+      ],
+      [
+        "全画面共通",
+        "画面遷移時の自動読込",
+        "catalog_page_api_catalog_get",
+        "本人に公開された文書の一覧・現在の引用資格の範囲のみ",
+        "section_page",
+        "supported and paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))",
+        [["'catalog?' + urlencode({'view': 'workspace' if page == '編集・承認' else 'metrics', 'number': requested})","'GET'","None","False","None","False"],[["If","body","supported"],["If","body","paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))"]],["requested = max(1, int(raw_number)) if raw_number.isdecimal() and len(raw_number) <= 8 else 1"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/documents": {
+    "status": "automatic",
+    "calls": [
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "(public, work)",
+        "citation and not (supported)",
+        [["'documents'","'GET'","None","False","None","False"],[["If","body","citation"],["Try","handlers"],["except","ResourceUnavailable",""],["If","else","supported"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "(public, work)",
+        "citation and not (supported)",
+        [["'documents?workspace=true'","'GET'","None","False","None","False"],[["If","body","citation"],["Try","handlers"],["except","ResourceUnavailable",""],["If","else","supported"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "(public, work)",
+        "not (supported)",
+        [["'documents'","'GET'","None","False","None","False"],[["If","else","supported"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "(public, work)",
+        "not (supported)",
+        [["'documents?workspace=true'","'GET'","None","False","None","False"],[["If","else","supported"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "next_page['docs']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and page == '閲覧状況'",
+        [["'documents'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","body","page == '閲覧状況'"],["IfExp","else","section_page is not None"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "work",
+        "supported and not (paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))) and not (page == '編集・承認') and page == '操作履歴' and params.get('board')",
+        [["'documents?workspace=true'","'GET'","None","False","None","False"],[["If","body","supported"],["If","else","paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))"],["If","else","page == '編集・承認'"],["If","body","page == '操作履歴' and params.get('board')"]],[]],
+        []
+      ],
+      [
+        "編集・承認・閲覧状況／旧APIの全画面互換",
+        "画面遷移時の自動読込",
+        "documents_api_documents_get",
+        "本人が閲覧できる公開版または作業版",
+        "work",
+        "supported and not (paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))) and page == '編集・承認'",
+        [["'documents?workspace=true' + ('&document=' + key if key and valid_detail(page, key, params) else '')","'GET'","None","False","None","False"],[["If","body","supported"],["If","else","paged_view and (not key) and (page in ('編集・承認', '閲覧状況'))"],["If","body","page == '編集・承認'"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/groups": {
+    "status": "automatic",
+    "calls": [
+      [
+        "全画面共通",
+        "画面遷移時の自動読込",
+        "groups_api_groups_get",
+        "本人に表示可能な所属先",
+        "(me, groups)",
+        "—",
+        [["'groups'","'GET'","None","False","None","False"],[],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/inquiry-threads": {
+    "status": "automatic",
+    "calls": [
+      [
+        "操作履歴",
+        "画面遷移時の自動読込",
+        "inquiry_threads_api_inquiry_threads_get",
+        "本人・運営担当者。回答と経緯は本人または現在の担当者のみ",
+        "inquiries",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and page == '操作履歴' and params.get('board') and (not next_page['denied'])",
+        [["'inquiry-threads'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","body","page == '操作履歴'"],["If","body","params.get('board') and (not next_page['denied'])"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/me": {
+    "status": "automatic",
+    "calls": [
+      [
+        "全画面共通",
+        "画面遷移時の自動読込",
+        "me_api_me_get",
+        "認証した本人",
+        "(me, groups)",
+        "—",
+        [["'me?catalog=true'","'GET'","None","False","None","False"],[],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/messages": {
+    "status": "automatic",
+    "calls": [
+      [
+        "公開通知",
+        "画面遷移時の自動読込",
+        "messages_list_api_messages_get",
+        "現在の所属と要対応状況に応じた本人の通知",
+        "next_page['feed']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and page == '公開通知'",
+        [["'messages'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","body","page == '公開通知'"],["Try","body"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/metadata": {
+    "status": "automatic",
+    "calls": [
+      [
+        "組織・メタデータ・承認設定",
+        "画面遷移時の自動読込",
+        "metadata_api_metadata_get",
+        "認証済み利用者",
+        "next_page['fields']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and not (page == 'レビュー') and not (page == '操作履歴') and not (page == '閲覧申請') and page in ('組織', 'メタデータ・承認設定')",
+        [["'metadata'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","else","page == 'レビュー'"],["If","else","page == '操作履歴'"],["If","else","page == '閲覧申請'"],["If","body","page in ('組織', 'メタデータ・承認設定')"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/notices": {
+    "status": "automatic",
+    "calls": [
+      [
+        "公開通知",
+        "画面遷移時の自動読込",
+        "notices_api_notices_get",
+        "本人が閲覧できる公開版",
+        "next_page['docs']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and page == '公開通知'",
+        [["'notices?' + urlencode(dict(after=next_page['cursor'], limit=11))","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","body","page == '公開通知'"]],["next_page = dict(page=page, view=None, roster=None, change_preview=None, feed=None, feed_load_failed=False, bulletin=None, profile=None, personal=None, use_personal=False, versions=None, usage=None, audit_view=None, audit_filters={}, audit_input={}, audit_open=False, result=None, message='', query='', metadata_filter='', groups=groups, projects=projects, sections=sections, spaces=spaces, docs=[], catalog_page=None, section_page=section_page, dirty=False, number=1, guide_role=params.get('role', ''), denied=False, reader_excerpt=None, reader_native=None, reader_focus=None, restore_list_link=None)","next_page['docs'] = filtered","next_page['result'] = [hit for hit in hits if (hit['document'], hit['revision']) in permitted]","next_page['number'] = number","next_page['docs'] = work","next_page['cursor'] = params.get('after', '')","next_page['docs'] = await request('notices?' + urlencode(dict(after=next_page['cursor'], limit=11)))"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/rules": {
+    "status": "automatic",
+    "calls": [
+      [
+        "レビュー",
+        "画面遷移時の自動読込",
+        "rules_api_rules_get",
+        "規程のプロジェクト所属者",
+        "next_page['rules']",
+        "not (page not in [p for pages in sections.values() for p in pages]) and not (page == '文書' and (not key)) and not (page == '編集・承認') and not (page == '公開通知') and not (page == '閲覧状況') and page == 'レビュー'",
+        [["'rules'","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","else","page == '文書' and (not key)"],["If","else","page == '編集・承認'"],["If","else","page == '公開通知'"],["If","else","page == '閲覧状況'"],["If","body","page == 'レビュー'"]],[]],
+        []
+      ]
+    ]
+  },
+  "ui.visit GET /api/shelf": {
+    "status": "automatic",
+    "calls": [
+      [
+        "文書",
+        "画面遷移時の自動読込",
+        "personal_shelf_api_shelf_get",
+        "本人の履歴・お気に入りのうち現在も閲覧可能な文書",
+        "candidates",
+        "not (page not in [p for pages in sections.values() for p in pages]) and page == '文書' and (not key) and not (plain) and shelf in ('お気に入り', '最近')",
+        [["'shelf?kind=' + shelf","'GET'","None","False","None","False"],[["If","else","page not in [p for pages in sections.values() for p in pages]"],["If","body","page == '文書' and (not key)"],["If","else","plain"],["If","body","shelf in ('お気に入り', '最近')"]],["tag = query = shelf = space = ''"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit.load_detail GET /api/documents/{key}": {
+    "status": "automatic",
+    "calls": [
+      [
+        "編集・承認",
+        "画面遷移時の自動読込・作成確定後に同じ文書を開く復帰",
+        "doc_read_api_documents__key__get",
+        "本人が閲覧できる公開版または作業版、節を含む",
+        "view",
+        "key and (not destination['denied']) and not (not valid_detail(page, key, params)) and not (page == '閲覧申請') and page == '編集・承認' and not (not row['revision'])",
+        [["'documents/' + key + '?workspace=true' + revision_arg","'GET'","None","False","None","False"],[["If","body","key and (not destination['denied'])"],["If","else","not valid_detail(page, key, params)"],["Try","body"],["If","else","page == '閲覧申請'"],["If","body","page == '編集・承認'"],["If","else","not row['revision']"]],["revision_arg = '&revision=' + params['revision'] if params.get('revision') else ''"]],
+        []
+      ]
+    ]
+  },
+  "ui.visit.load_detail GET /api/documents/{key}/personal-draft": {
+    "status": "automatic",
+    "calls": [
+      [
+        "編集・承認",
+        "画面遷移時の自動読込・作成確定後に同じ文書を開く復帰",
+        "draft_read_api_documents__key__personal_draft_get",
+        "現在編集できる本人のみ",
+        "destination['personal']",
+        "key and (not destination['denied']) and not (not valid_detail(page, key, params)) and not (page == '閲覧申請') and page == '編集・承認' and destination['view'].get('editable', True)",
+        [["'documents/' + key + '/personal-draft'","'GET'","None","False","None","False"],[["If","body","key and (not destination['denied'])"],["If","else","not valid_detail(page, key, params)"],["Try","body"],["If","else","page == '閲覧申請'"],["If","body","page == '編集・承認'"],["If","body","destination['view'].get('editable', True)"]],[]],
+        []
+      ]
+    ]
+  },
+  "workspace.change_publication POST /api/documents/{key}/publication": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動送信",
+        "publication_control_api_documents__key__publication_post",
+        "文書の管理担当",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + settings['id'] + '/publication'","'POST'","dict(action=action, expected=settings['sequence'])","False","None","False"],[],[]],
+        [["workspace","edit_page","button",["action","settings_doc","action"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["If","body","doc.get('can_configure')"],["For","body","action","('再公開' if settings_doc.get('paused') else '掲載停止', '受付再開' if settings_doc.get('closed') else '受付停止')"]]]]
+      ]
+    ]
+  },
+  "workspace.commit_admin_change POST /api/organization-changes": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "commit_change_api_organization_changes_post",
+        "管理者、影響確認の受領票が必要",
+        "式／戻り値不使用",
+        "—",
+        [["'organization-changes'","'POST'","{'change': command, 'receipt': impact['receipt']}","False","None","False"],[["Try","body"]],[]],
+        [["workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
+      ]
+    ]
+  },
+  "workspace.commit_admin_change POST /api/organization-changes/preview": {
+    "status": "support",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "preview_change_api_organization_changes_preview_post",
+        "管理者",
+        "state['change_preview']",
+        "—",
+        [["'organization-changes/preview'","'POST'","command","False","None","False"],[["Try","handlers"],["except","StaleDecision",""],["Try","body"]],[]],
+        [["workspace","change_controls","button",["'変更を確定'"],[],[["If","body","(item := state.get('change_preview'))"]]]]
+      ]
+    ]
+  },
+  "workspace.created_document POST /api/documents": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "文書作成・Markdown取込の手動送信、確定後は再送しない",
+        "doc_new_api_documents_post",
+        "プロジェクト所属者",
+        "obj",
+        "—",
+        [["'documents'","'POST'","proposed","False","None","False"],[["Try","body"]],["proposed = {'project': project, **conditions()}"]],
+        []
+      ]
+    ]
+  },
+  "workspace.invite_person POST /api/invitations": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "invite_member_api_invitations_post",
+        "管理者",
+        "式／戻り値不使用",
+        "—",
+        [["'invitations'","'POST'","body","False","None","False"],[],["body = {key: value('invite-' + key) for key in ('email', 'name', 'display_name')}"]],
+        [["workspace","organizations","button",["'招待を送る'"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","state['me']['admin']"]]]]
+      ]
+    ]
+  },
+  "workspace.load_profile GET /api/profile": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動読込",
+        "my_profile_api_profile_get",
+        "利用中の本人の氏名と表示名、明示取得時の確認済み連絡先",
+        "state['profile']",
+        "—",
+        [["'profile'","'GET'","None","False","None","False"],[],[]],
+        [["workspace","organizations","button",["'自分のプロフィールを確認'"],[],[["If","body","group is None"]]]]
+      ]
+    ]
+  },
+  "workspace.load_profile_contact GET /api/profile": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "組織",
+        "本人の確認済み連絡先を手動読込",
+        "my_profile_api_profile_get",
+        "利用中の本人の氏名と表示名、明示取得時の確認済み連絡先",
+        "state['profile']",
+        "—",
+        [["'profile?contact=true'","'GET'","None","False","None","False"],[["Try","body"]],[]],
+        [["workspace","organizations","button",["'確認済みの連絡先を確認'"],[],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
+      ]
+    ]
+  },
+  "workspace.personal_request PUT /api/documents/{key}/personal-draft": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "下書きの手動保存と同一要求の再送",
+        "draft_store_api_documents__key__personal_draft_put",
+        "現在編集できる本人、同一世代のみ",
+        "saved",
+        "—",
+        [["'documents/' + key + '/personal-draft'","'PUT'","body","False","None","False"],[["Try","body"]],[]],
+        []
+      ]
+    ]
+  },
+  "workspace.preview_admin_change POST /api/organization-changes/preview": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動確認",
+        "preview_change_api_organization_changes_preview_post",
+        "管理者",
+        "impact",
+        "—",
+        [["'organization-changes/preview'","'POST'","command","False","None","False"],[],["command = {'action': action, 'target': value('change-target')}","command['parent'] = value('change-parent')"]],
+        [["workspace","change_controls","button",["'影響範囲を確認'"],[["cancel","True"],["validate","True"]],[]]]
+      ]
+    ]
+  },
+  "workspace.save POST /api/documents/{key}/revisions": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動送信",
+        "revision_api_documents__key__revisions_post",
+        "文書の編集担当",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + doc['id'] + '/revisions'","'POST'","{'expected': doc['sequence'], 'title': validate_title(value('title'), TITLE_MAX), 'reason': value('revision-reason') or None, 'sections': draft, **({'spreadsheet': native[1]} if native else {}), 'expected_route': view.get('publication_route'), 'attachments': attachments, 'cover_attachment': str(document.getElementById('cover-attachment').value) or None, 'metadata': selected('doc-metadata')}","False","None","False"],[],["view = state['view']","doc = view['settings']","native = submission_data(value('body'), doc['id'])","draft = native[0] if native else sections(value('body'))","attachments = await collect_attachments(submitting=True)"]],
+        []
+      ]
+    ]
+  },
+  "workspace.save_group POST /api/groups": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "group_new_api_groups_post",
+        "設定種別・親所属の作成条件を満たす利用者",
+        "式／戻り値不使用",
+        "—",
+        [["'groups' + ('/' + key if key else '')","'PUT' if key else 'POST'","payload","False","None","False"],[],["key = existing.get('id', '')","payload = {'kind': existing['kind'] if key else value('kind'), 'name': value('name'), 'parent': existing['parent'] if key else value('parent') or None, 'leaders': words('leaders'), 'members': words('members'), 'viewers': selected('viewers'), 'steps': route_value('step-order'), 'access_steps': route_value('access-order'), 'auto_values': selected('auto-values'), 'expected': existing.get('generation', 0)}"]],
+        [["workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
+      ]
+    ]
+  },
+  "workspace.save_group PUT /api/groups/{key}": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "group_edit_api_groups__key__put",
+        "管理者または所属先のリーダー",
+        "式／戻り値不使用",
+        "—",
+        [["'groups' + ('/' + key if key else '')","'PUT' if key else 'POST'","payload","False","None","False"],[],["key = existing.get('id', '')","payload = {'kind': existing['kind'] if key else value('kind'), 'name': value('name'), 'parent': existing['parent'] if key else value('parent') or None, 'leaders': words('leaders'), 'members': words('members'), 'viewers': selected('viewers'), 'steps': route_value('step-order'), 'access_steps': route_value('access-order'), 'auto_values': selected('auto-values'), 'expected': existing.get('generation', 0)}"]],
+        [["workspace","organizations","button",["'保存'","group"],[["cancel","True"],["validate","lambda: group_input_validation(group)"]],[]]]
+      ]
+    ]
+  },
+  "workspace.save_profile PUT /api/profile": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動送信",
+        "save_profile_api_profile_put",
+        "利用中の本人、読込時と同じ世代のみ",
+        "式／戻り値不使用",
+        "—",
+        [["'profile'","'PUT'","dict(expected=profile['generation'], name=value('my-name'), display_name=value('my-display'))","False","None","False"],[],[]],
+        [["workspace","organizations","button",["'プロフィールを保存'","profile"],[["cancel","True"],["validate","True"]],[["If","body","group is None"],["If","body","(profile := state.get('profile'))"]]]]
+      ]
+    ]
+  },
+  "workspace.settings POST /api/documents/{key}/approval-preview": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動確認・送信",
+        "approval_preview_api_documents__key__approval_preview_post",
+        "文書の管理担当本人、他の申請者は管理者だけが試行可能",
+        "式／戻り値不使用",
+        "any((isinstance(stage, dict) for name in ('steps', 'access_steps') for stage in proposed[name]))",
+        [["'documents/' + doc['id'] + '/approval-preview'","'POST'","{'applicant': state['me']['subject'], 'settings': settings_body}","False","None","False"],[["If","body","any((isinstance(stage, dict) for name in ('steps', 'access_steps') for stage in proposed[name]))"]],["doc = state['view']['settings']","settings_body = {'project': doc['project'], 'expected': doc['sequence'], **proposed}"]],
+        [["workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
+      ]
+    ]
+  },
+  "workspace.settings PUT /api/documents/{key}/settings": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動確認・送信",
+        "doc_settings_api_documents__key__settings_put",
+        "文書の管理担当",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + doc['id'] + '/settings'","'PUT'","settings_body","False","None","False"],[],["doc = state['view']['settings']","settings_body = {'project': doc['project'], 'expected': doc['sequence'], **proposed}"]],
+        [["workspace","edit_page","button",["'条件を更新'"],[["cancel","True"],["validate","True"]],[["If","body","doc"]]]]
+      ]
+    ]
+  },
+  "workspace.show_archived_version GET /api/documents/{key}/versions/{revision}": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "公開済み履歴の固定版を明示選択・再読込",
+        "archived_version_api_documents__key__versions__revision__get",
+        "現在の編集担当、同じ文書の実公開履歴にある固定版のみ",
+        "state['history_detail']",
+        "—",
+        [["'documents/' + key + '/versions/' + revision","'GET'","None","False","None","False"],[],[]],
+        [["workspace","edit_page","button",["'この公開版の内容を確認'","settings_doc['id']","version['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"],["For","body","version","state.get('versions') or []"]]]]
+      ]
+    ]
+  },
+  "workspace.show_roster GET /api/groups/{key}/members": {
+    "status": "pending",
+    "calls": [
+      [
+        "組織",
+        "手動読込",
+        "group_members_api_groups__key__members_get",
+        "管理者、所属者または所属先の管理担当",
+        "state['roster']",
+        "—",
+        [["'groups/' + key + f'/members?offset={offset}&limit=21'","'GET'","None","False","None","False"],[],[]],
+        [["workspace","organizations","button",["'名簿の前へ'","g['id']","offset - 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","offset"]]],["workspace","organizations","button",["'名簿の次へ'","g['id']","offset + 20"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"],["If","body","state.get('roster') and state['roster'][0] == g['id']"],["If","body","len(people) > 20"]]],["workspace","organizations","button",["'所属一覧'","g['id']"],[],[["If","body","group is None"],["For","body","g","state['groups']"],["If","body","g.get('can_list_members')"]]]]
+      ]
+    ]
+  },
+  "workspace.show_versions GET /api/documents/{key}/versions": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動読込",
+        "public_history_api_documents__key__versions_get",
+        "編集担当、確定した公開版のみ",
+        "state['versions']",
+        "—",
+        [["'documents/' + key + '/versions'","'GET'","None","False","None","False"],[],[]],
+        [["workspace","edit_page","button",["'公開履歴を確認'","settings_doc['id']"],[],[["If","body","doc"],["If","body","settings_doc['published']"]]]]
+      ]
+    ]
+  },
+  "workspace.try_approval_route POST /api/documents/{key}/approval-preview": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動確認",
+        "approval_preview_api_documents__key__approval_preview_post",
+        "文書の管理担当本人、他の申請者は管理者だけが試行可能",
+        "result",
+        "—",
+        [["'documents/' + doc['id'] + '/approval-preview'","'POST'","{'applicant': applicant, 'settings': {'project': doc['project'], 'expected': doc['sequence'], **proposed}}","False","None","False"],[],["doc = state['view']['settings']","proposed = conditions()","applicant = value('approval-preview-applicant')"]],
+        [["workspace","approval_preview_controls.try_route","perform",["()","event.currentTarget"],[["keep_view","True"]],[["If","body","validation(event.currentTarget.parentElement) and validation(document.getElementById('document-settings'))"]]]]
+      ]
+    ]
+  },
+  "workspace.vote POST /api/documents/{key}/votes": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動送信",
+        "vote_api_documents__key__votes_post",
+        "現在段の担当者、自己承認不可",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + doc['document'] + '/votes'","'POST'","{'revision': doc['id'], 'accept': accept, 'expected': doc['settings']['sequence'], 'reason': reason, **selected_stage(doc['progress'], 'publication-stage')}","False","None","False"],[["Try","body"]],["doc = state['view']","reason = None if accept else value('vote-reason').strip()"]],
+        [["workspace","edit_page","button",["'この版を承認'","True"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]],["workspace","edit_page","button",["'差し戻す'","False"],[["preserve_on_error","True"],["validate_inline","'vote-reason'"]],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc.get('progress', {}).get('can_vote') and (not doc.get('actions_stale'))"]]]]
+      ]
+    ]
+  },
+  "workspace.withdraw_submission POST /api/documents/{key}/withdrawal": {
+    "status": "pending",
+    "calls": [
+      [
+        "編集・承認",
+        "手動送信",
+        "withdraw_publication_api_documents__key__withdrawal_post",
+        "現在も編集権を持つ提出者本人、承認待ちの版のみ",
+        "式／戻り値不使用",
+        "—",
+        [["'documents/' + doc['document'] + '/withdrawal'","'POST'","{'expected': doc['settings']['sequence']}","False","None","False"],[["Try","body"]],[]],
+        [["workspace","edit_page","button",["'公開申請を取り下げる'","doc"],[],[["If","body","doc"],["If","body","doc.get('id')"],["If","body","doc['author'] == state['me']['subject'] and doc['status'] == '承認待ち' and doc.get('editable') and (not doc.get('actions_stale'))"]]]]
+      ]
+    ]
+  }
+}
