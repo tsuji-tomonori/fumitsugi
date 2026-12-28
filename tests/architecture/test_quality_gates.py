@@ -364,6 +364,7 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "新規単体欠測",
         "本番編集許可欠測",
         "機能証跡欠測",
+        "分割撮影単体欠測",
         "下書き再送証跡単体欠測",
         "下書き再送証跡全体欠測",
         "新規個別分岐不足",
@@ -585,6 +586,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/provenance_coverage.py",
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/portal_shards.py",
         "packages/tools/ci/core_capture.py",
         "packages/tools/design_docs.py",
         "packages/tools/testing/http_trace.py",
@@ -641,6 +643,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
                 del package_files[tools]
             if scenario == "本番編集許可欠測":
                 del package_files["packages/backend/src/native_activation.py"]
+            if scenario == "分割撮影単体欠測":
+                del package_files["packages/tools/ci/portal_shards.py"]
             if scenario == "機能証跡欠測":
                 del package_files["packages/tools/ci/feature_receipt.py"]
             if scenario == "下書き再送証跡単体欠測":
@@ -677,8 +681,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (9990, 11100),
-            "branch": (9435, 11100),
+            "line": (10080, 11200),
+            "branch": (9520, 11200),
         }
         import runpy
         import sys
@@ -706,10 +710,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 9989/11100",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 10079/11200",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",
+            "分割撮影単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*portal_shards.py",
             "機能証跡欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*feature_receipt.py",
             "下書き再送証跡単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
             "下書き再送証跡全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
