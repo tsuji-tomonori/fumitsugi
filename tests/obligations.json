@@ -499,7 +499,7 @@
     "QA-552": ["tests/architecture/test_sql_meaning.py::test_sql_projection", 1, 12, 2, "340622695cfa497ec3eb4b725be3b4c438429f4fd03170e17873c5cb2fa7ef8f"],
     "QA-553": ["tests/architecture/test_sql_meaning.py::test_sql_model_errors", 1, 1, 11, "4dcecb941d713c1eb23f756b8e9879e971f5d1c6c7576b1f9be7d0101d12bd6e"],
     "QA-554": ["tests/architecture/test_sql_meaning.py::test_sql_proof_receipt", 1, 8, 11, "37fac58423cf7d379aff50da7c135e055365f761c9aec65b2ecf7b7a1395eb08"],
-    "QA-555": ["tests/architecture/test_tutorial.py::test_tutorial_privacy", 1, 12, 6, "e4fe4ce70571864418ba4646c284d5922bb4cc2ab1006e38cd085fccdc7e5d48"],
+    "QA-555": ["tests/architecture/test_tutorial.py::test_tutorial_privacy", 1, 15, 9, "346c2c5d362bb281c6802a58490cda4f653243d88bd28a1cb8483a92273f7159"],
     "QA-556": ["tests/architecture/test_tutorial.py::test_tutorial_manifest", 1, 7, 4, "016479152ccda99531846bc2991e64ea609c5688f66fc654399e6f662e30c608"],
     "QA-557": ["tests/architecture/test_tutorial.py::test_tutorial_decode", 1, 9, 5, "49608ecb1b7b90ceb2985a52ae6c96c129110a3c1294b85e67d9290cb55f3448"],
     "UI-001": ["tests/architecture/test_portal.py::test_required_fields_match_models", 1, 14, 0, "19a8eefb258d835472f3b430e40e58dbde58a1a9e6f1d8bcdb80258c130bb46e"],
