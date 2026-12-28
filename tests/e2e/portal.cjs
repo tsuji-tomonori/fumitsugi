@@ -602,7 +602,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       steps:[],auto_values:[]};
     assert.deepEqual(createPayload,[expectedCreate,expectedCreate]);
     await page.locator("#doc-metadata").selectOption({label:"運用"});
-    assert.equal(await page.locator("#title").evaluate(el => el.required), true);
+    const titleRequired=await page.locator("#title").evaluate(el=>el.required);
+    assert.equal(titleRequired,true,"[title-required-dom]");
     const titleField = page.locator("#title");
     // 題名だけの必須・ARIA検証では、独立した本文契約を満たす有効な節を先に入力する。
     await page.locator("#body").fill("## 運用\n運用手順");
@@ -691,6 +692,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByText("「公開へ」から確定すると、承認なしですぐに公開されます。下書き保存では公開されません。",{exact:true}).waitFor();
     await take(27,"#preview-content");
     await page.locator("#files").setInputFiles({name:"手順.txt",mimeType:"text/plain",buffer:Buffer.from("復旧手順")});
+    assert.equal(await page.getByRole("button",{name:"公開へ",exact:true}).count(),1);
     await capture("preview", page.locator("#preview"));
     await page.route("**/revisions", route => route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({detail:"別の更新を確認してください。"})}), {times:1});
     await submitPublication(page);

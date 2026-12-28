@@ -116,11 +116,13 @@ module.exports=async function knowledge(browser,portal,guideCapture){
     await body.fill("## 説明\n中止 立案");
     await suggest.click();
     await editor.getByText("登録済みの分類に一致する候補はありません。",{exact:true}).waitFor();
-    assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[]);
+    const excludedIds=await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value));
+    assert.deepEqual(excludedIds,[],"[dictionary-excluded-selection]");
     await body.fill("## 説明\nＰＬＡＮ１００");
     await suggest.click();
     await editor.locator("#suggestion-result").filter({hasText:"合成企画"}).waitFor();
-    assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[first.id]);
+    const suggestedIds=await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value));
+    assert.deepEqual(suggestedIds,[first.id],"[dictionary-allowed-selection]");
     assert.equal(await picker.locator("option[value='"+second.id+"']").count(),0);
     if(guideCapture) await guideCapture(editor,"100-dictionary-scope",editor.locator("#suggestion-result"));
     await editor.close();

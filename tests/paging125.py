@@ -33,6 +33,7 @@ def count_versions(cursor, statement, args, rows, bytes_, query_rows=None, query
             store.CATALOG_KEYS_SQLITE: "page-key",
             store.CATALOG_REVERSE_KEYS_SQLITE: "page-key",
             store.CATALOG_REFERENCE_KEYS_SQLITE: "reference-key",
+            store.CATALOG_METADATA_SQLITE: "metadata-key",
             "SELECT id,version FROM entries WHERE kind='group' ORDER BY id": "group-key",
         }
         if statement in names:
@@ -254,6 +255,7 @@ def sql_dialect():
         CATALOG_COUNTS_DSQL,
         CATALOG_DSQL,
         CATALOG_KEYS_DSQL,
+        CATALOG_METADATA_DSQL,
         CATALOG_REFERENCE_KEYS_DSQL,
         CATALOG_REVERSE_KEYS_DSQL,
         CATALOG_SUMMARY_DSQL,
@@ -300,6 +302,13 @@ def sql_dialect():
     conn.execute.assert_called_once_with(
         CATALOG_REFERENCE_KEYS_DSQL.replace("?", "%s"),
         (json.dumps(membership), json.dumps(membership), json.dumps(membership)),
+    )
+    assert "x' OR TRUE" not in conn.execute.call_args.args[0]
+    conn.reset_mock()
+    assert board.catalog_metadata("rev", membership, membership[0]) == {}
+    conn.execute.assert_called_once_with(
+        CATALOG_METADATA_DSQL.replace("?", "%s"),
+        (membership[0], json.dumps(membership)),
     )
     assert "x' OR TRUE" not in conn.execute.call_args.args[0]
     return True

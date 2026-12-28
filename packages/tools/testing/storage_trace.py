@@ -75,7 +75,10 @@ def native_operation(statement):
         page_keys = page_keys.replace(re.escape("kind='doc'"), "kind='(doc)'")
         reference_keys = re.escape(SQL_CONSTANTS["CATALOG_REFERENCE_KEYS_SQLITE"]).replace(r"\?", quoted, 3)
         reference_keys = reference_keys.replace(re.escape("kind='doc'"), "kind='(doc)'")
+        metadata = re.escape(SQL_CONSTANTS["CATALOG_METADATA_SQLITE"]).replace(r"\?", quoted, 2)
+        metadata = metadata.replace(re.escape("kind='rev'"), "kind='(rev)'")
         patterns = (
+            metadata,
             reference_keys,
             counts,
             page_keys,
@@ -179,6 +182,7 @@ class Observer:
                 "catalog_counts",
                 "catalog_keys",
                 "catalog_reference_keys",
+                "catalog_metadata",
                 "prefetch",
                 "document_audit",
                 "indexed_audit",

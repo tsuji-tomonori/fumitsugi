@@ -2,6 +2,7 @@
 
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import require
+from packages.backend.src.native_evidence import fixed_publication
 
 
 def stable_read(wiki, fetch):
@@ -40,6 +41,18 @@ def full_documents(wiki, documents):
         )
         result.append(current)
     return result
+
+
+def metadata_candidates(wiki, docs, tag):
+    if any(not isinstance(doc["published"], str) for doc in docs):
+        return docs  # 旧原本の型異常はSQLの型変換で別の版に結び付けない。
+    revisions = wiki.db.catalog_metadata("rev", (doc["published"] for doc in docs), tag)
+    # 正常な公開版で分類不一致の場合だけ除外する。欠落・破損は従来の正本照合で拒否する。
+    return [
+        doc
+        for doc in docs
+        if (row := revisions.get(doc["published"])) is None or row["candidate"] or not fixed_publication(doc, row)
+    ]
 
 
 def window_page(wiki, number, metadata, space, references, *, view="public", projection=True):
@@ -93,13 +106,18 @@ def window_page(wiki, number, metadata, space, references, *, view="public", pro
                 target = pending if (row.get("progress") or {}).get("can_vote") else others
                 target.append(row)
         if metadata:
-            wiki.db.prefetch("rev", (doc["published"] for doc in filtered))
+            candidates = (
+                metadata_candidates(wiki, filtered, metadata) if projection and view != "workspace" else filtered
+            )
+            candidate_ids = {doc["id"] for doc in candidates}
+            wiki.db.prefetch("rev", (doc["published"] for doc in candidates))
             wiki.db.prefetch("access", (wiki.access_id(doc) for doc in filtered if wiki.requires_access(doc)))
             filtered = [
                 doc
                 for doc in filtered
                 if wiki.visible(doc)
                 and metadata in labels
+                and doc["id"] in candidate_ids
                 and metadata in wiki.publication_record(doc).get("metadata", [])
             ]
         for doc in filtered:

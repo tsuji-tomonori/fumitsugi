@@ -635,7 +635,7 @@ WORKFLOW_CHECKPOINTS.update(
                 "authorization_gap100",
                 'assert.deepEqual(directorReq.steps,["admin"])',
                 'assert.deepEqual(staffReq.steps,["admin",delegate.id])',
-                "assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[director.id])",
+                'assert.deepEqual(selectedRoleIds,[director.id],"[conditional-auto-values-selected]")',
                 'await call("lead",path(conditional),404)',
             ),
         ),
@@ -814,8 +814,8 @@ WORKFLOW_CHECKPOINTS.update(
             (
                 "knowledge_gap100",
                 "assert.ok(visible.some(g=>g.id===first.id)&&!visible.some(g=>g.id===second.id))",
-                "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[]);",
-                "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[first.id])",
+                'assert.deepEqual(excludedIds,[],"[dictionary-excluded-selection]")',
+                'assert.deepEqual(suggestedIds,[first.id],"[dictionary-allowed-selection]")',
                 'assert.equal(await picker.locator("option[value=\'"+second.id+"\']").count(),0)',
             ),
         ),
@@ -965,7 +965,11 @@ WORKFLOW_CHECKPOINTS.update(
         "PUB-047": workflow_refs(
             (
                 "cover_reader",
-                "assert.equal((await submitted).postDataJSON().cover_attachment,name)",
+                "assert.equal(submitted.postDataJSON().cover_attachment,name)",
+                'assert.equal(saved.status(),201,"[cover-publish-current-route]")',
+                "assert.deepEqual(sentCover,{name,data:sample})",
+                'assert.equal(publicationWrites.length,1,"[cover-publish-once]")',
+                "assert.equal(pin,publishedRevision)",
                 'assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name)',
                 "assert.equal(pin,(await current.json()).id)",
                 'assert.deepEqual(await response.body(),Buffer.from(sample,"base64"))',
@@ -1048,9 +1052,10 @@ WORKFLOW_CHECKPOINTS.update(
         "UI-001": workflow_refs(
             (
                 "portal",
-                'assert.equal(await page.locator("#title").evaluate(el => el.required), true)',
+                'assert.equal(titleRequired,true,"[title-required-dom]")',
                 "assert.deepEqual(invalidWrites,[])",
                 "[schema-pattern-normal-title]",
+                "[publish-once]",
             ),
         ),
         "UI-002": workflow_refs(
@@ -1142,6 +1147,13 @@ WORKFLOW_CHECKPOINTS.update(
                 "[invite-boundary-once]",
                 "assert.deepEqual(await result.json(),accepted)",
             ),
+        ),
+        "UI-065": (
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-attachment]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-link-unselected]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-unselected]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-body-retained]"),
+            ("intake", "tests/e2e/markdown-intake.cjs", "[intake-preview-no-submit]"),
         ),
         "UI-071": workflow_refs(
             (

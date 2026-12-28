@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import zipfile
+from itertools import count
 from urllib.parse import quote
 
 from js import document, window
@@ -28,6 +29,8 @@ from spreadsheet_export import (
     text_at,
     xlsx_bytes,
 )
+
+EXPORT_OWNERS = count()
 
 
 def option(node, value, text):
@@ -158,7 +161,9 @@ class Export:
         self.save = save
         self.ready = None
         self.print_plan = None
-        self.busy = False
+        self.busy = None
+        self.generation = 0
+        self.owner = str(next(EXPORT_OWNERS))
         self.print_proxy = None
 
     def node(self, key):
@@ -168,7 +173,36 @@ class Export:
         if node := self.node("status"):
             node.textContent = text
 
+    def owns_panel(self, panel):
+        current = self.node("tools")
+        return (
+            panel is not None
+            and current is not None
+            and panel.isSameNode(current)
+            and str(panel.getAttribute("data-export-owner")) == self.owner
+        )
+
+    def active(self, ticket):
+        panel, generation, _ = ticket
+        return self.busy is ticket and generation == self.generation and self.owns_panel(panel) and panel.open
+
+    def require_current(self, ticket, config):
+        if not self.active(ticket) or self.ready is not ticket[2] or self.config() != config:
+            raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+
+    def require_approved(self, ticket, config):
+        self.require_current(ticket, config)
+        if not self.node("ack").checked:
+            raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+
+    def save_current(self, ticket, config, name, data):
+        self.require_approved(ticket, config)
+        self.save(name, data)
+
     def invalidate(self, _=None):
+        if not self.owns_panel(self.node("tools")):
+            return
+        self.generation += 1
         self.ready = None
         self.print_plan = None
         cleanup_print()
@@ -179,7 +213,21 @@ class Export:
             self.node("ack").removeAttribute("aria-invalid")
         self.status("出力条件を確認してプレビューを作成してください。")
 
+    def toggle(self, event):
+        if not self.owns_panel(event.target):
+            return
+        if not event.target.open:
+            self.invalidate()
+        elif not self.node("sheet").options.length:
+            self.switch_table()
+
+    def consent_changed(self, _):
+        if self.busy is not None:
+            self.invalidate()
+
     def switch_table(self, _=None):
+        if not self.owns_panel(self.node("tools")):
+            return
         self.invalidate()
         picker = self.node("sheet")
         picker.replaceChildren()
@@ -192,6 +240,8 @@ class Export:
         self.switch_sheet()
 
     def switch_sheet(self, _=None):
+        if not self.owns_panel(self.node("tools")):
+            return
         self.invalidate()
         for table in self.book["tables"]:
             if table["id"] == str(self.node("table").value):
@@ -265,19 +315,14 @@ class Export:
             bool(self.node("repeat").checked),
         )
 
-    async def fresh(self, config):
+    async def fresh(self, ticket, config):
         # バージョンを指定し、ブラウザーキャッシュを使わない。その場の閲覧権限と版の一致をサーバーで判定。
-        if self.node("status") is None:
-            raise ValueError("表示中の文書を開き直してください。")
+        self.require_current(ticket, config)
         view = await request(
             "documents/" + quote(self.document, safe="") + "?revision=" + quote(self.revision, safe=""), fresh=True
         )
-        if (
-            self.node("status") is None
-            or self.config() != config
-            or view["id"] != self.revision
-            or view.get("spreadsheet") is None
-        ):
+        self.require_current(ticket, config)
+        if view["id"] != self.revision or view.get("spreadsheet") is None:
             raise ValueError("版または出力条件が変わりました。プレビューからやり直してください。")
         table, sheet, area, cols, form, pivot, chart, *_ = config
         try:
@@ -296,7 +341,14 @@ class Export:
 
     def run(self, kind):
         def click(_):
-            asyncio.ensure_future(self.perform(kind))
+            panel = self.node("tools")
+            if self.busy is not None or not self.owns_panel(panel) or not panel.open:
+                return
+            if kind == "preview":
+                self.invalidate()
+            ticket = self.busy = (panel, self.generation, self.ready)
+            panel.setAttribute("aria-busy", "true")
+            asyncio.ensure_future(self.perform(kind, ticket))
 
         return click
 
@@ -322,17 +374,18 @@ class Export:
             issues.append("グラフは別のSVG画像ZIPで取得できます。印刷には画像を含めます。")
         return issues
 
-    async def perform(self, kind):
-        if self.busy:
-            return
-        self.busy = True
+    async def perform(self, kind, ticket):
+        panel, _, ready = ticket
         fresh_ok = False
+        root = None
         try:
+            if not self.active(ticket):
+                return
             config = self.config()
-            if kind != "preview" and self.ready != config:
+            if kind != "preview" and (ready is None or not panel.isSameNode(ready[0]) or ready[1] != config):
                 raise ValueError("先に同じ条件でプレビューしてください。")
             self.status("表示中の公開版と現在の閲覧権限を確認中…")
-            output = await self.fresh(config)
+            output = await self.fresh(ticket, config)
             fresh_ok = True
             try:
                 pages = print_pages(output, *config[9:])
@@ -345,28 +398,27 @@ class Export:
                 try:
                     plan = await print_plan(output, pages, self.revision)
                 except ValueError as exc:
-                    if self.config() != config:
-                        raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+                    self.require_current(ticket, config)
                     self.node("preview").replaceChildren()
                     append(self.node("preview"), "p", str(exc))
                     warnings.append(f"印刷・PDFはこの条件では実行できません。{exc}")
                 else:
-                    if self.config() != config:
-                        raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+                    self.require_current(ticket, config)
                     self.print_plan = plan
                     print_preview(self.node("preview"), output, plan, self.revision)
-                self.ready = config
+                self.ready = (panel, config)
                 self.node("issues").textContent = "\n".join(warnings)
                 self.status("対象版と出力内容を確認しました。変換内容に同意して出力してください。")
                 return
             if not self.node("ack").checked:
                 input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")
             self.node("ack").removeAttribute("aria-invalid")
+            self.require_current(ticket, config)
             name = f"公開版-{self.revision[:12]}-表"
             if kind == "csv":
-                self.save(name + ".csv", csv_bytes(output, config[7], config[8]))
+                self.save_current(ticket, config, name + ".csv", csv_bytes(output, config[7], config[8]))
             elif kind == "xlsx":
-                self.save(name + ".xlsx", xlsx_bytes(output))
+                self.save_current(ticket, config, name + ".xlsx", xlsx_bytes(output))
             elif kind == "charts":
                 if not output["charts"]:
                     raise ValueError("対象範囲から取得できるグラフ画像がありません。")
@@ -374,19 +426,26 @@ class Export:
                 with zipfile.ZipFile(stream, "w", zipfile.ZIP_STORED) as zip_:
                     for i, chart in enumerate(output["charts"], 1):
                         zip_.writestr(f"chart-{i}.svg", svg_bytes(chart))
-                self.save(name + "-画像.zip", stream.getvalue())
+                self.save_current(ticket, config, name + "-画像.zip", stream.getvalue())
             elif kind == "print":
-                if self.print_plan is None:
+                preview_plan = self.print_plan
+                if preview_plan is None:
                     raise ValueError("紙面に収まる条件へ変更し、印刷プレビューを作成してください。")
                 plan = await print_plan(output, pages, self.revision)
-                if plan != self.print_plan or self.config() != config or not self.node("ack").checked:
+                self.require_current(ticket, config)
+                if plan != preview_plan or self.print_plan is not preview_plan or not self.node("ack").checked:
                     raise ValueError("紙面または出力条件が変わりました。プレビューからやり直してください。")
                 cleanup_print()
                 root = append(document.body, "div", id="native-export-print-sheet")
                 print_preview(root, output, plan, self.revision)
                 await paper_ready(root)
+                self.require_current(ticket, config)
                 # レイアウト・画像の非同期測定後、実印刷直前にも同版・権限を確認する。
-                if await self.fresh(config) != output or self.print_plan != plan or not self.node("ack").checked:
+                if (
+                    await self.fresh(ticket, config) != output
+                    or self.print_plan is not preview_plan
+                    or not self.node("ack").checked
+                ):
                     raise ValueError("紙面または出力条件が変わりました。プレビューからやり直してください。")
                 append(
                     document.head,
@@ -400,27 +459,34 @@ class Export:
                     self.print_proxy.destroy()
                 self.print_proxy = create_proxy(cleanup_print)
                 window.addEventListener("afterprint", self.print_proxy)
+                self.require_approved(ticket, config)
                 window.print()
             else:
                 raise ValueError("出力方法を確認してください。")
             self.status("同じ公開版と現在の閲覧権限を確認し、出力を開始しました。")
         except Exception as exc:
-            if kind == "preview" or not fresh_ok:
-                self.invalidate()
-            cleanup_print()
-            self.status(str(exc) or "取得できません。文書を開き直してください。")
+            if self.active(ticket):
+                if kind == "preview" or not fresh_ok:
+                    self.invalidate()
+                cleanup_print()
+                self.status(str(exc) or "取得できません。文書を開き直してください。")
+            elif root is not None:
+                root.remove()
         finally:
-            self.busy = False
+            if self.busy is ticket:
+                self.busy = None
+                if self.owns_panel(panel):
+                    panel.setAttribute("aria-busy", "false")
 
     def controls(self):
         with t.details(
             id="native-export-tools",
             classes="panel",
-            on_toggle=lambda e: (
-                self.switch_table() if e.target.open and not self.node("sheet").options.length else None
-            ),
+            on_toggle=self.toggle,
+            data_export_owner=self.owner,
+            aria_busy="false",
         ):
-            t.summary("表の出力・印刷")
+            t.summary("表の出力・印刷", on_click=self.invalidate)
             t.p(f"{self.title} / 表示中の公開版 {self.revision}。保存データは変更しません。")
             required_label("native-export-table", "表")
             with t.select(
@@ -503,6 +569,7 @@ class Export:
                 t.input(
                     id="native-export-ack",
                     type="checkbox",
+                    on_change=self.consent_changed,
                     aria_required="true",
                     aria_describedby="native-export-status",
                 )

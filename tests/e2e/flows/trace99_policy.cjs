@@ -18,6 +18,7 @@ module.exports=async function trace99(browser,origin){
       await require("./reader_trace99.cjs")(browser,origin);
       await require("./reader_journey99.cjs")(browser,origin);
       await require("./writer_journey99.cjs")(browser,origin);
+      await require("./draft_retry99.cjs")(browser,origin);
       await require("./admin_trace99.cjs")(browser,origin);
       await require("./access_trace99.cjs")(browser,origin);
       await require("./settings_trace99.cjs")(browser,origin);

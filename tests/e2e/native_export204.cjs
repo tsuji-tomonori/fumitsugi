@@ -98,6 +98,53 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     if(mobile)await capture(page,"native-export-consent-required-320",n("status"));else await capture(page,"native-export-consent-required",n("status"));
     await n("ack").check();
     async function download(label){const event=page.waitForEvent("download");await button(label).click();const d=await event;return fs.readFileSync(await d.path())}
+    // 実GETの応答を保留して、条件を元に戻しても古い同意・処理が復活しないことを確認する。
+    const panel=n("tools"),summary=page.getByText("表の出力・印刷",{exact:true});
+    async function heldExport(label,change,{nth=1,failed=false}={}){
+      const before=downloads.length,prints=await page.evaluate(()=>window.printCalls);
+      const matcher=url=>url.pathname.endsWith("/"+resource)&&url.searchParams.has("revision");
+      let arrived,release,count=0;
+      const entered=new Promise(resolve=>{arrived=resolve}),held=new Promise(resolve=>{release=resolve});
+      const gate=async route=>{
+        if(++count!==nth)return route.continue();
+        const response=await route.fetch();arrived(response.status());await held;
+        return failed?route.fulfill({status:504,json:{detail:"古い取得処理の応答期限"}}):route.fulfill({response});
+      };
+      await page.route(matcher,gate);
+      try{
+        await button(label).click();
+        let timer;
+        try{assert.equal(await Promise.race([entered,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("出力の実GETが開始されません")),20000)})]),200)}
+        finally{clearTimeout(timer)}
+        assert.equal(await panel.getAttribute("aria-busy"),"true");
+        await change();
+        assert.equal(await n("preview").locator(".native-export-page").count(),0);
+        // 古い処理の待機中、同意の再操作と連打で新たな出力を起動しない。
+        await n("ack").click();
+        await button(label).click();
+        await button(label).click();
+        const refused=await n("status").innerText();
+        release();
+        await page.waitForFunction(()=>document.querySelector("#native-export-tools").getAttribute("aria-busy")==="false");
+        assert.equal(await n("status").innerText(),refused);
+        assert.match(refused,/プレビューを作成してください/);
+        assert.equal(await n("ack").isChecked(),false);
+        assert.equal(await n("preview").locator(".native-export-page").count(),0);
+        assert.equal(count,nth);
+        assert.equal(downloads.length,before);
+        assert.equal(await page.evaluate(()=>window.printCalls),prints);
+        assert.equal(await page.locator("#native-export-print-sheet").count(),0);
+        assert.deepEqual(writes,[]);
+      }finally{release();await page.unroute(matcher,gate)}
+    }
+    async function sameRange(){
+      const selected=await n("range").inputValue();await n("range").fill("A1");await n("range").fill(selected);
+    }
+    async function renewed(){await preview();await n("ack").check()}
+    await heldExport("Excelを取得",sameRange);await renewed();
+    await heldExport("CSVを取得",async()=>{await n("ack").uncheck()});await renewed();
+    await heldExport("出力・印刷プレビューを作成",sameRange);await renewed();
+    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
     const excel=unzipStored(await download("Excelを取得")),xml=excel["xl/worksheets/sheet1.xml"].toString("utf8");
     assert.match(xml,/<f>SUM\(B2,B3\)<\/f>/);assert.match(xml,/inlineStr/);assert.match(xml,/<mergeCell ref="A5:B5"/);assert.doesNotMatch(xml,/秘密行|秘密列|別資料/);
     const styles=excel["xl/styles.xml"].toString("utf8");assert.match(styles,/double/);assert.match(styles,/FF123456/);
@@ -160,7 +207,15 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     assert.ok(chartPlan.some(p=>p.rows.includes(mergeRow)&&p.rows.includes(mergeRow+1)),"縦結合を途中で分割しない");
     const span=n("preview").locator("[rowspan='2']").filter({hasText:"縦結合継続"});assert.equal(await span.count(),1);
     assert.equal(await span.evaluate(el=>getComputedStyle(el).borderBottomStyle),"double");
-    const images=unzipStored(await download("グラフ画像を取得"));assert.match(images["chart-1.svg"].toString("utf8"),/3500/);
+    await heldExport("グラフ画像を取得",async()=>{
+      await summary.click();await page.waitForFunction(()=>!document.querySelector("#native-export-tools").open);
+      await summary.click();await page.waitForFunction(()=>document.querySelector("#native-export-tools").open);
+    },{failed:true});await renewed();
+    await heldExport("印刷・PDFへ",sameRange,{nth:2});await renewed();
+    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    const imagesBefore=downloads.length;
+    const images=unzipStored(await download("グラフ画像を取得"));
+    assert.equal(downloads.length,imagesBefore+1);assert.match(images["chart-1.svg"].toString("utf8"),/3500/);
     if(mobile)await capture(page,"native-export-chart-download-320",button("グラフ画像を取得"));else await capture(page,"native-export-chart-download",button("グラフ画像を取得"));
     await button("印刷・PDFへ").click();await page.waitForFunction(()=>window.printCalls===2&&[...document.querySelectorAll("#native-export-print-sheet img")].length===1&&[...document.querySelectorAll("#native-export-print-sheet img")].every(i=>i.complete&&i.naturalWidth>0));
     assert.deepEqual(await layout(page.locator("#native-export-print-sheet")),chartPlan);
@@ -176,13 +231,15 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     await coverage.checkpoint("export-"+width+"-chart",page);
     // 同じ閲覧タブを残して公開版更新。古い版のダウンロードは新たに生成しない。
     const next=await api(resource+"/revisions","POST",{expected:current.sequence,title:title+" 新版",sections,spreadsheet:book},writer);current=await api(resource+"/votes","POST",{revision:next.draft,expected:next.sequence,accept:true},reviewer);
-    let before=downloads.length;await button("Excelを取得").click();await n("status").getByText(/参照|版|取得/).last().waitFor();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);
+    let before=downloads.length;const staleResponse=page.waitForResponse(r=>r.url().includes(resource+"?revision="));
+    await button("Excelを取得").click();assert.equal((await staleResponse).status(),404);await n("status").getByText(/参照|版|取得/).last().waitFor();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);
     await coverage.checkpoint("export-"+width+"-stale",page);
     if(mobile)await capture(page,"native-export-stale-320",n("status"));else await capture(page,"native-export-stale",n("status"));
     await page.reload();await openExport();await n("range").fill("A1:D2");await preview();await n("ack").check();
     const noAccess=await api("groups","POST",{kind:"部署",name:"限定 "+width,leaders:["reviewer"],members:["writer"]});
     await api(resource+"/settings","PUT",{project:group.id,steps:["project_leader"],viewers:[noAccess.id],expected:current.sequence},writer);
-    before=downloads.length;await button("印刷・PDFへ").click();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);assert.equal(await page.evaluate(()=>window.printCalls),0);
+    before=downloads.length;const revokedResponse=page.waitForResponse(r=>r.url().includes(resource+"?revision="));
+    await button("印刷・PDFへ").click();assert.equal((await revokedResponse).status(),404);await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);assert.equal(await page.evaluate(()=>window.printCalls),0);
     await coverage.checkpoint("export-"+width+"-revoked",page);
     if(mobile)await capture(page,"native-export-revoked-320",n("status"));else await capture(page,"native-export-revoked",n("status"));
     await page.close();return "export-"+width;

@@ -78,11 +78,65 @@ module.exports=async function nativeFunctions195(browser,origin,width,external,e
     assert.match(await page.locator("#grid-formula-status").innerText(),/行列数/);
     if(mobile)await capture(page,"native-functions-shape-error-320",page.locator("#grid-formula-status"));else await capture(page,"native-functions-shape-error",page.locator("#grid-formula-status"));
     await bar.fill('=SUMIFS(E2:E4,A2:A4,"営業")');await button("数式を確定").click();assert.equal(await cell(2,3).innerText(),"3500");
+    // The catalog insertion/cancellation checks above are separate from executing a formula.
+    // Independently calculated results on the existing fixture (A2:A4, E2:E4) exercise actual UI and Wasm.
+    const matrixWrites=[];const watchMatrix=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))matrixWrites.push(r.url())};
+    page.on("request",watchMatrix);
+    const matrixBook=await page.locator("#native-book").inputValue(),matrixBody=await body.inputValue(),matrixDraft=await api(resource+"/personal-draft","GET",undefined,writer);
+    const cases=[
+      ["=SUM(E2:E4)","4200"],
+      ['=COUNTIF(A2:A4,"営*")',"2"],
+      ['=XLOOKUP("営業",A2:A4,E2:E4,0,0,-1)',"2500"],
+      ["=ROUND(-1.25,1)","-1.3"],
+      ["=IFERROR(1/0,7)","7"],
+      ['=LEN("😀")',"1"],
+      ['=AVERAGEIF(A2:A4,"未登録",E2:E4)',"#DIV/0!"],
+      ['=XLOOKUP("営業",A2:A4,E2:E3)',"#VALUE!"],
+      ["=DATE(2023,2,29)","#VALUE!"]
+    ];
+    await click(0,5);
+    for(const [formula,expected] of cases){
+      await bar.fill(formula);await button("数式を確定").click();
+      assert.equal(await cell(0,5).innerText(),expected,"[function-matrix-executed] "+formula);
+      assert.equal(await bar.inputValue(),formula);
+    }
+    // Persist distinct corrected values, including an error-to-valid correction in F1.
+    const retained=[
+      [0,'=XLOOKUP("営業",A2:A4,E2:E4,0,0,-1)',2500],
+      [1,"=ROUND(-1.25,1)",-1.3],
+      [2,"=SUM(E2:E4)",4200]
+    ];
+    for(const [row,formula,result] of retained){
+      await click(row,5);await bar.fill(formula);await button("数式を確定").click();
+      assert.equal(await cell(row,5).innerText(),String(result));
+    }
+    await click(0,5);await bar.fill("=999");
+    await button("本文へ反映して戻る").click();
+    assert.ok(await dialog.isVisible(),"[function-unconfirmed-refused]");
+    assert.match(await page.locator("#grid-message").innerText(),/確定または取消/);
+    assert.equal(await bar.inputValue(),"=999");
+    assert.equal(await cell(0,5).innerText(),"2500");
+    await button("数式欄を取消").click();assert.equal(await bar.inputValue(),retained[0][1]);
+    assert.equal(await cell(0,5).innerText(),"2500");
+    assert.equal(await body.inputValue(),matrixBody);assert.equal(await page.locator("#native-book").inputValue(),matrixBook);
+    assert.deepEqual(await api(resource+"/personal-draft","GET",undefined,writer),matrixDraft);
+    assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
+    assert.deepEqual(matrixWrites,[],"[function-matrix-no-write]");
+    page.off("request",watchMatrix);
+    const checkRetained=sheet=>{
+      for(const [row,formula,result] of retained){
+        const value=sheet.cells.find(c=>c.row==="r"+(row+1)&&c.column==="c6");
+        assert.equal(value.formula,formula);
+        assert.deepEqual(value.result,{kind:"number",value:result},"[function-matrix-typed]");
+      }
+    };
     await query.fill("不存在");assert.equal(await choice.locator("option").count(),0);assert.match(await help.innerText(),/ありません/);
     if(mobile)await capture(page,"native-functions-no-result-320",help);else await capture(page,"native-functions-no-result",help);
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
+    checkRetained(JSON.parse(await page.locator("#native-book").inputValue()).tables[0].sheets[0]);
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await pending).status(),200);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,saved=draft.spreadsheet.tables[0].sheets[0];
+    checkRetained(saved);
     assert.equal(saved.calculation_zone,"Asia/Tokyo");assert.match(saved.calculation_at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     const jst=new Date(Date.parse(saved.calculation_at)+9*3600_000).toISOString().slice(0,19);
     const today=saved.cells.find(c=>c.formula==="=TODAY()").result,now=saved.cells.find(c=>c.formula==="=NOW()").result;
@@ -92,15 +146,21 @@ module.exports=async function nativeFunctions195(browser,origin,width,external,e
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();
     const clock=page.locator('#rich-body [data-formula-clock="true"]');assert.match(await clock.innerText(),new RegExp(saved.calculation_at));
     const inline=page.locator('#rich-body [data-inline-row="0"][data-inline-column="4"]');assert.equal(await inline.innerText(),jst);
+    checkRetained(JSON.parse(await page.locator("#native-book").inputValue()).tables[0].sheets[0]);
+    for(const [row,,result] of retained)assert.equal(await page.locator('#rich-body [data-inline-row="'+row+'"][data-inline-column="5"]').innerText(),String(result),"[function-matrix-reopened]");
     if(mobile)await capture(page,"native-functions-reopened-clock-320",clock);else await capture(page,"native-functions-reopened-clock",clock);
     if(!mobile){
       await button("公開へ").click();const published=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");
       await button("即時公開する").click();assert.equal((await published).status(),201);
       const actual=await api(resource,"GET",undefined,writer);assert.deepEqual(actual.spreadsheet,draft.spreadsheet);
+      checkRetained(actual.spreadsheet.tables[0].sheets[0]);
       const reader=await context.newPage();await reader.goto(origin+"#/documents/"+doc.id);const shown=reader.locator('.native-table [data-native-row="0"][data-native-column="4"]');
       await shown.waitFor({timeout:60000});assert.equal(await shown.innerText(),jst);assert.match(await reader.locator('[data-formula-clock="true"]').innerText(),new RegExp(saved.calculation_at));
+      for(const [row,,result] of retained)assert.equal(await reader.locator('.native-table [data-native-row="'+row+'"][data-native-column="5"]').innerText(),String(result),"[function-matrix-published]");
     await capture(reader,"native-functions-reader-clock",reader.locator('[data-formula-clock="true"]'));
-      await coverage.checkpoint("functions-"+width+"-reader",reader);await reader.reload();await shown.waitFor({timeout:60000});assert.equal(await shown.innerText(),jst);await coverage.checkpoint("functions-"+width+"-reader-reloaded",reader);await reader.close();
+      await coverage.checkpoint("functions-"+width+"-reader",reader);await reader.reload();await shown.waitFor({timeout:60000});assert.equal(await shown.innerText(),jst);
+      for(const [row,,result] of retained)assert.equal(await reader.locator('.native-table [data-native-row="'+row+'"][data-native-column="5"]').innerText(),String(result),"[function-matrix-reader-reloaded]");
+      await coverage.checkpoint("functions-"+width+"-reader-reloaded",reader);await reader.close();
       await coverage.checkpoint("functions-"+width+"-saved",page);await page.goto(origin+"#/workspace/"+doc.id);await page.reload();await body.waitFor({timeout:60000});await button("整形編集").click();await button("表を拡大表示").click();
       await click(0,1);if(!await bar.isVisible())await dialog.getByText("数式バー",{exact:true}).click();await bar.fill("=ROUND(1.25,1)");await button("数式を確定").click();assert.equal(await cell(0,1).innerText(),"1.3");await button("本文へ反映して戻る").click();
       const unsaved=JSON.parse(await page.locator("#native-book").inputValue());await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});

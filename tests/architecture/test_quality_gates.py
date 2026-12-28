@@ -364,6 +364,8 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "新規単体欠測",
         "本番編集許可欠測",
         "機能証跡欠測",
+        "下書き再送証跡単体欠測",
+        "下書き再送証跡全体欠測",
         "新規個別分岐不足",
         "空計画",
         "重複計画",
@@ -524,6 +526,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/review_actions99.py",
         "packages/tools/testing/inquiry_actions99.py",
         "packages/tools/testing/dashboard_actions99.py",
+        "packages/tools/testing/draft_retry99.py",
         "packages/tools/testing/operations_policy96.py",
         "packages/tools/testing/lifecycle_policy96.py",
         "packages/tools/testing/remaining_policy96.py",
@@ -615,6 +618,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
         if scenario == "全体ファイル欠落" and scope == full:
             del package_files[runtime]
+        if scenario == "下書き再送証跡全体欠測" and scope == full:
+            del package_files["packages/tools/testing/draft_retry99.py"]
         if scenario == "単体ファイル欠落" and scope == unit:
             del package_files[shared]
         if scenario == "全体で対象外補填" and scope == full:
@@ -638,6 +643,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
                 del package_files["packages/backend/src/native_activation.py"]
             if scenario == "機能証跡欠測":
                 del package_files["packages/tools/ci/feature_receipt.py"]
+            if scenario == "下書き再送証跡単体欠測":
+                del package_files["packages/tools/testing/draft_retry99.py"]
             if scenario == "新規単体欠測":
                 del package_files["packages/frontend/src/web_app/reader_state.py"]
             if scenario == "新規個別分岐不足":
@@ -670,8 +677,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (9900, 11000),
-            "branch": (9350, 11000),
+            "line": (9990, 11100),
+            "branch": (9435, 11100),
         }
         import runpy
         import sys
@@ -699,11 +706,13 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 9899/11000",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9989/11100",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",
             "機能証跡欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*feature_receipt.py",
+            "下書き再送証跡単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
+            "下書き再送証跡全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*draft_retry99.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
             "新規個別分岐不足": r"^unit-coverage.json: .*native_grid\.py branch: 84/100",
             "空計画": "全件の実行計画",

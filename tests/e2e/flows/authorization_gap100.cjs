@@ -131,7 +131,8 @@ module.exports=async function authorization(browser,portal,guideCapture){
     await edit.locator("#document-settings > summary").click();
     const values=edit.locator("#auto-values");
     await values.waitFor();
-    assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[director.id]);
+    const selectedRoleIds=await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value));
+    assert.deepEqual(selectedRoleIds,[director.id],"[conditional-auto-values-selected]");
     assert.ok((await edit.locator("#access-order").inputValue()).includes("delegate/"+delegate.id));
     if(guideCapture) await guideCapture(edit,"100-conditional-approval",values);
     const allowed=await approve(directorReq,"admin");
