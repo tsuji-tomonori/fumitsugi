@@ -1245,6 +1245,21 @@
           "portal",
           "tests/e2e/flows/knowledge_gap100.cjs",
           "assert.equal(await search.locator(\"article strong\").filter({hasText:/^食事手順（合成）$/}).count(),0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[manual-semantic-search-status]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[manual-semantic-search-query]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[manual-semantic-search-shown]"
         ]
       ]
     },
@@ -1559,6 +1574,11 @@
           "portal",
           "tests/e2e/flows/knowledge_gap100.cjs",
           "assert.deepEqual(missing.citations,[])"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/knowledge_gap100.cjs",
+          "[manual-question-fallback-shown]"
         ]
       ]
     },
@@ -3945,6 +3965,16 @@
           "portal",
           "tests/e2e/flows/formatted_link196.cjs",
           "[formatted-link-safety]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[manual-reader-question-doc-scope]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[manual-citation-version-read]"
         ]
       ]
     },
