@@ -314,6 +314,8 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
           export PATH="$HOME/.elan/bin:$PATH"
           uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean >> "$GITHUB_STEP_SUMMARY"
+          lean -DwarningAsError=true tests/formal/proofs/Contracts.lean
+          lean -DwarningAsError=true tests/formal/proofs/SqlSpec.lean
   distribution-capture:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
