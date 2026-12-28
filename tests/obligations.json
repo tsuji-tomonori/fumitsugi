@@ -348,7 +348,7 @@
     "QA-218": ["tests/test_model_authorization.py::test_native_cedar96", 1, 9, 3, "d450a98f6efac9da43e95d0e8beb79975ef6bb701c64172b6d533f97de873bb6"],
     "QA-219": ["tests/architecture/test_expanded_unit88.py::test_cli_build_receipt_orchestration_unit", 1, 9, 11, "d353709d8903ee3823a5207f21953943cd59aa43fb1b5a8e520cc201b316529a"],
     "QA-220": ["tests/architecture/test_infrastructure.py::test_recovery_checkpoint_integrity", 1, 10, 4, "fa124c3cb0d53eea06847f1baac71e9a16403dc0ac2ab514bfa37537e9cfb5b7"],
-    "QA-221": ["tests/architecture/test_expanded_unit88.py::test_lambda_builder_receipt_unit", 1, 9, 10, "3b28683a59f7f1bd75e1c2df2125d96bd7f2b369438d403b3d26c719ee4f2db2"],
+    "QA-221": ["tests/architecture/test_expanded_unit88.py::test_lambda_builder_receipt_unit", 1, 10, 10, "e7a2cbfac165fd3cca790e8edcf92a4add549887c8fedd81c37584287cc73894"],
     "QA-222": ["tests/architecture/test_expanded_unit88.py::test_core_capture_independent_unit", 1, 13, 27, "4141513ae47c5982172a4ab8217e780223b2fb753cf208ef59d31aea31e4da72"],
     "QA-223": ["tests/architecture/test_expanded_unit88.py::test_capacity_inventory_independent_unit", 1, 15, 21, "3b4cc3ae72a25a089cd53e69f319175ef35a5607f979dcbdd1f8ea85652478dd"],
     "QA-224": ["tests/test_http_contracts.py::test_directory_dependency_boundary", 1, 14, 2, "8794bc3d77da01569dee19c5e896d8046dc880267651d8494f1341ad2174b629"],
