@@ -629,6 +629,8 @@ REGISTRY = (
             ["QA-413", "test_feature_receipt_contract"],
             ["QA-416", "test_cleanup_preflight_and_restart"],
             ["QA-428", "test_portal_shards"],
+            ["QA-594", "test_input_observations"],
+            ["QA-595", "test_input_inventory_reachable"],
             ["QA-592", "test_operation_guide_source"],
             ["QA-593", "test_operation_guide_intervals"],
             ["QA-578", "test_guide_components"],

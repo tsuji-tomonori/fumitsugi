@@ -9643,6 +9643,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
 
     monkeypatch.setattr(native, "server_at", server)
     monkeypatch.setattr(native, "observed_cases", child)
+    monkeypatch.setattr(native, "capture_native", lambda directory, _root: {"stage": directory.name})
     monkeypatch.setattr(native, "hashes", hashes)
     monkeypatch.setattr(native, "print_hashes", hashes)
     monkeypatch.setattr(native, "inventory", lambda _path: files)
@@ -9670,6 +9671,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
         and not active
     )
     assert result["source"] == source and result["scope"] == "isolated-synthetic-only"
+    assert result["input_ranges"] == {"stage": "input-ranges"}
     assert result["distribution"] == native.fingerprint(files) and result["feature_flag"] == "on-for-fixture"
     assert result["print_artifacts"] == hashes(native.PRINT_DIRECTORY)
     for key, value in (

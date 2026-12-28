@@ -618,6 +618,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/provenance_coverage.py",
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/input_observations.py",
         "packages/tools/testing/manual_actions.py",
         "packages/tools/ci/guide_pages.py",
         "packages/tools/ci/manual_catalog.py",
@@ -751,8 +752,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (935, 1100),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (12870, 14300),
-            "branch": (12155, 14300),
+            "line": (12960, 14400),
+            "branch": (12240, 14400),
         }
         import runpy
         import sys
@@ -780,7 +781,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 12869/14300",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 12959/14400",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",

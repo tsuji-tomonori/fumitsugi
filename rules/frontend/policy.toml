@@ -17,13 +17,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-039"
 name = "画面の必須入力と説明を実際の制御に結び付ける"
-targets = ["packages/frontend/src/web_app/**/*.py", "tests/e2e/portal.cjs"]
+targets = ["packages/frontend/src/web_app/**/*.py", "tests/e2e/portal.cjs", "packages/tools/ci/input_observations.py", "tests/architecture/input_inventory.json"]
 risk = "入力エラーをキーボードや読み上げで特定できない"
 reason = "必須条件と説明の参照先を画面で確認する"
 exception = "セル固有入力はグリッドの操作契約で検査する"
 positive = "正しい説明が関係する入力に付く"
 negative = "参照先の不一致と再描画による入力消失"
-conditions = ["UI-057", "QA-246", "QA-134", "UI-086", "UI-088", "UI-090", "QA-298", "QA-306", "QA-316", "QA-330", "QA-336", "QA-358", "UI-089", "UI-085", "UI-091", "UI-093", "UI-084"]
+conditions = ["UI-057", "QA-246", "QA-134", "UI-086", "UI-088", "UI-090", "QA-298", "QA-306", "QA-316", "QA-330", "QA-336", "QA-358", "QA-594", "QA-595", "UI-089", "UI-085", "UI-091", "UI-093", "UI-084"]
 job = "distribution-capture"
 step = "ブラウザーで公開・引用・閲覧集計を確認"
 command = "packages.tools.ci.browser_runs"
