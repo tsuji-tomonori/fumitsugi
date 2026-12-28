@@ -9,10 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from packages.tools.ci.provenance import identity
-from packages.tools.testing.storage_inventory import INVARIANTS
-from packages.tools.testing.storage_trace import operation
-
 ROOT = Path.cwd().resolve()
 STORE = "packages/database/src/store.py"
 TOOL = sys.monitoring.PROFILER_ID
@@ -48,6 +44,8 @@ def columns(code):
 
 
 def sql_point(frame):
+    from packages.tools.testing.storage_trace import operation
+
     previous = frame.f_back
     if not previous or location(previous.f_code) is None:
         return None
@@ -81,6 +79,9 @@ def stack_entries(frame):
 
 class Recorder:
     def __init__(self):
+        from packages.tools.testing.storage_inventory import INVARIANTS
+
+        self.kinds = INVARIANTS
         self.active = False
         self.calls = set()
         self.sql = set()
@@ -100,7 +101,7 @@ class Recorder:
                 if point := sql_point(frame):
                     self.sql.add(point)
                     self.entry_sql.update((name, *point[3:]) for name in stack_entries(frame.f_back))
-            elif (kind := frame.f_locals.get("kind")) in INVARIANTS:
+            elif (kind := frame.f_locals.get("kind")) in self.kinds:
                 caller = frame.f_back
                 if caller and (site := location(caller.f_code)):
                     self.sites.add((site[0], caller.f_lineno, code.co_name, kind))
@@ -162,6 +163,8 @@ class Observation:
 
 
 def pytest_configure(config):
+    from packages.tools.ci.provenance import identity
+
     if not config.getoption("xmlpath"):
         raise ValueError("検証義務の計測にJUnit原本が必要です。")
     config.pluginmanager.register(Observation(identity(), int(os.environ["GITHUB_RUN_ATTEMPT"])))
