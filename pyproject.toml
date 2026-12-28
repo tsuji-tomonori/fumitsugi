@@ -179,6 +179,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.ci.browser_runs",
     "packages.tools.ci.portal_shards",
     "packages.tools.ci.account_capacity",
+    "packages.tools.ci.capacity_estimates",
     "packages.tools.ci.entrypoints",
     "packages.tools.ci.developer_guide",
     "packages.tools.testing.local_portal",

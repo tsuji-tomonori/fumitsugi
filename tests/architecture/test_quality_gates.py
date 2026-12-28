@@ -626,6 +626,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/input_observations.py",
         "packages/tools/testing/manual_actions.py",
         "packages/tools/ci/account_capacity.py",
+        "packages/tools/ci/capacity_estimates.py",
         "packages/tools/ci/entrypoints.py",
         "packages/tools/ci/developer_guide.py",
         "packages/tools/testing/local_portal.py",
@@ -771,14 +772,14 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         overall = result["網羅率の通過数と総数"]["coverage.json"]
         assert set(overall) == {"backend", "database", "agent", "model", "infra", "frontend", "tools"}
         assert overall["frontend"] == {"line": (990, 1100), "branch": (935, 1100)}
-        assert overall["tools"] == {"line": (13590, 15100), "branch": (12835, 15100)}
+        assert overall["tools"] == {"line": (13680, 15200), "branch": (12920, 15200)}
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
             "line": (990, 1100),
             "branch": (935, 1100),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (13590, 15100),
-            "branch": (12835, 15100),
+            "line": (13680, 15200),
+            "branch": (12920, 15200),
         }
         import runpy
         import sys
@@ -806,9 +807,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 13589/15100",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 13679/15200",
             "画面全体分岐不足": r"^coverage.json: frontend branch: 934/1100",
-            "検査器全体行不足": r"^coverage.json: tools line: 13589/15100",
+            "検査器全体行不足": r"^coverage.json: tools line: 13679/15200",
             "画面全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",

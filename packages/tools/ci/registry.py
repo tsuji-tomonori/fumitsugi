@@ -632,6 +632,7 @@ REGISTRY = (
             ["QA-589", "test_capacity_account_source"],
             ["QA-590", "test_capacity_account_observation"],
             ["QA-591", "test_capacity_account_local_record"],
+            ["QA-597", "test_capacity_service_estimates"],
             ["QA-585", "test_developer_procedures"],
             ["QA-586", "test_procedure_targets"],
             ["QA-587", "test_procedure_secrecy"],
