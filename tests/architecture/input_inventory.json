@@ -160,8 +160,8 @@
       "contract": "POST /api/search：Query.query 最大200、空欄は送信しない。属性絞込みはURL/queryの表示条件。",
       "non_form_reason": "metadata-filterはリスト取得/検索の任意条件。",
       "evidence": [
-        "tests/e2e/flows/search_input115.cjs#search",
-        "tests/e2e/flows/list_return112.cjs#search",
+        "tests/e2e/flows/search_input115.cjs#assert.equal(await search.getAttribute(\"aria-describedby\"),\"validation-for-search\")",
+        "tests/e2e/flows/list_return112.cjs#assert.equal(await page.locator(\"#search\").inputValue(),\"\")",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-input]",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-tag]",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-position]",
@@ -700,7 +700,7 @@
         "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-unfinished-draft-once]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-publication-corrected-once]",
-        "tests/e2e/flows/publication_control110.cjs#[personal-draft-byte-limit]",
+        "tests/e2e/flows/publication_control110.cjs#[personal-draft-over-limit-retained]",
         "tests/e2e/flows/collection_limits115.cjs#doc-metadata",
         "tests/e2e/flows/draft_feedback145.cjs#revision-reason",
         "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-before-request]",
@@ -730,7 +730,7 @@
       "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
       "evidence": [
         "tests/e2e/portal.cjs#project",
-        "tests/e2e/flows/document_guard115.cjs#project",
+        "tests/e2e/flows/document_guard115.cjs#assert.equal(writes[0][2].project,group.id)",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-list]",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]",
         "tests/e2e/flows/document_guard115.cjs#[create-post-503-no-persist]",
@@ -1067,7 +1067,7 @@
       "non_form_reason": "隠し正本と書出し欄・候補選択は生成契約外のローカル構造であり、APIではWorkbookと本文の整合を検証。",
       "evidence": [
         "tests/e2e/native_tables.cjs#native-name",
-        "tests/test_native_spreadsheets.py#workbook",
+        "tests/test_native_spreadsheets.py#test_native_spreadsheet_revision_roundtrip",
         "tests/e2e/native_grid189.cjs#[native-name-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-name-action-required]",
         "tests/architecture/test_input_inventory.py#test_native_optional_tool_required_fields",
@@ -1116,7 +1116,7 @@
       "non_form_reason": "グリッドの編集欄はローカル編集操作、Workbookの型付き契約を利用。",
       "evidence": [
         "tests/e2e/native_grid189.cjs#grid-value",
-        "tests/test_native_grid.py#grid",
+        "tests/test_native_grid.py#test_native_grid_selection_and_values",
         "tests/e2e/native_grid189.cjs#[native-grid-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-grid-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-grid-number-boundary]",

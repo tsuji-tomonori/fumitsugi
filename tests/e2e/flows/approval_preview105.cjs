@@ -37,6 +37,7 @@ module.exports = async function approvalPreview(browser, portal, captureOn) {
         await step.fill(project.id);
         await page.getByText("承認経路の試行",{exact:true}).press("Enter");
         await page.locator("#approval-preview-applicant").waitFor();
+        await require("./approval_preview_input115.cjs")(page,resource,()=>api(resource+"?workspace=true"));
         const result = page.locator("#approval-preview-result");
         const writes = [];
         const observe = request => {
