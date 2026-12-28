@@ -55,7 +55,7 @@ def api_marker(snapshot):
     return api
 
 
-def read_proof(run, jobs, metadata, archive, *, repository, run_id, sha):
+def read_proof(run, jobs, metadata, archive, *, repository, run_id, sha, include_identity=False):
     """同一G6実行・試行・公開関数証跡を、提供された検証済み素材から照合する。"""
     if (
         type(run_id) is not int
@@ -92,6 +92,19 @@ def read_proof(run, jobs, metadata, archive, *, repository, run_id, sha):
         saved = json.loads(zipped.read("verified.json"))
     if str(saved.get("production_run")) != str(run_id) or saved.get("verified", {}).get("release_sha") != sha:
         raise ValueError("本番G6の証跡に記録した実行番号・配備SHAが一致しません。")
+    if include_identity:
+        if type(metadata.get("id")) is not int or metadata["id"] < 1:
+            raise ValueError("本番関数版証跡の成果物番号が必要です。")
+        return saved | {
+            "proof_identity": {
+                "repository": repository,
+                "source_sha": sha,
+                "run": run_id,
+                "attempt": run["run_attempt"],
+                "artifact_id": metadata["id"],
+                "archive_sha256": hashlib.sha256(archive).hexdigest(),
+            }
+        }
     return saved
 
 

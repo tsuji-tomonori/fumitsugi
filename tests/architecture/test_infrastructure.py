@@ -48,7 +48,7 @@ def synthesize(work, pins=None):
         )
         (work / "deploy/rollback.json").write_text(json.dumps(pins), encoding="utf-8")
         script = copied
-    subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
+    subprocess.run([sys.executable, str(script), "--verify-only"], cwd=work, env=env, check=True)
     output = work / "cdk.out/Fumitsugi.template.json"
     return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
 
@@ -117,17 +117,66 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     assert api_active["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
     native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
     graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
-    native = Template.from_stack(stack("native", graph_file=graph_file, native_file=native_file))
-    [api_native] = [
-        row["Properties"]["Environment"]["Variables"]
-        for row in native.find_resources("AWS::Lambda::Function").values()
-        if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+    with expected_error(ValueError, match="本番編集"):
+        stack("native-not-ready", graph_file=graph_file, native_file=native_file)
+    preview = Template.from_stack(
+        stack("check-only", graph_file=graph_file, native_file=native_file, verify_only=True)
+    )
+    [dormant] = [
+        r["Properties"]["Environment"]["Variables"]
+        for r in preview.find_resources("AWS::Lambda::Function").values()
+        if r["Properties"]["Handler"] == "packages.backend.src.api.handler"
     ]
-    assert api_native["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "0"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN"] == "17"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "18"
-    assert api_native["FUMITSUGI_SHARED_READER_SHA256"] == floor["reader_contract"]
+    assert (
+        dormant["FUMITSUGI_NATIVE_SPREADSHEETS"] == dormant["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "0"
+    )
+    assert "FUMITSUGI_NATIVE_RELEASE_RUN" not in dormant
+    with monkeypatch.context() as protected:
+        protected.setenv("FUMITSUGI_NATIVE_DEPLOYMENT_GATE", "forbidden")
+        with expected_error(ValueError, match="隔離アカウント"):
+            stack("no-check-only", graph_file=graph_file, native_file=native_file, verify_only=True)
+    # 同じ資材を実CDKへ引き渡す場合だけ合成可能。実配備は行わない。
+    from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET, stamp_native_activation
+    from tests.test_native_spreadsheet_floor import activation_fixture
+
+    for graph_active in (False, True):
+        with monkeypatch.context() as fixture:
+            settings, _, asset, _, _, _ = activation_fixture(
+                tmp_path / "build/lambda", fixture, graph_active=graph_active
+            )
+            configs = tmp_path / "native-activated-config"
+            configs.mkdir(exist_ok=True)
+            gfile, nfile = configs / "approval-graph.json", configs / "native-spreadsheet.json"
+            gfile.write_text(json.dumps(settings["approval_graph"]))
+            nfile.write_text(json.dumps(settings["native_spreadsheet"]))
+            (configs / "rollback.json").write_text("{}")
+            path = tmp_path / "build/lambda" / NATIVE_ACTIVATION_ASSET
+            with expected_error(ValueError, match="同一配布資材"):
+                stack(f"native-asset-missing-{graph_active}", graph_file=gfile, native_file=nfile)
+            stamp_native_activation(tmp_path / "build/lambda", configs)
+            assert json.loads(path.read_text()) == asset
+            enabled = Template.from_stack(
+                stack(f"native-proof-{graph_active}", graph_file=gfile, native_file=nfile)
+            )
+            [api_enabled] = [
+                row["Properties"]["Environment"]["Variables"]
+                for row in enabled.find_resources("AWS::Lambda::Function").values()
+                if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+            ]
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
+            assert api_enabled["FUMITSUGI_NATIVE_RELEASE_RUN"] == str(asset["deployment"]["run"])
+            assert api_enabled["FUMITSUGI_NATIVE_RELEASE_ATTEMPT"] == str(asset["deployment"]["attempt"])
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "13"
+            assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"] == ("12" if graph_active else "0")
+            assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == ("1" if graph_active else "0")
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN"] == str(asset["floor"]["production_run"])
+            assert api_enabled["FUMITSUGI_SOURCE_SHA"] == "c" * 40
+            assert api_enabled["FUMITSUGI_SHARED_READER_SHA256"] == asset["floor"]["reader_contract"]
+            assert json.loads(enabled.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == asset["floor"]
+            path.write_text(json.dumps(asset | {"format": 2}))
+            with expected_error(ValueError, match="同一配布資材"):
+                stack(f"native-asset-mismatch-{graph_active}", graph_file=gfile, native_file=nfile)
+            path.unlink()
     native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 17}))
     with expected_error(ValueError, match="登録した後"):
         stack("native-early", graph_file=graph_file, native_file=native_file)
@@ -151,7 +200,9 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
         stack("graph-pin-too-old", graph_file=graph_file, native_file=native_file, pins_file=graph_pins)
     source = "a" * 40
     monkeypatch.setenv("VERIFIED_COMMIT", source)
-    template = Template.from_stack(stack("pinned", pins_file=pins))
+    template = Template.from_stack(
+        stack("pinned", pins_file=pins, graph_file=graph_default, native_file=native_default)
+    )
     aliases = template.find_resources("AWS::Lambda::Alias")
     pinned = [alias for name, alias in aliases.items() if name.startswith("WorkerLive")]
     assert len(pinned) == 1 and pinned[0]["Properties"]["FunctionVersion"] == "3"
@@ -1703,7 +1754,9 @@ def test_capacity_asset_bucket_scope(tmp_path, expected_error, request):
         "CDK_DEFAULT_REGION": "ap-northeast-1",
     }
     script = Path(__file__).resolve().parents[2] / "packages/infra/app.py"
-    subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=os.environ | scope, check=True)
+    subprocess.run(
+        [sys.executable, str(script), "--verify-only"], cwd=tmp_path, env=os.environ | scope, check=True
+    )
     template_path = directory / "Fumitsugi.template.json"
     template = json.loads(template_path.read_text())
     assets = capacity.asset_index(directory)

@@ -1870,8 +1870,12 @@ def test_purpose_menu_matches_permissions_and_addresses():
     )
     assert 'require("./lifecycle.cjs").localLifecycle(browser,origin,{native:true})' in script
     assert 'require("./native_travel_runner.cjs")' in script
-    assert "await checkTravel(viewer,path,published.published)" in lifecycle
-    assert 'await api(viewer,path+"?revision="+published.published,404)' in lifecycle
+    assert "const latest=native && await reviseTravel(owner,approver,viewer,path,name,published)" in lifecycle
+    assert "const saved=await checkTravel(viewer,path,first)" in lifecycle
+    assert "assert.deepEqual(pending.spreadsheet,saved)" in lifecycle
+    assert "await checkTravel(viewer,path,current.published,true)" in lifecycle
+    assert "assert.deepEqual(old.spreadsheet,saved)" in lifecycle
+    assert 'for(const id of [published.published,latest])await api(viewer,path+"?revision="+id,404)' in lifecycle
 
     reader = {"admin": False, "auditor": False}
     choices = menu(reader, [], [], [])

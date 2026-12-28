@@ -500,8 +500,8 @@ def test_native_spreadsheet_draft_and_recovery(table_client, monkeypatch, tmp_pa
     assert view(client, doc).json()["spreadsheet"] == Workbook.model_validate(native).model_dump()
 
 
-def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
-    """本番では配備元・共同床・登録後の検証を伴う対応版のみ編集でき、旧クライアントの省略を拒否する。"""
+def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch, tmp_path):
+    """共同床G6配布資材のないflag・異なる実行を拒み、隔離実HTTPで許可済み資材と旧クライアントの省略拒否を照合する。"""
     client = table_client
     doc = create(client, approval=False)
     native = managed_workbook(doc["id"])
@@ -524,7 +524,8 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
         assert not native_enabled()
         environment.delenv("WIKI_DB")
         environment.delenv("WIKI_OBJECTS")
-        assert native_enabled()
+        # 環境値だけでは真正な配布資材を確認できない。
+        assert not native_enabled()
         for key, value in production.items():
             environment.delenv(key)
             assert not native_enabled()
@@ -571,6 +572,85 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
         == 409
     )
     assert database() == before
+
+    # 同じHTTP入口とSQLiteの実トランザクションを利用し、外部ストレージのみ合成に置く。
+    # DSQL/S3の識別子は無効な合成名。環境からの裸flagだけでは許可しない。
+    import os
+    import sqlite3
+    from pathlib import Path
+
+    import boto3
+
+    from packages.backend.src import api as api_module
+    from packages.backend.src import native_activation as activation
+    from tests.test_native_spreadsheet_floor import activation_fixture
+
+    db_path, objects_path = os.environ["WIKI_DB"], Path(os.environ["WIKI_OBJECTS"])
+    with monkeypatch.context() as fixture:
+        root = tmp_path / "deployment"
+        _, _, asset, environ, _, _ = activation_fixture(root, fixture, graph_active=True)
+        (root / activation.MANIFEST).write_text(json.dumps(asset), encoding="utf-8")
+
+        def connect(admin=False):
+            conn = sqlite3.connect(db_path, timeout=5, check_same_thread=False)
+            conn.execute(store.SCHEMA)
+            return conn
+
+        class SyntheticObjects:
+            def save(self, revision, data):
+                with (objects_path / revision).open("xb") as target:
+                    target.write(json.dumps(data, ensure_ascii=False).encode())
+
+            def read(self, revision):
+                return json.loads((objects_path / revision).read_bytes())
+
+        def no_aws(*args, **kwargs):
+            raise AssertionError("合成試験でAWSにアクセスしてはいけません。")
+
+        fixture.setattr(store, "connect", connect)
+        fixture.setattr(api_module, "Objects", SyntheticObjects)
+        fixture.setattr(boto3, "client", no_aws)
+        fixture.setattr(activation, "ASSET_ROOT", root)
+        activation.immutable_activation.cache_clear()
+        for key in ("WIKI_DB", "WIKI_OBJECTS"):
+            fixture.delenv(key)
+        for key, value in environ.items():
+            fixture.setenv(key, value)
+        login("owner")
+        assert client.get("/api/me").json()["native_spreadsheets"] is True
+        for invalid in ("0", "13", "12", "11.0"):
+            fixture.setenv("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN", invalid)
+            assert "native_spreadsheets" not in client.get("/api/me").json()
+        fixture.delenv("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN")
+        assert "native_spreadsheets" not in client.get("/api/me").json()
+        fixture.setenv("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN", "11")
+        assert client.get("/api/me").json()["native_spreadsheets"] is True
+        saved = submit(client, doc, payload(doc, native) | {"expected": latest["sequence"]})
+        assert saved.status_code == 201, saved.text
+        candidate = saved.json()
+        stable = database()
+        originals = {file.name: file.read_bytes() for file in objects_path.iterdir() if file.is_file()}
+        # 旧client省略と改竄したrelease runは原本の行・バイトを変えない。
+        assert submit(client, doc, payload(doc) | {"expected": candidate["sequence"]}).status_code == 409
+        fixture.setenv("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "14")
+        assert "native_spreadsheets" not in client.get("/api/me").json()
+        assert submit(client, doc, payload(doc, native) | {"expected": candidate["sequence"]}).status_code == 409
+        assert database() == stable
+        assert {file.name: file.read_bytes() for file in objects_path.iterdir() if file.is_file()} == originals
+        fixture.setenv("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "13")
+        assert client.get("/api/me").json()["native_spreadsheets"] is True
+        assert view(client, doc).json()["spreadsheet"] == Workbook.model_validate(native).model_dump()
+        after_read = database()
+        assert {kind: rows for kind, rows in after_read.items() if kind != "audit"} == {
+            kind: rows for kind, rows in stable.items() if kind != "audit"
+        }
+        assert all(row in after_read["audit"] for row in stable["audit"])
+        login("outsider")
+        assert submit(client, doc, payload(doc, native) | {"expected": candidate["sequence"]}).status_code == 403
+        assert database() == after_read
+        assert {file.name: file.read_bytes() for file in objects_path.iterdir() if file.is_file()} == originals
+        login("owner")
+        activation.immutable_activation.cache_clear()
 
 
 def test_native_managed_formula_authoritative_http(table_client, monkeypatch, tmp_path):

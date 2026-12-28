@@ -44,6 +44,8 @@ SESSION_CHECK_SHAPES = {
             # 共同床の読取り互換性判定へ実ソースを渡すため、隔離資材に依存ファイルもコピーする。
             # 同じ認証検査・CDK合成・出力テンプレートの読み戻しを保持する版。
             "371c3328ffc553cc547c9c8ad966bb01f8458c5f83526ac18fe6ed2f70becdaf",
+            # --verify-only で書込許可を発行せずに同じCDK経路と認証設定を検査する版。
+            "1764b311607b99ff238034537efcd1ea1b1dfddb9ad764e494460fa18fcc8bcd",
         ),
     ),
     "ACCESS-001": ((), ("json", "Mock"), ("a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef",)),

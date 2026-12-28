@@ -358,7 +358,7 @@ def test_store_records(tmp_path, monkeypatch):
 
 
 def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
-    """後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。"""
+    """後片付けは全対象の実行名・所有者・閲覧範囲・版一覧を事前検証し、別組織・通常文書を保持する。"""
     from packages.backend.src.verification_cleanup import cleanup
 
     db = wiki.db
@@ -407,7 +407,10 @@ def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
     class CleanupDB:
         def __init__(self):
             self.groups, self.docs, self.revisions = deepcopy((groups, docs, revisions))
-            self.events = [{"id": "audit-own", "document": "doc"}, {"id": "audit-other", "document": "keep"}]
+            self.events = [
+                {"id": "audit-own", "document": "doc", "actor": "owner"},
+                {"id": "audit-other", "document": "keep"},
+            ]
 
         def rows(self, kind):
             return {"doc": self.docs, "group": self.groups}[kind]
@@ -438,6 +441,11 @@ def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
         assert deleted == [] and bodies == []
     fixture = CleanupDB()
     fixture.groups.pop(1)
+    # 執筆グループが消えていても、別文書が閲覧グループを参照する限り削除しない。
+    with expected_error(ValueError, match="別の文書"):
+        cleanup(fixture, marker, actors, bodies.append)
+    assert deleted == [] and bodies == []
+    fixture.docs.pop(0)
     cleanup(fixture, marker, actors, bodies.append)
     assert deleted == [("group", "all")] and bodies == []
     deleted.clear()
@@ -493,6 +501,11 @@ def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
     with expected_error(ValueError, match="検証利用者"):
         verification_cleanup.handler(event | {"users": ["ordinary", *names[1:]]}, None)
     assert cognito.admin_get_user.call_count == 0
+    with expected_error(ValueError, match="検証利用者"):
+        verification_cleanup.handler(event | {"users": [names[0], names[0], names[2]]}, None)
+    with expected_error(ValueError, match="検証利用者"):
+        verification_cleanup.handler(event | {"users": [*names[:2], names[2].replace("-1-1-", "-2-1-")]}, None)
+    assert cognito.admin_get_user.call_count == 0
     identities[names[-1]] = actors[0]
     with expected_error(ValueError, match="独立した検証利用者"):
         verification_cleanup.handler(event, None)
@@ -516,6 +529,306 @@ def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
         ("doc", "keep") not in deleted
         and ("group", "keep") not in deleted
         and ("audit", "audit-other") not in deleted
+    )
+
+
+def test_cleanup_preflight_and_restart(tmp_path, monkeypatch, expected_error, request):
+    """片付け対象全件の不整合・版一覧異常・DB操作失敗は外部削除0、部分削除とcommit失敗は未完として残し、同一主体の再実行で残分だけを消す。"""
+    import hashlib
+    from contextlib import contextmanager
+    from copy import deepcopy
+
+    import boto3
+
+    from packages.backend.src import verification_cleanup as cleanup
+
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "cleanup.db"))
+    monkeypatch.setenv("POOL", "synthetic-pool-416")
+    monkeypatch.setenv("BODY_BUCKET", "synthetic-bucket-416")
+    marker = "FT-" + "a" * 32
+    actors = ["owner", "lead", "reader"]
+    names = [f"fumitsugi-e2e-4-1-{i:032x}@example.invalid" for i in range(3)]
+    event = {"marker": marker, "users": names}
+    revisions = ("a" * 32, "b" * 32)
+    unrelated = "c" * 32
+    objects = {}
+    deletes, listings = [], []
+    neighbor = ("revisions/" + revisions[0] + "-neighbor", "normal-original")
+    keep = ("revisions/" + unrelated, "normal-original")
+
+    def seed():
+        with store.transaction(write=True) as db:
+            db.put(
+                "group",
+                {"id": "audience", "name": marker + "-閲覧", "leaders": ["owner"], "members": ["lead", "reader"]},
+            )
+            db.put(
+                "group",
+                {
+                    "id": "project",
+                    "name": marker + "-執筆",
+                    "leaders": ["owner", "lead"],
+                    "members": [],
+                    "viewers": ["audience"],
+                },
+            )
+            for index, revision in enumerate(revisions):
+                key = f"doc-{index}"
+                db.put(
+                    "doc",
+                    {
+                        "id": key,
+                        "project": "project",
+                        "owner": "owner",
+                        "viewers": ["audience"],
+                        "latest": revision,
+                        "published": revision,
+                        "draft": None,
+                    },
+                )
+                db.put("rev", {"id": revision, "document": key, "author": "owner", "title": marker})
+                db.record_audit(
+                    {
+                        "id": f"y/{key}/audit",
+                        "document": key,
+                        "actor": "owner",
+                        "revision": revision,
+                        "trace": f"{index + 1:032x}",
+                    }
+                )
+                db.put("access", {"id": hashlib.sha256((key + "/reader").encode()).hexdigest()})
+                for kind in ("notice", "index", "outbox"):
+                    db.put(kind, {"id": revision})
+            if not db.get("group", "keep"):
+                db.put("group", {"id": "keep", "name": "通常"})
+                db.put("doc", {"id": "keep", "project": "keep", "published": unrelated})
+                db.put("rev", {"id": unrelated, "document": "keep", "author": "ordinary", "title": "通常"})
+        for revision in revisions:
+            for version in ("one", "two"):
+                objects["revisions/" + revision, version] = f"{revision}/{version}".encode()
+        objects[neighbor], objects[keep] = b"neighbor", b"normal"
+
+    def snapshot():
+        with store.transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+    class Cognito:
+        def admin_get_user(self, **kwargs):
+            assert kwargs["UserPoolId"] == "synthetic-pool-416"
+            return {"UserAttributes": [{"Name": "sub", "Value": actors[names.index(kwargs["Username"])]}]}
+
+    class S3:
+        bad_list = None
+        fail_delete = None
+
+        def get_paginator(self, name):
+            assert name == "list_object_versions"
+            return self
+
+        def paginate(self, *, Bucket, Prefix):
+            assert Bucket == "synthetic-bucket-416"
+            listings.append(Prefix)
+            if Prefix == self.bad_list:
+                # A malformed last page must not permit any earlier deletion.
+                yield {"Versions": [{"Key": Prefix, "VersionId": "one"}]}
+                yield {"DeleteMarkers": [{"Key": Prefix, "VersionId": ""}]}
+                return
+            for key, version in sorted(objects):
+                if key.startswith(Prefix):
+                    field = "DeleteMarkers" if version == "two" else "Versions"
+                    yield {field: [{"Key": key, "VersionId": version}]}
+
+        def delete_object(self, *, Bucket, Key, VersionId):
+            assert Bucket == "synthetic-bucket-416"
+            if (Key, VersionId) == self.fail_delete:
+                raise RuntimeError("synthetic object deletion failure")
+            deletes.append((Key, VersionId))
+            assert (Key, VersionId) in objects
+            del objects[Key, VersionId]
+
+    bucket = S3()
+    monkeypatch.setattr(boto3, "client", lambda service, **_: {"cognito-idp": Cognito(), "s3": bucket}[service])
+    seed()
+    initial = snapshot()
+    initial_objects = deepcopy(objects)
+
+    # Later document/reference faults: the earlier valid target must never be changed.
+    for kind, key, update, message in (
+        ("doc", "doc-1", {"owner": "ordinary"}, "所有者"),
+        ("rev", revisions[1], {"title": "通常"}, "検証版"),
+        ("rev", revisions[1], {"author": "ordinary"}, "検証版"),
+        ("doc", "doc-1", {"published": "unsafe", "latest": None}, "版の形式"),
+        ("doc", "keep", {"viewers": ["audience"]}, "別の文書"),
+        ("doc", "keep", {"latest": revisions[0]}, "別の文書"),
+        ("group", "keep", {"parent": "project"}, "別の組織"),
+    ):
+        with store.transaction(write=True) as db:
+            old = db.get(kind, key)
+            db.put(kind, old | update)
+        before = snapshot()
+        with expected_error(ValueError, match=message):
+            cleanup.handler(event, None)
+        assert snapshot() == before and objects == initial_objects and not deletes and not listings
+        with store.transaction(write=True) as db:
+            db.get(kind, key)
+            db.put(kind, old)
+    # Actual row versions advance when fixtures are restored; use the exact current snapshot.
+    initial = snapshot()
+    bucket.bad_list = "revisions/" + revisions[1]
+    with expected_error(ValueError, match="版一覧"):
+        cleanup.handler(event, None)
+    assert snapshot() == initial and objects == initial_objects and not deletes
+    assert listings == ["revisions/" + revision for revision in revisions]
+    listings.clear()
+    bucket.bad_list = None
+
+    original_remove = store.Store.remove
+
+    def fail_remove(self, kind, key):
+        if kind == "doc" and key == "doc-1":
+            raise RuntimeError("synthetic DB operation failure")
+        return original_remove(self, kind, key)
+
+    with monkeypatch.context() as failure:
+        failure.setattr(store.Store, "remove", fail_remove)
+        with expected_error(RuntimeError, match="DB operation"):
+            cleanup.handler(event, None)
+    assert snapshot() == initial and objects == initial_objects and not deletes
+
+    # A failed external delete rolls back SQLite, not already deleted external bytes.
+    bucket.fail_delete = ("revisions/" + revisions[0], "two")
+    with expected_error(RuntimeError, match="object deletion"):
+        cleanup.handler(event, None)
+    assert snapshot() == initial
+    assert deletes == [("revisions/" + revisions[0], "one")]
+    assert objects == {key: value for key, value in initial_objects.items() if key not in deletes}
+    bucket.fail_delete = None
+    assert cleanup.handler(event, None) == {"removed": True}
+    assert len(deletes) == 4 and len(set(deletes)) == 4
+    assert objects == {neighbor: b"neighbor", keep: b"normal"}
+    with store.transaction() as db:
+        assert not db.get("doc", "doc-0") and not db.get("doc", "doc-1")
+        assert db.get("doc", "keep") and db.get("rev", unrelated) and db.get("group", "keep")
+
+    # Simulate failure immediately before commit, after all deletes. This is not an
+    # actual DSQL/S3 atomic transaction: only the same retained identity/scope can retry.
+    seed()
+    before_commit = snapshot()
+    deletes.clear()
+
+    @contextmanager
+    def fail_commit(write=False):
+        with store.transaction(write=write) as db:
+            yield db
+            raise RuntimeError("synthetic pre-commit failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(cleanup, "transaction", fail_commit)
+        with expected_error(RuntimeError, match="pre-commit"):
+            cleanup.handler(event, None)
+    assert snapshot() == before_commit and len(deletes) == 4
+    assert objects == {neighbor: b"neighbor", keep: b"normal"}
+    # No external originals are deleted a second time; the same known synthetic scope
+    # can remove DB references only. If identities were discarded, this retry is not possible.
+    assert cleanup.handler(event, None) == {"removed": True}
+    assert len(deletes) == 4 and objects == {neighbor: b"neighbor", keep: b"normal"}
+    with store.transaction() as db:
+        assert db.get("doc", "keep") and db.get("group", "keep") and db.get("rev", unrelated)
+        assert not db.get("doc", "doc-0") and not db.get("doc", "doc-1")
+    # 同じmarkerの閲覧グループだけが残った場合も、参照0だけを削除する。
+    with store.transaction(write=True) as db:
+        db.put(
+            "group",
+            {"id": "audience", "name": marker + "-閲覧", "leaders": ["owner"], "members": ["lead", "reader"]},
+        )
+        external = db.get("doc", "keep")
+        db.put("doc", external | {"viewers": ["audience"]})
+    orphan_with_reference = snapshot()
+    with expected_error(ValueError, match="別の文書"):
+        cleanup.handler(event, None)
+    assert snapshot() == orphan_with_reference and len(deletes) == 4
+    with store.transaction(write=True) as db:
+        db.get("doc", "keep")
+        db.put("doc", external)
+    assert cleanup.handler(event, None) == {"removed": True}
+    assert len(deletes) == 4 and objects == {neighbor: b"neighbor", keep: b"normal"}
+    with store.transaction() as db:
+        assert not db.get("group", "audience") and db.get("doc", "keep") == external
+    # 承認後に旧版への直接参照が外れても、比較元と監査を確認した二版だけを消す。
+    seed()
+    key = "doc-1"
+    native = event | {"native": True}
+    access = hashlib.sha256((key + "/reader").encode()).hexdigest()
+    with store.transaction(write=True) as db:
+        db.remove("doc", "doc-0")
+        db.remove("access", hashlib.sha256(b"doc-0/reader").hexdigest())
+        for index, revision in enumerate(revisions):
+            db.remove("audit", f"y/doc-{index}/audit")
+            db.put(
+                "rev",
+                db.get("rev", revision)
+                | {
+                    "document": key,
+                    "status": "公開済み",
+                    "spreadsheet_digest": revision,
+                    "comparison_base": revisions[0] if index else None,
+                },
+            )
+            db.record_audit(
+                {
+                    "id": f"y/{key}/publication-{index}",
+                    "kind": "公開",
+                    "revision": revision,
+                    "trace": f"{index + 10:032x}",
+                    "actor": "lead",
+                    "document": key,
+                }
+            )
+        db.put("access", db.get("access", access) | {"author": "reader", "document": key, "status": "取消済み"})
+    deletes.clear()
+    for kind, identifier, fields, message in (
+        ("rev", revisions[1], {"comparison_base": revisions[1]}, "検証監査"),
+        ("rev", revisions[0], {"document": "keep"}, "検証版"),
+        ("rev", revisions[0], {"spreadsheet_digest": revisions[1]}, "改訂"),
+        ("audit", f"y/{key}/publication-0", {"kind": "保存"}, "比較元"),
+        ("access", access, {"status": "承認済み"}, "閲覧取消"),
+    ):
+        with store.transaction(write=True) as db:
+            original = db.get(kind, identifier)
+            db.put(kind, original | fields)
+        with expected_error(ValueError, match=message):
+            cleanup.handler(native, None)
+        assert not deletes
+        with store.transaction(write=True) as db:
+            db.get(kind, identifier)
+            db.put(kind, original)
+    retained = deepcopy(objects)
+    for target in list(objects):
+        if target[0] == "revisions/" + revisions[1]:
+            del objects[target]
+    with expected_error(ValueError, match="検証原本"):
+        cleanup.handler(native, None)
+    assert not deletes
+    objects.update(retained)
+    with monkeypatch.context() as stale:
+        stale.setattr(bucket, "delete_object", lambda **_: None)
+        with expected_error(ValueError, match="削除を確認"):
+            cleanup.handler(native, None)
+    token = hashlib.sha256("/".join([marker, *actors, key, *revisions, access]).encode()).hexdigest()
+    assert cleanup.handler(native, None) == {"removed": True, "native_revisions": token}
+    assert len(deletes) == 4 and objects == {neighbor: b"neighbor", keep: b"normal"}
+    with store.transaction() as db:
+        assert not db.get("doc", key) and not db.get("access", access)
+        assert not list(db.document_audit(key)) and not db.rows("audit-trace")
+        assert all(
+            not db.get(kind, revision) for revision in revisions for kind in ("rev", "notice", "index", "outbox")
+        )
+        assert db.get("doc", "keep") == external
+    with expected_error(ValueError, match="一意"):
+        cleanup.handler(native, None)
+    request.node.user_properties.append(
+        ("cleanup_scope", "synthetic SQLite + fake object versions; not real DSQL/S3 atomicity")
     )
 
 

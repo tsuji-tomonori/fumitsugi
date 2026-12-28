@@ -45,7 +45,7 @@ line = 90
 branch = 85
 
 [tool.fumitsugi.unit]
-modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
+modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.native_activation", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.tools.ci.feature_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
     "packages.agent.src.retrieval",
     "packages.agent.src.semantic",
     "packages.backend.src.browser_session",
@@ -183,6 +183,7 @@ tests = [
     "tests/test_storage.py::test_store_records", "tests/test_storage.py::test_store_concurrency",
     "tests/test_storage.py::test_aws_adapters", "tests/test_storage.py::test_migration",
     "tests/test_storage.py::test_worker_retries", "tests/test_storage.py::test_lifecycle_cleanup",
+    "tests/test_storage.py::test_cleanup_preflight_and_restart",
     "tests/test_native_evidence.py::test_native_evidence_exact_display_and_hidden",
     "tests/test_native_sheets.py::test_native_sheet_cross_pivot_chart_and_hidden_evidence",
     "tests/test_storage.py::test_document_listing_query_budget",
@@ -213,6 +214,7 @@ tests = [
     "tests/architecture/test_browser_boot_unit.py",
     "tests/architecture/test_encoder_tools_guard.py",
     "tests/architecture/test_compatibility_tools_guard.py",
+    "tests/architecture/test_feature_receipt_contract.py",
     "tests/architecture/test_synthetic_tools_guard.py",
     "tests/architecture/test_failure_tools_guard.py",
     "tests/architecture/test_history_invariants_unit.py",
@@ -262,6 +264,7 @@ tests = [
     "tests/test_native_capacity.py::test_native_capacity_page_selection",
     "tests/test_native_capacity.py::test_native_capacity_incremental_edits",
     "tests/test_native_spreadsheets.py::test_native_value_schema_contract",
+    "tests/test_native_spreadsheets.py::test_native_spreadsheet_production_flag_denied",
     "tests/test_native_spreadsheet_floor.py",
     "tests/test_native_travel_journey.py::test_native_travel_independent_expectations",
     "tests/test_native_travel_journey.py::test_native_travel_receipt_mutants",
