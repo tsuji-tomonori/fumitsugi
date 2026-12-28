@@ -105,7 +105,7 @@ div{{position:absolute;overflow:hidden;white-space:nowrap;box-sizing:border-box}
 .active{{outline:3px solid #b42318;outline-offset:-3px}}
 main::after{{content:"";position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px;box-sizing:border-box;border:3px solid #b42318}}
 body:has(:target){{overflow:hidden}}
-main:target{{position:absolute;top:50%;left:50%;transform-origin:0 0;
+main:target{{position:fixed;top:50%;left:50%;transform-origin:0 0;
 transform:scale(min(1,calc(100vw / {w + 64}px),calc(100vh / {h + 64}px))) translate(-{x + w / 2}px,-{y + h / 2}px)}}
 """
     pieces = "".join(component(row, palette) for row in rows)
