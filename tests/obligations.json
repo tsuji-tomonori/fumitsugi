@@ -555,7 +555,7 @@
     "UI-055": ["tests/architecture/test_portal.py::test_attachment_failure_then_retry_uses_same_revision", 1, 6, 2, "579173680000bff7e71e1073b6f8c5340ce50cb76abe3f468a06eef7ffa0c884"],
     "UI-056": ["tests/architecture/test_portal.py::test_header_search_uses_committed_text", 1, 4, 0, "e4fcc3f3afaf20e79797f815c7cf4896e671fe1b087cb169b889ad9eb7974c8f"],
     "UI-057": ["tests/architecture/test_portal.py::test_field_validation_accessible_description", 1, 7, 0, "bb1c537e36e32495b624f4593087080431f8e9a0fdb13c5245e36f8ddee2db7e"],
-    "UI-058": ["tests/architecture/test_portal.py::test_guide_followups_match_registered_steps_and_conditions", 1, 23, 10, "953f7d74af12f88ea04652fcc8c5262ae29acedeeda9fc81b20da8c0caa14956"],
+    "UI-058": ["tests/architecture/test_portal.py::test_guide_followups_match_registered_steps_and_conditions", 1, 33, 10, "6fbb4e0d28beed76ab7d8e6933d6e9131180f4d84c94cf7a895701c9668fcd60"],
     "UI-059": ["tests/architecture/test_portal.py::test_admin_move_destination_follows_action", 1, 7, 0, "caa1272693d4758c928a682951fd16a819c3c1147af700364037dd9eaac087ee"],
     "UI-060": ["tests/architecture/test_portal.py::test_organization_move_guide_matches_preview", 1, 5, 0, "264d60e1dd8f3af1ad12a06dfab000b2a9e75387ea8813dad883c355e292f3c9"],
     "UI-061": ["tests/architecture/test_portal.py::test_notice_feed_is_visible_on_entry", 1, 6, 0, "9fd764da6343d9e8f05ec6cc55e4b8c704fbc21e42adf7136c4bdbe0d86c7703"],
