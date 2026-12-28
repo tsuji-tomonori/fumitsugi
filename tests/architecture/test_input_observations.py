@@ -139,3 +139,15 @@ def test_input_inventory_reachable():
         assert sum(name in files for files in expected["files"].values()) == 1, name
     assert "tests/e2e/flows/approval_preview_input115.cjs" in expected["files"]["portal"]
     assert inputs.NATIVE_SCRIPT in native and "tests/e2e/native_grid189.cjs" in native
+    for field, script, markers in (
+        ("grid-table-name", "native_review199", ("named-table-current-controls", "named-table-archive-readonly")),
+        (
+            "grid-merge-mode",
+            "native_merge191",
+            ("merge191-mode-change-invalidates", "merge191-merge-row-column-modes"),
+        ),
+        ("grid-pivot-named", "native_pivot197", ("pivot-source-reselect-no-write",)),
+        ("grid-pivot-source-range", "native_sheets202", ("pivot-foreign-source-reselect-no-write",)),
+    ):
+        (entry,) = (row for row in catalog["entries"] if field in row["inputs"])
+        assert {f"tests/e2e/{script}.cjs#[{marker}]" for marker in markers} <= set(entry["evidence"])
