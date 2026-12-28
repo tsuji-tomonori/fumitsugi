@@ -6,6 +6,8 @@ import tarfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from packages.backend.src import api, native_evidence
 from packages.backend.src.apis import profiles
 from packages.backend.src.core import citations
@@ -14,15 +16,15 @@ from packages.tools.ci import history_impact, python_policy
 BEFORE = "6dcd071c38cc80036306e4e521e541584585632b"
 
 
-def replay(checkout, folder):
+def replay(checkout, folder, graph, native):
     folder.mkdir()
     env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "SYSTEMROOT") if k in os.environ}
     env.update(
         WIKI_DB=str(folder / "data.sqlite"),
         WIKI_OBJECTS=str(folder / "objects"),
         AWS_EC2_METADATA_DISABLED="true",
-        FUMITSUGI_APPROVAL_GRAPH_ENABLED="0",
-        FUMITSUGI_NATIVE_SPREADSHEET_ENABLED="0",
+        FUMITSUGI_APPROVAL_GRAPH_ENABLED=str(int(graph)),
+        FUMITSUGI_NATIVE_SPREADSHEETS=str(int(native)),
     )
     completed = subprocess.run(
         [sys.executable, "-I", str(Path(__file__).with_name("http_replay.py").resolve()), str(folder)],
@@ -37,15 +39,16 @@ def replay(checkout, folder):
     return json.loads(completed.stdout.splitlines()[-1])
 
 
-def test_layout_http(tmp_path, monkeypatch, expected_error):
-    """変更前と同じHTTP操作、認証拒否、公開・承認と本人・他部署の文書・添付の結果を維持する。"""
+@pytest.mark.parametrize(("graph", "native"), [(False, False), (False, True), (True, False), (True, True)])
+def test_layout_http(tmp_path, monkeypatch, expected_error, graph, native):
+    """並列承認と表計算の設定ごとに変更前と同じHTTP操作、認証拒否、公開・承認と本人・他部署の文書・添付の結果を維持する。"""
     archive = tmp_path / "previous.tar"
     subprocess.run(["git", "archive", "-o", str(archive), BEFORE, "packages", "deploy"], check=True)
     previous = tmp_path / "before"
     with tarfile.open(archive) as files:
         files.extractall(previous, filter="data")
-    old = replay(previous, tmp_path / "old-db")
-    new = replay(Path.cwd(), tmp_path / "new-db")
+    old = replay(previous, tmp_path / "old-db", graph, native)
+    new = replay(Path.cwd(), tmp_path / "new-db", graph, native)
     assert new["schema"] == old["schema"] == api.app.openapi()
     assert len(new["operations"]) == 58
     assert new["operations"] == old["operations"]
@@ -53,6 +56,10 @@ def test_layout_http(tmp_path, monkeypatch, expected_error):
     assert {status for status, _ in new["denied"].values()} == {401}
     assert new["roles"] == old["roles"]
     assert new["roles"]["before"] == [200, 200]
+    for name in ("lead", "author", "stranger"):
+        me = new["roles"][name]["me"]
+        assert me.get("approval_graph_enabled") is (True if graph else None)
+        assert me.get("native_spreadsheets") is (True if native else None)
     for name in ("lead", "author"):
         row = new["roles"][name]
         assert row["me"]["subject"] == name
@@ -65,7 +72,7 @@ def test_layout_http(tmp_path, monkeypatch, expected_error):
     assert stranger["sections"] is None and not stranger["published"]
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess([], 1, "", "import error"))
     with expected_error(ValueError, match="import error"):
-        replay(previous, tmp_path / "broken-db")
+        replay(previous, tmp_path / "broken-db", graph, native)
 
 
 def test_layout_routes(expected_error, monkeypatch):
