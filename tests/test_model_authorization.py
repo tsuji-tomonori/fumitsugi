@@ -478,7 +478,7 @@ def hit_identity(hit):
 
 def test_answer_candidate_boundary(client, monkeypatch, checked_response):
     """候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。"""
-    from packages.backend.src import api
+    from packages.backend.src.core import citations
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
@@ -494,7 +494,7 @@ def test_answer_candidate_boundary(client, monkeypatch, checked_response):
     item = expected["citations"][0]
     valid = (item["document"], item["revision"], item["section"])
     invalid = [(item["document"], "other-version", 1), ("other-document", item["revision"], 1)]
-    monkeypatch.setattr(api, "rank_keys", lambda *_: [*invalid, valid, valid])
+    monkeypatch.setattr(citations, "rank_keys", lambda *_: [*invalid, valid, valid])
     with checked_response("filtered-answer", "/api/answers", json=query) as response:
         actual = response.json()
         distinct = [(actual.pop(field), expected.pop(field)) for field in ("request_id", "inquiry_proof")]

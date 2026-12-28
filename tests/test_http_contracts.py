@@ -752,7 +752,7 @@ def test_openapi_all_failure(client, monkeypatch, request, http_assertions):
     def unavailable(**_options):
         raise RuntimeError("private-database-fixture")
 
-    module = import_module("packages.backend.src.api")
+    module = import_module("packages.backend.src.authentication")
     monkeypatch.setattr(module, "transaction", unavailable)
     properties = request.node.user_properties
     expected = ("application/json", {"detail": "処理中に障害が発生しました。"}, False)
@@ -817,7 +817,7 @@ def test_openapi_positive_and_contact(client, checked_response, monkeypatch):
         seen = body["id"], body["name"], body["display_name"], body["generation"]
         assert seen == expected
     profile = body
-    module = import_module("packages.backend.src.api")
+    module = import_module("packages.backend.src.apis.profiles")
     monkeypatch.setattr(module, "jwt_claims", lambda request: {"username": "synthetic-subject"})
     address = "contract@example.invalid"
     requests = []
@@ -3231,7 +3231,7 @@ def test_directory_dependency_boundary(client, checked_response, monkeypatch, tm
 
     from packages.tools.testing.storage_trace import object_snapshot, snapshot
 
-    module = import_module("packages.backend.src.api")
+    module = import_module("packages.backend.src.apis.profiles")
     app.dependency_overrides[principal] = lambda: ("manager", False, True)
     monkeypatch.setattr(module, "jwt_claims", lambda request: {"username": "synthetic-manager"})
     monkeypatch.setenv("INVITE_FUNCTION", "synthetic-only")

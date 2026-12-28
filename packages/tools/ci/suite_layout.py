@@ -142,6 +142,10 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/layout/test_boundaries.py": (
+        "業務別受付と認可の境界",
+        ("backend", "agent", "database", "tools"),
+    ),
     "tests/architecture/test_static_checks.py": ("配布・開発の静的検査", ("tools",)),
     "tests/architecture/test_python_policy.py": ("配布Pythonの規模・同期IO・例外・命名", ("tools",)),
     "tests/architecture/test_development.py": ("開発規則の適用範囲・実行・採否", ("tools",)),

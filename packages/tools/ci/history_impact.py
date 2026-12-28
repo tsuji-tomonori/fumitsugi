@@ -659,6 +659,32 @@ def scan(path, source):
                         if raw := qualified(item.value.func):
                             yielded.add(bind(raw, bindings, owner))
             if path.startswith("packages/backend/"):
+                if name == "register":
+                    for statement in node.body:
+                        registration = statement.value if isinstance(statement, ast.Expr) else None
+                        if (
+                            not isinstance(registration, ast.Call)
+                            or qualified(registration.func) != "app.add_api_route"
+                        ):
+                            continue
+                        if len(registration.args) != 2:
+                            continue
+                        key, endpoint = registration.args
+                        methods = next((kw.value for kw in registration.keywords if kw.arg == "methods"), None)
+                        if (
+                            isinstance(key, ast.Constant)
+                            and isinstance(key.value, str)
+                            and isinstance(endpoint, ast.Name)
+                            and isinstance(methods, ast.List)
+                        ):
+                            for verb in methods.elts:
+                                if (
+                                    isinstance(verb, ast.Constant)
+                                    and isinstance(verb.value, str)
+                                    and verb.value.lower() in METHODS
+                                ):
+                                    routes[verb.value.upper() + " " + key.value] = owner + "." + endpoint.id
+                                    refs.add(owner + "." + endpoint.id)
                 for decorator in node.decorator_list:
                     if isinstance(decorator, ast.Call) and decorator.args:
                         target = qualified(decorator.func).split(".")

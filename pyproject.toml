@@ -45,7 +45,19 @@ line = 90
 branch = 85
 
 [tool.fumitsugi.unit]
-modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.native_activation", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.tools.ci.feature_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
+modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.backend.src.native_review", "packages.backend.src.publication_review_data", "packages.backend.src.native_evidence", "packages.backend.src.native_activation", "packages.backend.src.schemas", "packages.backend.src.outbox", "packages.backend.src.worker", "packages.backend.src.verification_cleanup", "packages.backend.src.messages", "packages.backend.src.activity", "packages.backend.src.directory", "packages.backend.src.insights", "packages.backend.src.organization_changes", "packages.backend.src.spreadsheet", "packages.backend.src.governance", "packages.backend.src.api",
+    "packages.backend.src.authentication",
+    "packages.backend.src.core.citations",
+    "packages.backend.src.apis.profiles",
+    "packages.backend.src.apis.approvals",
+    "packages.backend.src.apis.organizations",
+    "packages.backend.src.apis.documents",
+    "packages.backend.src.apis.inquiries",
+    "packages.backend.src.apis.knowledge",
+    "packages.backend.src.apis.reports",
+    "packages.backend.src.apis.publication",
+    "packages.backend.src.apis.announcements",
+    "packages.backend.src.apis.regulations", "packages.backend.src.wiki", "packages.tools.ci.native_spreadsheet_floor", "packages.tools.ci.approval_graph_rollout", "packages.tools.ci.native_perf_receipt", "packages.tools.ci.native_travel_receipt", "packages.tools.ci.production_receipt", "packages.tools.ci.feature_receipt", "packages.backend.src.responses.common", "packages.backend.src.responses.knowledge", "packages.backend.src.responses.documents", "packages.backend.src.responses.governance", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
     "packages.agent.src.retrieval",
     "packages.agent.src.semantic",
     "packages.backend.src.browser_session",
@@ -162,6 +174,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.ci.gates",
     "packages.tools.ci.browser_runs",
     "packages.tools.ci.portal_shards",
+
     "packages.tools.ci.static_checks",
     "packages.tools.ci.static_receipt",
     "packages.tools.ci.python_policy",
@@ -200,7 +213,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.testing.body_contract",
     "packages.tools.testing.request_contract"
 ]
-branchless = { "packages.agent.src.candidates" = "候補の選別と順位はsimilarに委譲し、識別子の写像だけを行う。", "packages.backend.src.responses.common" = "共通・エラー応答は宣言型であり、型と余剰項目の判定はPydanticに委譲する。", "packages.backend.src.responses.knowledge" = "知識・引用・規程応答の宣言型であり、厳密型と列挙の判定はPydanticに委譲する。", "packages.backend.src.responses.documents" = "文書・版・個人下書きの宣言型であり、省略可能な項目と厳密型をPydanticで判定する。" }
+branchless = { "packages.backend.src.apis.announcements" = "連絡と通知の許可確認は業務処理に委ねる。", "packages.backend.src.apis.organizations" = "所属・権限と事前照合は組織の処理で判定する。", "packages.backend.src.apis.publication" = "公開操作と個人下書きの世代は保存処理で判定する。", "packages.backend.src.apis.regulations" = "規程の適合は判定器に委ねる。", "packages.backend.src.apis.reports" = "監査期間と閲覧可否は監査処理で検査する。", "packages.agent.src.candidates" = "候補の選別と順位はsimilarに委譲し、識別子の写像だけを行う。", "packages.backend.src.responses.common" = "共通・エラー応答は宣言型であり、型と余剰項目の判定はPydanticに委譲する。", "packages.backend.src.responses.knowledge" = "知識・引用・規程応答の宣言型であり、厳密型と列挙の判定はPydanticに委譲する。", "packages.backend.src.responses.documents" = "文書・版・個人下書きの宣言型であり、省略可能な項目と厳密型をPydanticで判定する。" }
 tests = [
     "tests/architecture/test_infrastructure.py::test_infra_in_process",
     "tests/architecture/test_infrastructure.py::test_isolated_recovery",
@@ -270,6 +283,7 @@ tests = [
     "tests/architecture/test_quality_gates.py::test_browser_dependency_preflight",
     "tests/architecture/test_quality_gates.py::test_rule_inventory",
     "tests/architecture/test_portal_shards.py::test_portal_shards",
+    "tests/architecture/layout/test_boundaries.py",
     "tests/architecture/test_static_checks.py",
     "tests/architecture/test_python_policy.py",
     "tests/architecture/test_development.py",

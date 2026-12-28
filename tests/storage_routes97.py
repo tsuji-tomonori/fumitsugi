@@ -206,7 +206,9 @@ def http_storage(client, monkeypatch, properties, contract):
     assert owner_profile["generation"] == 1
     get("profile-read", "/api/profile", renew=True)
     with monkeypatch.context() as contact_scope:
-        contact_scope.setattr("packages.backend.src.api.jwt_claims", lambda request: {"username": "fixture-user"})
+        contact_scope.setattr(
+            "packages.backend.src.apis.profiles.jwt_claims", lambda request: {"username": "fixture-user"}
+        )
         result = get("profile-contact", "/api/profile?contact=true", renew=True)
         assert result["verified_contact"] == "verified@example.invalid" and result["contact_status"] == "確認済み"
         result = get("profile-contact-mismatch", "/api/profile?contact=true", status=503)

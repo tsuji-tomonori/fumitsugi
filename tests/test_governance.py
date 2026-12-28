@@ -3041,7 +3041,7 @@ def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tm
     from contextlib import contextmanager
     from threading import Barrier, Event, Lock
 
-    from packages.backend.src import api, directory, organization_changes
+    from packages.backend.src import authentication, directory, organization_changes
     from packages.backend.src.browser_session import proof
 
     route = "/api/organization-changes"
@@ -3103,7 +3103,7 @@ def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tm
         assert rows(path) == before
         gate, mutex, concurrent_attempt = Barrier(2), Lock(), Event()
         attempts = 0
-        normal_tx, normal_apply = api.transaction, organization_changes.apply
+        normal_tx, normal_apply = authentication.transaction, organization_changes.apply
 
         @contextmanager
         def overlapping_transaction(*, write=False):
@@ -3124,7 +3124,7 @@ def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tm
             return threaded(lambda: call(actor, "POST", route, tickets[actor], admin=True))
 
         with monkeypatch.context() as local:
-            local.setattr(api, "transaction", overlapping_transaction)
+            local.setattr(authentication, "transaction", overlapping_transaction)
             local.setattr(organization_changes, "apply", overlapping_change)
             with ThreadPoolExecutor(max_workers=2) as workers:
                 responses = dict(zip((a, b), workers.map(try_change, (a, b)), strict=True))
@@ -3192,7 +3192,7 @@ def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tm
         original_apply, original_own, original_transaction = (
             organization_changes.apply,
             directory.own_profile,
-            api.transaction,
+            authentication.transaction,
         )
 
         def pause():
@@ -3229,7 +3229,7 @@ def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tm
             return threaded(second)
 
         with monkeypatch.context() as local:
-            local.setattr(api, "transaction", observe_transaction)
+            local.setattr(authentication, "transaction", observe_transaction)
             local.setattr(organization_changes, "apply", apply_checked)
             local.setattr(directory, "own_profile", own_checked)
             with ThreadPoolExecutor(max_workers=2) as workers:
@@ -3440,7 +3440,7 @@ def test_profile_read_and_parallel_invitation_boundary(client, monkeypatch, tmp_
 
     import boto3
 
-    from packages.backend.src import api, directory, organization_changes
+    from packages.backend.src import authentication, directory, organization_changes
 
     owner, peer, admin = "profile314", "namesake314", "admin314"
     profile_url, change_url, invite_url = "/api/profile", "/api/organization-changes", "/api/invitations"
@@ -3587,7 +3587,7 @@ def test_profile_read_and_parallel_invitation_boundary(client, monkeypatch, tmp_
         before = rows(path)
         entered, attempted = Event(), Event()
         normal_tx, normal_own, normal_invite, normal_apply = (
-            api.transaction,
+            authentication.transaction,
             directory.own_profile,
             directory.invite,
             organization_changes.apply,
@@ -3637,7 +3637,7 @@ def test_profile_read_and_parallel_invitation_boundary(client, monkeypatch, tmp_
             return second()
 
         with monkeypatch.context() as patch:
-            patch.setattr(api, "transaction", transaction)
+            patch.setattr(authentication, "transaction", transaction)
             patch.setattr(directory, "own_profile", own)
             patch.setattr(directory, "invite", inviting)
             patch.setattr(organization_changes, "apply", apply)

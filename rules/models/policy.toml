@@ -17,7 +17,7 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-045"
 name = "回答と引用を閲覧可能な根拠に限定する"
-targets = ["packages/agent/src/*.py", "packages/backend/src/*.py"]
+targets = ["packages/agent/src/*.py", "packages/backend/src/**/*.py"]
 risk = "別の文書や権限外の引用が回答に混ざる"
 reason = "候補決定と返却の双方で権限と版を確認する"
 exception = "任意の関数を実行するエージェントを提供しない"

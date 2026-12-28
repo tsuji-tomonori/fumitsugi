@@ -4,7 +4,8 @@ import os
 from hashlib import sha256
 
 from packages.agent.src import embeddings
-from packages.backend.src import api, worker
+from packages.backend.src import worker
+from packages.backend.src.core import citations
 
 QUERY_SEMANTIC = "合成ロールバック百"
 QUERY_FAILURE = "遷移縮退百"
@@ -17,7 +18,7 @@ def install():
     if any(os.getenv(key) for key in ("DSQL_HOST", "BODY_BUCKET", "ENCODER")):
         raise ValueError("推論の合成試験はローカルの合成データに限定します。")
     vectors = embeddings.vectors
-    rank_keys = api.rank_keys
+    rank_keys = citations.rank_keys
 
     def synthetic_vectors(texts, prefix):
         if prefix == "検索クエリ: " and texts == [QUERY_SEMANTIC]:
@@ -45,7 +46,7 @@ def install():
 
     embeddings.vectors = synthetic_vectors
     worker.vectors = synthetic_vectors
-    api.rank_keys = hostile_candidates
+    citations.rank_keys = hostile_candidates
 
 
 def process_fixture(revision):

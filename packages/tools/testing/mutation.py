@@ -127,7 +127,7 @@ CASES = [
     ),
     (
         "QA-148",
-        "backend/src/api.py",
+        "backend/src/authentication.py",
         'handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")',
         "handoff = handoff",
         "storage",
@@ -151,7 +151,7 @@ CASES = [
     ),
     (
         "ACCESS-054",
-        "backend/src/api.py",
+        "backend/src/apis/profiles.py",
         "    w.refresh()\n    return catalog.stable_read(w, lambda: directory.own_profile(w)) | {",
         "    return directory.own_profile(w) | {",
         "governance",

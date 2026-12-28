@@ -1,7 +1,7 @@
 [[rule]]
 id = "DEV-027"
 name = "要件IDと業務名を実際の宣言から生成する"
-targets = ["packages/tools/ci/registry.py", "packages/backend/src/*.py", "packages/tools/ci/objectives.py"]
+targets = ["packages/tools/ci/registry.py", "packages/backend/src/**/*.py", "packages/tools/ci/objectives.py"]
 risk = "別に転記した項目名が実装からずれる"
 reason = "宣言と受入条件の原本から和名・目的を組み立てる"
 exception = "業務名のないライブラリ内部を利用者の要件に含めない"

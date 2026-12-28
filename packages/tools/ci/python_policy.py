@@ -172,8 +172,8 @@ def external(call, target, constants):
     return not finite(timeout, constants)
 
 
-def blocking(node, names):
-    if not any(
+def blocking(node, names, registered=False):
+    if not registered and not any(
         resolve(decorator.func, names).split(".")[-1] in METHODS
         for decorator in node.decorator_list
         if isinstance(decorator, ast.Call)
@@ -240,7 +240,7 @@ def inspect_source(path, source, exempt=None):
         if isinstance(node, FUNCTION):
             if not re.fullmatch(r"_*[a-z][a-z0-9_]*", node.name):
                 yield node.lineno, "関数名"
-            yield from blocking(node, names)
+            yield from blocking(node, names, path.startswith("packages/backend/src/apis/"))
         elif isinstance(node, ast.ClassDef) and not re.fullmatch(r"[A-Z][A-Za-z0-9]*", node.name):
             yield node.lineno, "クラス名"
         elif isinstance(node, ast.Call) and external(node, resolve(node.func, names), constants):
