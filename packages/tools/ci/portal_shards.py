@@ -1,5 +1,6 @@
 """同じ配布版の独立した合成DBで通常画面を撮影し、全工程の原本を照合する。"""
 
+import ast
 import json
 import re
 import shutil
@@ -317,6 +318,23 @@ def capture(env, expected, workers):
     return {"elapsed_ms": round((monotonic() - started) * 1000), "shards": receipt}, samples
 
 
+def session_boundary(checkout, trace):
+    root = checkout / "packages/frontend/src/web_app"
+    [file] = root.rglob("session.py")
+    tree = ast.parse(file.read_text())
+    [access] = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "current_access"]
+    [request] = [f for f in tree.body if isinstance(f, ast.AsyncFunctionDef) and f.name == "request"]
+    [denied] = [node for node in ast.walk(access) if isinstance(node, ast.Raise)]
+    [guard] = [node for node in access.body if isinstance(node, ast.If) and denied in node.body]
+    last = request.body[-2]
+    if not isinstance(last, ast.Expr) or ast.unparse(last.value) != "current_access()":
+        raise ValueError("応答を返す直前の利用者確認がありません。")
+    required = {(guard.lineno, denied.lineno), (denied.lineno, -access.lineno), (last.lineno, -request.lineno)}
+    positions = trace["arcs"].get(file.relative_to(root).as_posix(), [])
+    if not required <= set(map(tuple, positions)):
+        raise ValueError("応答取得後の利用者変更と拒否の実行範囲が不足しています。")
+
+
 def check_capture(root, checkout, source, attempt):
     out = root / OUT
     receipt = load(out / "browser-run.json")
@@ -324,3 +342,4 @@ def check_capture(root, checkout, source, attempt):
     ranges = load(out / "guide-node-ranges.json")["stage_samples"]["portal"]
     trace = load(out / "browser-python-trace.json")["stages"]["portal"]
     check_result(row["shards"], source, attempt, checkout, out, ranges, trace)
+    session_boundary(checkout, row["shards"]["parts"][0]["trace"])
