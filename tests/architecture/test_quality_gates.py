@@ -504,6 +504,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/model/src/spreadsheet_data_table.py",
         "packages/model/src/spreadsheet_pivot.py",
         "packages/model/src/spreadsheet_chart.py",
+        "packages/database/src/objects.py",
         "packages/database/src/store.py",
         frontend,
         tools,

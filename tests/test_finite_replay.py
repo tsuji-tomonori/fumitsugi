@@ -6,7 +6,8 @@ from pathlib import Path
 
 from packages.backend.src.errors import Problem
 from packages.backend.src.wiki import Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.ci.finite_traces import plan
 from packages.tools.testing.storage_trace import snapshot
 from tests.test_business_decisions import ACCESS, seed

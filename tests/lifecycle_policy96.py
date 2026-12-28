@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from packages.backend.src.api import app, handler
 from packages.backend.src.browser_session import COOKIE, proof
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.testing.lifecycle_policy96 import (
     ACTORS,
     OPERATIONS,

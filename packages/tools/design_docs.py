@@ -372,6 +372,8 @@ def layer_inventory(rows, root):
         "## 入口と責務ごとの配置",
         "",
         "業務APIの入口は `api.py`、認証は `authentication.py`、入力契約は `schemas.py` に置く。既存の業務判断と認可は文書・組織などの業務モジュールに置く。",
+        "データベースの接続・SQLと排他は `store.py`、版ごとの本文・添付は `objects.py` が扱う。",
+        "CDKの入口は `PortalStack`。障害通知・索引キューは `notifications`、配備確認・後片付けは `verification` に分け、同じスタック内で構成する。",
         "画面は `app.py` から起動する。エディターと表計算は配布時の読込先を保ち、ブラウザーと純処理の検査を照合する。",
         "パッケージ内の単体試験は `packages/<名前>/tests`、領域をまたぐ受入・E2Eは `tests` に置く。試験は製品の配布物から除く。",
         "",

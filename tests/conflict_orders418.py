@@ -12,6 +12,7 @@ from packages.backend.src.errors import Problem
 from packages.backend.src.schemas import AnswerQuery, OrganizationChange, Query
 from packages.backend.src.wiki import Wiki
 from packages.database.src import store
+from packages.database.src.objects import Objects as RevisionObjects
 from packages.tools.testing.storage_trace import changed, snapshot
 from tests.test_business_decisions import ACCESS, seed
 
@@ -125,9 +126,9 @@ class Trace:
 
 def actor(db, kind):
     return (
-        Wiki(db, store.Objects(), COMMANDS[kind][0], admin=True)
+        Wiki(db, RevisionObjects(), COMMANDS[kind][0], admin=True)
         if kind in COMMANDS
-        else Wiki(db, store.Objects(), "approver")
+        else Wiki(db, RevisionObjects(), "approver")
     )
 
 

@@ -143,6 +143,7 @@ SUITES = {
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
     "packages/frontend/tests/test_reader_state.py": ("閲覧資格の変更と回答の表示状態", ("frontend",)),
+    "packages/database/tests/test_objects.py": ("版別の本文と添付の保存", ("database",)),
     "tests/architecture/layout/test_boundaries.py": (
         "業務別受付と認可の境界",
         ("backend", "agent", "database", "tools"),

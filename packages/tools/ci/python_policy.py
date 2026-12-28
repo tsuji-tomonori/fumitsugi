@@ -60,10 +60,6 @@ LEGACY = {
         95,
         "画面ごとの読込・失効時の復帰を担う。独立した入口に分けるまで増加を認めない。",
     ),
-    ("packages/infra/app.py", "__init__", "function"): (
-        422,
-        "論理IDと構成生成順を保つため、既存のスタック構築だけに適用する。",
-    ),
 }
 EMPTY = {
     (MODEL + "spreadsheet_formula.py", 601): (
@@ -268,7 +264,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "a60e18e9866883813d6b80849cb3e776eb779a3f3a2252760c5f399eddc61340":
+    if signature != "0f5e7927920ae12234e7ea538b22f5878a96bcf728daa1a89c67bacb82a2ef3d":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 
