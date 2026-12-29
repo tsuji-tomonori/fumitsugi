@@ -399,8 +399,10 @@ def unpacked_size(path, packaging):
     raise ValueError("配布資材の展開方式が未確認です。")
 
 
-def asset_index(directory):
+def asset_index(directory, *, target=None):
     assembly = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if target is not None and assembly["artifacts"].get("Fumitsugi", {}).get("environment") != target:
+        raise ValueError("検証用CDKの合成先が固定したアカウント・リージョンと一致しません。")
     assets = {}
     for item in assembly["artifacts"].values():
         if item["type"] != "cdk:asset-manifest":
@@ -676,7 +678,8 @@ def main():
     template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     paths = verify_assembly_ownership(template, root)
     print(f"CDK合成の独立構築パス記録：{len(paths)}/{len(template['Resources'])}")
-    report = capacity_report(template, measure(template, root, asset_index(root)), identity(), sha_file(TEMPLATE))
+    assets = asset_index(root, target="aws://111111111111/ap-northeast-1")
+    report = capacity_report(template, measure(template, root, assets), identity(), sha_file(TEMPLATE))
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("\n".join(inventory(template, report["limits"], report["observations"])))
