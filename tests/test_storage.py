@@ -4242,7 +4242,9 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
     import copy
     import hashlib
     import json
+    from uuid import UUID
 
+    from packages.backend.src import activity
     from tests.test_http_contracts import db_snapshot
     from tests.test_native_spreadsheets import create, login, payload, submit
 
@@ -4333,6 +4335,16 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
         assert any(row["id"] == fid and row["revision"] == rid for row in client.get("/api/documents").json())
         assert client.get("/api/catalog", params={"references": [fid]}).json()["permitted"][0]["revision"] == rid
     else:
+
+        def insufficient(trace):
+            return {
+                "request_id": str(UUID(trace, version=4)),
+                "inquiry_proof": activity.answer_proof("reader", trace),
+                "answer": "閲覧できる公開文書から回答の根拠を確認できませんでした。",
+                "citations": [],
+                "status": "根拠不足",
+            }
+
         # 同一索引キー・正常次元でも、原本にない文言を引用することはできない。
         with store.transaction(True) as db:
             source = db.get("index", rid)
@@ -4342,7 +4354,7 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
         before = snapshot()
         answer = client.post("/api/answers", json=query)
         assert answer.status_code == 200 and answer.json()["status"] == "根拠不足", answer.json()
-        assert not answer.json()["citations"] and "9876" not in answer.text
+        assert answer.json() == insufficient(answer.json()["request_id"])
         search = client.post("/api/search", json={"query": query["query"]})
         assert search.status_code == 200 and search.json() == []
         assert snapshot() == before
@@ -4361,7 +4373,7 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
             db.put("index", polluted)
         before = snapshot()
         answer = client.post("/api/answers", json=query)
-        assert answer.status_code == 200 and answer.json()["citations"] == [] and "9876" not in answer.text
+        assert answer.status_code == 200 and answer.json() == insufficient(answer.json()["request_id"])
         search = client.post("/api/search", json={"query": query["query"]})
         assert search.status_code == 200 and search.json() == [] and snapshot() == before
         receipt["refusals"].append(["forged-origin-flag", 200, 200])
@@ -4386,14 +4398,16 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
                         db.put("doc", {**doc, "paused": True})
                 return body
 
+            trace = "00000000-3500-4000-9876-000000000001"
             with monkeypatch.context() as patch:
                 patch.setattr(RevisionObjects, "read", revoke_after_read)
+                patch.setattr(activity, "uuid4", lambda: UUID(trace))
                 response = client.post(
                     "/api/" + route, json=query if route == "answers" else {"query": query["query"]}
                 )
             assert response.status_code == 200 and calls == [rid]
             assert (response.json()["citations"] if route == "answers" else response.json()) == []
-            assert "3500" not in response.text
+            assert response.json() == (insufficient(trace) if route == "answers" else [])
             receipt["refusals"].append(["after-body-read", route, 200])
             with store.transaction(True) as db:
                 db.get("doc", fid)

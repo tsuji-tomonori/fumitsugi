@@ -404,7 +404,7 @@
     "QA-288": ["tests/architecture/test_browser_python_trace.py::test_guide_capture_rejoins_same_source", 1, 9, 6, "374de9dc4ac19187b4ec5dae4b8971047c2c0f4f596d18a56bdd0fef5d85de10"],
     "QA-292": ["tests/test_spreadsheet_export.py::test_spreadsheet_export_physical_page_partition", 1, 6, 2, "586133dcf3e6d586d344f8daa0d45a556338ebad807bc0d2a8bfade54414a055"],
     "QA-294": ["tests/test_native_evidence.py::test_native_citation_publication_binding", 1, 17, 0, "05affa0737a6f2f6b03e9d8745912d7645cd9e03c15717f69bdeee36ef05dd48"],
-    "QA-296": ["tests/test_storage.py::test_public_reference_and_indexed_citation_binding", 2, 26, 0, "8dbe4e7d74e4222d8c981b69c29b63ff6e7cb84cf5ee8d8328abaffe927941cd"],
+    "QA-296": ["tests/test_storage.py::test_public_reference_and_indexed_citation_binding", 2, 26, 0, "94a4296441523f6ab9dcd0082dade59d830ea5fa70243bc61ccc1ea230350e89"],
     "QA-298": ["tests/architecture/test_input_inventory.py::test_native_optional_tool_required_fields", 1, 13, 3, "0cf717c48bda21209640b5788dfdae8b29c2409a4fa130f1f07adda17863eefa"],
     "QA-302": ["tests/architecture/test_screen_routes99.py::test_screen_route_complete_index", 1, 10, 11, "62590d53e2c73b87c6960dcd7301beab3c6d44bdbc147cdf9ef9bcbc8b16dbd8"],
     "QA-304": ["tests/architecture/test_guide_associations_unit.py::test_split_guide_range_evidence", 1, 5, 4, "48ed88649aced930cac00679d266c89bd24fcecaba0780861ace7b5014133406"],
