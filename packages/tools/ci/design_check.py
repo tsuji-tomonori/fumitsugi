@@ -50,6 +50,7 @@ INPUTS = (
     "encoder-tools-coverage.json",
     LAMBDA_REPORT.name,
     "provenance-coverage-raw.json",
+    "architecture-matrix.json",
     "provenance-coverage.json",
     TOOLS_CLI_REPORT.name,
     "compatibility-tools-coverage.json",

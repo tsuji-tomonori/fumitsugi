@@ -621,6 +621,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/browser_runs.py",
         "packages/tools/ci/input_observations.py",
         "packages/tools/testing/manual_actions.py",
+        "packages/tools/ci/difference.py",
+        "packages/tools/ci/architecture_matrix.py",
+        "packages/tools/ci/review_check.py",
         "packages/tools/ci/guide_pages.py",
         "packages/tools/ci/manual_catalog.py",
         "packages/tools/ci/ui_controls.py",
@@ -753,8 +756,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (935, 1100),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (12960, 14400),
-            "branch": (12240, 14400),
+            "line": (13230, 14700),
+            "branch": (12495, 14700),
         }
         import runpy
         import sys
@@ -782,7 +785,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 12959/14400",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 13229/14700",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",
@@ -2331,12 +2334,20 @@ def test_provenance_coverage_gate(tmp_path, expected_error, coverage_samples):
     with expected_error(ValueError, match="計測明細と件数"):
         evaluate(wrong, limits, tmp_path)
 
-    architecture = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]["architecture"]
-    check = next(step["run"] for step in architecture["steps"] if "coverage run" in step.get("run", ""))
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    check = next(
+        step["run"] for step in jobs["architecture-tests"]["steps"] if "coverage run" in step.get("run", "")
+    )
+    combine = next(
+        step["run"] for step in jobs["architecture"]["steps"] if "coverage combine" in step.get("run", "")
+    )
     assert "coverage run --rcfile" in check and "pytest -q tests/architecture" in check
-    assert "python -m packages.tools.testing.provenance_coverage" in check
+    assert "architecture_matrix measure" in check and "coverage combine --rcfile" in check
+    assert "python -m packages.tools.testing.provenance_coverage" in combine
+    assert "architecture_matrix combine" in combine and "--collect-only" in combine
     config = Path("packages/tools/ci/provenance_coverage.ini").read_text()
     assert "branch = True" in config and "subprocess" in config
+    assert "relative_files = True" in config
 
 
 def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, coverage_samples):
@@ -3952,6 +3963,7 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     expected = check_declared(design_check.INPUTS, jobs)
     required = {
+        "architecture-matrix.json",
         "native-browser-inputs.json",
         "distribution-producers.json",
         "native-spreadsheet-browser.json",

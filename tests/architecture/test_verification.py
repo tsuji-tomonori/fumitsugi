@@ -154,7 +154,14 @@ def test_evidence_fan_in():
         "native-coverage",
         "native-pyodide-unit",
     )
-    assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-capture", "native-browser"))
+    independent = (set(sources[1:-2]) - {"architecture"}) | {"distribution-capture", "native-browser"}
+    assert all(not jobs[name].get("needs") for name in independent)
+    assert jobs["architecture-tests"]["needs"] == ["references"]
+    assert jobs["architecture"]["needs"] == ["references", "architecture-tests"]
+    assert jobs["architecture-tests"]["strategy"] == {
+        "fail-fast": False,
+        "matrix": "${{ fromJSON(needs.references.outputs.matrix) }}",
+    }
     assert jobs["distribution-guides"]["needs"] == ["distribution-capture"]
     assert jobs["distribution-core"]["needs"] == ["distribution-capture", "distribution-guides"]
     capture_job = jobs["distribution-capture"]
