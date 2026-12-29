@@ -198,7 +198,12 @@ def main():
     file.parent.mkdir(exist_ok=True)
     file.write_text(json.dumps(plan, ensure_ascii=False, sort_keys=True) + "\n")
     matrix = {"part": sorted(plan["parts"])}
+    # download-artifact は1件だけのときに成果物名のディレクトリを作らない。
+    parts_path = "architecture-parts"
+    if "full" in plan["parts"]:
+        parts_path += f"/architecture-{plan['attempt']}-full"
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+        print("parts_path=" + parts_path, file=output)
         print("matrix=" + json.dumps(matrix), file=output)
         print("plan=" + digest(plan), file=output)
     print(plan["reason"], matrix, SCOPE)
