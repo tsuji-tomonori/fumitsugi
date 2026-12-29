@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock
 
+import yaml
+
 from packages.tools.ci import account_capacity as quota
 from packages.tools.ci.capacity import REPORT, TEMPLATE, sha_file
 from tests.distribution_fixtures import capacity_evidence
@@ -29,6 +31,17 @@ def packaged(root, sha):
 
 def test_capacity_account_source(tmp_path, expected_error):
     """配布した容量記録と合成結果を同じ統合版に固定し、予約同時実行の残量ゼロと超過を分ける。"""
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    steps = jobs["distribution-core"]["steps"]
+    (step,) = [item for item in steps if "synth --quiet --app" in item.get("run", "")]
+    assert step["env"]["CDK_DEFAULT_ACCOUNT"] == ACCOUNT
+    assert (
+        step["env"]["AWS_REGION"]
+        == step["env"]["AWS_DEFAULT_REGION"]
+        == step["env"]["CDK_DEFAULT_REGION"]
+        == REGION
+    )
+    assert step["run"].index("--verify-only") < step["run"].index("packages.tools.ci.capacity")
     sha = "a" * 40
     data = packaged(tmp_path, sha)
     config = quota.read_artifact(tmp_path, sha)
