@@ -357,17 +357,20 @@ def check_reachable_assertions(tree):
                     unreachable = True
 
 
-def self_comparison(expr):
+def self_comparison(expr, *, negated=False):
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        return self_comparison(expr.operand, negated=not negated)
     if isinstance(expr, ast.IfExp):
         selected = static_truth(expr.test)
-        return selected is not None and self_comparison(expr.body if selected else expr.orelse)
+        return selected is not None and self_comparison(expr.body if selected else expr.orelse, negated=negated)
     if isinstance(expr, ast.BoolOp):
         neutral = isinstance(expr.op, ast.And)
         checks = [term for term in expr.values if static_truth(term) is not neutral]
-        return bool(checks) and all(self_comparison(term) for term in checks)
+        return bool(checks) and all(self_comparison(term, negated=negated) for term in checks)
+    operators = (ast.NotEq, ast.IsNot) if negated else (ast.Eq, ast.Is)
     return (
         isinstance(expr, ast.Compare)
-        and all(isinstance(op, (ast.Eq, ast.Is)) for op in expr.ops)
+        and all(isinstance(op, operators) for op in expr.ops)
         and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
         and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
     )
