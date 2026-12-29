@@ -1,0 +1,1850 @@
+{
+  "python": ">=3.14,<3.15",
+  "tasks": {
+    "docs": {
+      "entries": [
+        {
+          "options": [],
+          "path": "packages/tools/verify.py"
+        }
+      ],
+      "requires": []
+    },
+    "docs:check": {
+      "entries": [
+        {
+          "options": [
+            "--check"
+          ],
+          "path": "packages/tools/ci/developer_guide.py"
+        }
+      ],
+      "requires": []
+    },
+    "docs:write": {
+      "entries": [
+        {
+          "options": [
+            "--write"
+          ],
+          "path": "packages/tools/ci/developer_guide.py"
+        }
+      ],
+      "requires": [
+        "docs"
+      ]
+    },
+    "hook:staged": {
+      "entries": [
+        {
+          "options": [
+            "--staged"
+          ],
+          "path": "packages/tools/ci/check_text.py"
+        }
+      ],
+      "requires": []
+    },
+    "lint": {
+      "entries": [],
+      "requires": []
+    },
+    "serve": {
+      "entries": [
+        {
+          "options": [],
+          "path": "packages/tools/build_frontend.py"
+        },
+        {
+          "options": [],
+          "path": "packages/tools/testing/local_portal.py"
+        }
+      ],
+      "requires": []
+    },
+    "setup": {
+      "entries": [],
+      "requires": []
+    },
+    "test:audit-scale": {
+      "entries": [
+        {
+          "options": [],
+          "path": "packages/tools/testing/wiki_scale.py"
+        }
+      ],
+      "requires": []
+    },
+    "test:mutation": {
+      "entries": [
+        {
+          "options": [],
+          "path": "packages/tools/testing/mutation.py"
+        }
+      ],
+      "requires": []
+    },
+    "verify": {
+      "entries": [
+        {
+          "options": [
+            "--junitxml"
+          ],
+          "path": "pytest"
+        },
+        {
+          "options": [],
+          "path": "packages/tools/testing/http_contracts.py"
+        },
+        {
+          "options": [],
+          "path": "packages/tools/verify.py"
+        }
+      ],
+      "requires": [
+        "lint",
+        "docs:check"
+      ]
+    }
+  },
+  "tests": {
+    "ACCESS-001": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_browser_session_exchange",
+    "ACCESS-002": "uv run --locked --all-groups python -m pytest -q tests/test_api.py::test_validation",
+    "ACCESS-003": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_visibility",
+    "ACCESS-004": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_policy_changes",
+    "ACCESS-005": "uv run --locked --all-groups python -m pytest -q tests/test_controls.py::test_claims",
+    "ACCESS-006": "uv run --locked --all-groups python -m pytest -q tests/test_controls.py::test_group_controls",
+    "ACCESS-007": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_field_visibility",
+    "ACCESS-008": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_access_route",
+    "ACCESS-009": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_governance_http",
+    "ACCESS-010": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_reassigned_reviewer",
+    "ACCESS-011": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_inherited_access_policy",
+    "ACCESS-012": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_conditional_approval",
+    "ACCESS-013": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_metadata_descendants",
+    "ACCESS-014": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_revoke_document_access",
+    "ACCESS-015": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_login_required",
+    "ACCESS-016": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_invalid_body",
+    "ACCESS-017": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_api.py::test_api_routes",
+    "ACCESS-018": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_http_routes_require_jwt",
+    "ACCESS-019": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_portal_origins",
+    "ACCESS-020": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_smoke_identities",
+    "ACCESS-021": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_smoke_authentication_wait",
+    "ACCESS-022": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_smoke_cleanup",
+    "ACCESS-023": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_tab_session_binding",
+    "ACCESS-024": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_directory_membership",
+    "ACCESS-025": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_directory_invitation",
+    "ACCESS-026": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_cognito_invitation_retry",
+    "ACCESS-027": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_move_and_remove_group",
+    "ACCESS-028": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_admin_role_change",
+    "ACCESS-029": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_notification_organizations",
+    "ACCESS-030": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_authorization_decisions",
+    "ACCESS-031": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_authorization_http_replay",
+    "ACCESS-032": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_model_case_coverage",
+    "ACCESS-033": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_api.py::test_openapi_permission_inventory",
+    "ACCESS-035": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_task_share_routes",
+    "ACCESS-040": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_attachment_revocation_window",
+    "ACCESS-041": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_revocation_during_read",
+    "ACCESS-042": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_access_withdrawal",
+    "ACCESS-043": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_profile_suspension",
+    "ACCESS-044": "uv run --locked --all-groups python -m pytest -q tests/test_approval_preview.py::test_approval_preview",
+    "ACCESS-045": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_parallel_access_graph",
+    "ACCESS-046": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_suspension_approval_impact",
+    "ACCESS-047": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_suspension_graph_and_legacy_routes",
+    "ACCESS-048": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_joint_graph_native_off_transition",
+    "ACCESS-049": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_extended_lifecycle96",
+    "ACCESS-050": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_lifecycle96_inventory",
+    "ACCESS-051": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_remaining_lifecycle96",
+    "ACCESS-052": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_remaining_lifecycle96_inventory",
+    "ACCESS-053": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_verified_profile_contact",
+    "ACCESS-054": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_stopped_contact_session",
+    "KNOW-001": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_encoder",
+    "KNOW-002": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_semantic_retrieval",
+    "KNOW-003": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_answer",
+    "KNOW-004": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_grounded_review",
+    "KNOW-005": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_approval_and_review_contract",
+    "KNOW-006": "uv run --locked --all-groups python -m pytest -q tests/test_api.py::test_portal_journey",
+    "KNOW-007": "uv run --locked --all-groups python -m pytest -q tests/test_controls.py::test_decision_table",
+    "KNOW-035": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_search_revocation_projection",
+    "KNOW-036": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_answer_handoff_requires_owner",
+    "KNOW-037": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_model_failure_falls_back",
+    "KNOW-038": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_answer_candidate_boundary",
+    "KNOW-039": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_dictionary_scope",
+    "KNOW-040": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_deadline_evidence",
+    "KNOW-041": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_versioned_search_indexes",
+    "KNOW-042": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_encoder_journey_evidence_guard",
+    "OPS-001": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_individual_rollback",
+    "OPS-002": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_api_trace",
+    "OPS-003": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_error_notification",
+    "OPS-004": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_store_concurrency",
+    "OPS-005": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_aws_adapters",
+    "OPS-006": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_migration",
+    "OPS-007": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_worker_retries",
+    "OPS-008": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_document_audit_scale",
+    "OPS-009": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_document_listing_query_budget",
+    "OPS-010": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_releases_and_errors",
+    "OPS-011": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_durable_storage",
+    "OPS-012": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_lambda_sources",
+    "OPS-013": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_encoder_assets",
+    "OPS-014": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_store_records",
+    "OPS-015": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_dsql_layer",
+    "OPS-016": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_lifecycle_cleanup",
+    "OPS-017": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_lifecycle_verdict",
+    "OPS-018": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_publication_log_chain",
+    "OPS-019": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_log_dictionary_and_writers",
+    "OPS-020": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_failure_categories",
+    "OPS-030": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_activity_inquiry_access",
+    "OPS-039": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_alias_source_history",
+    "OPS-040": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_bucket_protection",
+    "OPS-041": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_production_receipt",
+    "OPS-042": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_wiki_scale_distribution_and_budget",
+    "OPS-044": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_crypto_inventory",
+    "OPS-045": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_inquiry_thread",
+    "OPS-046": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_tracking",
+    "OPS-047": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_inference_budget",
+    "OPS-048": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_monthly_results",
+    "OPS-049": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_stack_capacity",
+    "OPS-050": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_isolated_recovery",
+    "OPS-051": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_usage_and_audit_export",
+    "OPS-052": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_lifecycle_http_receipt",
+    "OPS-053": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_usage_after_membership_move",
+    "OPS-054": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_capacity_substitution_dependencies",
+    "OPS-055": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_failure_batch_resume",
+    "OPS-056": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_log_inventory_routes",
+    "OPS-057": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_deployed_output_requires_stack_result",
+    "OPS-058": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_audit_trace_lookup",
+    "OPS-059": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_audit_scope_snapshot",
+    "OPS-060": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_approval_graph_rollout_floor",
+    "OPS-061": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_batch_summary",
+    "OPS-062": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_log_writer_runbook",
+    "OPS-063": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_activity_trace_summary",
+    "OPS-064": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_synthetic_lifecycle_plan",
+    "OPS-070": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_resource_ownership_inventory",
+    "OPS-071": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_capacity_asset_manifest",
+    "OPS-072": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_capacity_quota_boundaries",
+    "OPS-187": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_joint_native_floor_stages",
+    "OPS-188": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_joint_native_floor_rejects_unsafe",
+    "OPS-189": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_joint_native_floor_evidence_identity",
+    "OPS-190": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_native_release_and_continuation",
+    "PUB-001": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_publication",
+    "PUB-002": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_revision_conflict",
+    "PUB-003": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_publication_roles_and_history",
+    "PUB-004": "uv run --locked --all-groups python -m pytest -q tests/test_controls.py::test_revision_limits",
+    "PUB-005": "uv run --locked --all-groups python -m pytest -q tests/test_controls.py::test_queue_publication",
+    "PUB-006": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_model_publication_replay",
+    "PUB-007": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_revoked_publication_approver",
+    "PUB-031": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_decision_replay",
+    "PUB-032": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_legacy_vote_replay",
+    "PUB-033": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_editor_preview_contract",
+    "PUB-034": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_editor_old_revision",
+    "PUB-035": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_committed_outbox",
+    "PUB-036": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_rejected_vote_state",
+    "PUB-037": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_publication_interruptions",
+    "PUB-038": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_publication_withdrawal",
+    "PUB-039": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_personal_shelf",
+    "PUB-040": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_personal_notices",
+    "PUB-041": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_document_windows",
+    "PUB-042": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_publication_control",
+    "PUB-045": "uv run --locked --all-groups python -m pytest -q tests/test_publication.py::test_review_comparison",
+    "PUB-046": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_personal_draft_attachments",
+    "PUB-047": "uv run --locked --all-groups python -m pytest -q tests/test_api.py::test_revision_cover_roundtrip",
+    "PUB-048": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_publication_control_explains_each_effect",
+    "PUB-049": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_reader_current_publication",
+    "PUB-050": "uv run --locked --all-groups python -m pytest -q tests/test_publication_scope_journey.py::test_publication_scopes_and_versions_across_channels",
+    "PUB-051": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_parallel_publication_graph",
+    "PUB-052": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_catalog_pages",
+    "PUB-187": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_revision_roundtrip",
+    "PUB-188": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_invalid_references",
+    "PUB-189": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_atomic_retry",
+    "PUB-190": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_draft_and_recovery",
+    "PUB-194": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_production_flag_denied",
+    "QA-001": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules",
+    "QA-002": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_package_dependencies",
+    "QA-003": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_dependency_rule_examples",
+    "QA-004": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_item_evidence.py::test_item_evidence",
+    "QA-005": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_item_evidence.py::test_sanitized_observations",
+    "QA-006": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_generated_design",
+    "QA-007": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_formal_docs",
+    "QA-008": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_required_verification_jobs",
+    "QA-009": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_generated_contracts",
+    "QA-010": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_evidence_fan_in",
+    "QA-011": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_contract_evidence",
+    "QA-012": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_package_coverage_gate",
+    "QA-013": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_objective_mapping",
+    "QA-014": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_gate_results",
+    "QA-015": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_evidence_identity",
+    "QA-016": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_reproducible_outputs",
+    "QA-017": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_requirement_changes",
+    "QA-018": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_source_placement",
+    "QA-019": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_release_selection",
+    "QA-020": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_gate_layout",
+    "QA-021": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_archive_lineage",
+    "QA-022": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_condition_results",
+    "QA-023": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_policy_provenance",
+    "QA-024": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_public_module_descriptions",
+    "QA-025": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_acceptance_verdict",
+    "QA-026": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_archive_recovery",
+    "QA-027": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_evidence_write_permissions",
+    "QA-028": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_sdk_type_detection",
+    "QA-029": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_concurrent_update_contract",
+    "QA-030": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_api.py::test_response_schema_contract",
+    "QA-031": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_dependency_artifacts",
+    "QA-032": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_quint_shard_plan",
+    "QA-033": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_mutation_judgement",
+    "QA-034": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_source_safety",
+    "QA-035": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_repository_hooks",
+    "QA-036": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_retry_selection",
+    "QA-037": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_offline_inventory",
+    "QA-038": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_regression_control",
+    "QA-039": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_audit_outcomes",
+    "QA-040": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_coverage_inventory",
+    "QA-041": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_masked_http_trace",
+    "QA-042": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_requirement_catalog",
+    "QA-043": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_rule_inventory",
+    "QA-044": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_replay_order",
+    "QA-045": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_requirement_history",
+    "QA-046": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_browser_contract",
+    "QA-047": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_boundaries",
+    "QA-048": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_error_shapes",
+    "QA-049": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_packaged_references",
+    "QA-050": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_infra_in_process",
+    "QA-051": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_encoder_unit_guard",
+    "QA-052": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_reader_panel_distribution_provenance",
+    "QA-053": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_published_image_privacy",
+    "QA-054": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_browser_run_inventory",
+    "QA-055": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_browser_python_trace_rejects_stale_or_incomplete_measurements",
+    "QA-056": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_browser_python_trace_keeps_source_and_runtime_separate",
+    "QA-057": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_lambda_build_coverage_keeps_runtime_and_unit_separate",
+    "QA-058": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_assertion_execution",
+    "QA-059": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_union_across_reload",
+    "QA-060": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_union_rejects_inconsistent_records",
+    "QA-061": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_union_refuses_empty_measurements",
+    "QA-062": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_report_cli_keeps_existing_result",
+    "QA-063": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_report_checks_committed_inventory",
+    "QA-064": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_rule_review_counts_distinct_stages",
+    "QA-065": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_archive_binds_workflows_to_distribution",
+    "QA-066": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_wheels_are_pinned",
+    "QA-067": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_usage_has_independent_fixtures",
+    "QA-068": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_boundary_receipt_requires_same_response",
+    "QA-069": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_demo_distribution_requires_viewport_and_image",
+    "QA-070": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_conflict_receipts_require_each_operation",
+    "QA-071": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_browser_python_sources_keep_distinct_relative_paths",
+    "QA-072": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_conditional_inputs",
+    "QA-073": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_deploy_browser_preflight",
+    "QA-074": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_provenance_coverage_gate",
+    "QA-075": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_provenance_coverage_archive_rechecks_receipt",
+    "QA-076": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_independent_unit_coverage_cannot_be_offset",
+    "QA-077": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_tools_cli_coverage_receipt",
+    "QA-078": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_frontend_build_coverage_guard",
+    "QA-091": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_parameters",
+    "QA-092": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_negative_http_receipts_are_independent",
+    "QA-093": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_body_business_constraints",
+    "QA-094": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_internal_failure",
+    "QA-095": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_private_errors",
+    "QA-096": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_parallel_receipts",
+    "QA-097": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_browser_download_diagnostics",
+    "QA-098": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_browser_fixed_asset_cache",
+    "QA-099": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_reachability.py::test_packaged_aliases_and_registrations",
+    "QA-100": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_reachability.py::test_asset_entry_references",
+    "QA-101": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_reachability.py::test_reachability_same_source_report",
+    "QA-102": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_implementation_requirement_reverse_history",
+    "QA-103": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_pr_impact_declaration",
+    "QA-104": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_extended_browser_fixtures_are_isolated",
+    "QA-110": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_screen_route_inventory",
+    "QA-111": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_reader_action_receipt",
+    "QA-112": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_admin_action_receipt",
+    "QA-113": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dependencies.py::test_cdk_script_import_resolution",
+    "QA-114": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_route_journey",
+    "QA-115": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_route_guard",
+    "QA-116": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_pure_unit_boundaries",
+    "QA-117": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_backend_unit_boundaries",
+    "QA-118": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_all_stopped",
+    "QA-119": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_all_failure",
+    "QA-120": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_all_body_fields",
+    "QA-121": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_positive_and_contact",
+    "QA-122": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_missing_target_and_preview",
+    "QA-123": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_validator_unit_boundaries",
+    "QA-124": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_access_action_receipt",
+    "QA-125": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_reader_journey_receipt",
+    "QA-126": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_provenance_unit_boundaries",
+    "QA-127": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_native_workbook_http_boundaries",
+    "QA-128": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_orchestration_unit_boundaries",
+    "QA-129": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_writer_journey_receipt",
+    "QA-130": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_expanded_http_contract_unit_boundaries",
+    "QA-131": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_settings_action_receipt",
+    "QA-132": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_native_coverage_requires_distinct_on_measurements",
+    "QA-133": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_editor_structure_contract",
+    "QA-134": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_document_create_recovery_contract",
+    "QA-135": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_reader_contract_floor_rejects_legacy",
+    "QA-136": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_record_model_replay",
+    "QA-137": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid_paste_limits",
+    "QA-138": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_paged_candidates_remaining",
+    "QA-139": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_governance_model_replay",
+    "QA-140": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_browser_proof_boundaries",
+    "QA-141": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_workspace_metrics_pages",
+    "QA-142": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_catalog_view_compatibility_contract",
+    "QA-143": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_source_and_order",
+    "QA-144": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_frontend_coverage_report.py::test_native_pyodide_unit_rejects_missing_or_mixed_measurement",
+    "QA-145": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_distribution.py::test_encoder_journey_archive_guard",
+    "QA-146": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_synthetic_redelivery_contract",
+    "QA-147": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_recent_product_guide_guard",
+    "QA-148": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_archived_document_revoked_during_read",
+    "QA-149": "uv run --locked --all-groups python -m pytest -q tests/test_recovery.py::test_recovery_copy_retry",
+    "QA-150": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_raw_evidence_inputs_match_verified_producers",
+    "QA-151": "uv run --locked --all-groups python -m pytest -q tests/test_capacity.py::test_capacity_layer_and_tag_guard",
+    "QA-152": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_archive96",
+    "QA-154": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_audit_multidocument_boundary",
+    "QA-155": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_archive_http_boundaries",
+    "QA-156": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_native_citation_response_contract",
+    "QA-157": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_structured_quote_projection",
+    "QA-158": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_native_rule_http_boundaries",
+    "QA-159": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_typed_and_browser_history_candidates",
+    "QA-160": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_reader_external_link_contract",
+    "QA-161": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_invitation_profile_rejoin_boundary",
+    "QA-162": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_native_layout_http_boundaries",
+    "QA-163": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_stream_metadata_boundary",
+    "QA-165": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_workspace_metrics_sql_boundaries",
+    "QA-166": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_writer_external_link_guide_contract",
+    "QA-167": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_write_call_shapes",
+    "QA-168": "uv run --locked --all-groups python -m pytest -q tests/test_tabular_import_contract.py::test_tabular_import_contract",
+    "QA-169": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_parallel_same_generation_requests",
+    "QA-170": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_guide_report_image_and_role_entry_contract",
+    "QA-171": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheet_floor.py::test_reader_contract_dependency_closure",
+    "QA-172": "uv run --locked --all-groups python -m pytest -q tests/test_tabular_export_contract.py::test_tabular_export_contract",
+    "QA-173": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_joint_off_native_layout_reader",
+    "QA-175": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_catalog_independent_unit88",
+    "QA-176": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_personal_draft_retry_http",
+    "QA-177": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_registered_branchless_unit",
+    "QA-178": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_guide_range_probe",
+    "QA-179": "uv run --locked --all-groups python -m pytest -q tests/test_native_review.py::test_native_review_independent_boundaries",
+    "QA-180": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_perf_receipt_boundaries",
+    "QA-181": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_evidence_and_input_unit",
+    "QA-182": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_http_envelope_contract",
+    "QA-183": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_governance_services_independent_units",
+    "QA-184": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_native_named_table_name_contract",
+    "QA-185": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_sensitive_role_boundaries",
+    "QA-186": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_spreadsheet_storage_contract_unit",
+    "QA-187": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_scope_and_visibility_contract",
+    "QA-188": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_api_wiki_independent_lifecycle",
+    "QA-189": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_full_source_scope_inventory",
+    "QA-191": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_incident_objective_independent_unit",
+    "QA-192": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_reader_numeric_default_wrap_is_typed_and_nonmutating",
+    "QA-193": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_release_monthly_evidence_unit",
+    "QA-194": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_native_named_table_name_pure_contract",
+    "QA-195": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_assurance_image_recovery_independent_unit",
+    "QA-196": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_formatted_link196",
+    "QA-197": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_formal_adapter_independent_units",
+    "QA-198": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_concurrent_profile_and_administrator_retirement",
+    "QA-199": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_alias_auth_lifecycle_unit",
+    "QA-200": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_audit_parallel_commit_boundary",
+    "QA-201": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_guide_and_download_source_unit",
+    "QA-202": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_catalog_concurrent_snapshot_probe",
+    "QA-203": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_screen_receipt_unit_exclusions",
+    "QA-204": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_incident_delivery_binding",
+    "QA-205": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_cedar_receipt_independent_units",
+    "QA-206": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_synthetic_partial_batch_contract",
+    "QA-207": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_storage_and_paging_receipt_unit",
+    "QA-208": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_capacity_asset_bucket_scope",
+    "QA-209": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_browser_observer_release_independent_unit",
+    "QA-210": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_layered_skipped_join_and_changed_applicant",
+    "QA-211": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_distribution_guide_unit",
+    "QA-212": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_native_storage_replay_boundaries",
+    "QA-213": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_lifecycle_rollout_types_unit",
+    "QA-214": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_parallel_cedar96",
+    "QA-215": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_quint_and_dependency_execution_unit",
+    "QA-216": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_two_tab_binding_and_recovery",
+    "QA-217": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_encoder_builder_unit",
+    "QA-218": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_native_cedar96",
+    "QA-219": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_cli_build_receipt_orchestration_unit",
+    "QA-220": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_recovery_checkpoint_integrity",
+    "QA-221": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_lambda_builder_receipt_unit",
+    "QA-222": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_core_capture_independent_unit",
+    "QA-223": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_capacity_inventory_independent_unit",
+    "QA-224": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_directory_dependency_boundary",
+    "QA-225": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_scale_and_log_inventory_independent_unit",
+    "QA-226": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_history_condition_identity_lifetime",
+    "QA-227": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_browser_coverage_orchestration_unit",
+    "QA-228": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_table_export_display_contract",
+    "QA-229": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_coverage_collection_unit",
+    "QA-230": "uv run --locked --all-groups python -m pytest -q tests/test_embeddings.py::test_encoder_batch_alignment",
+    "QA-231": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_browser_runner_independent_unit",
+    "QA-232": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_personal_draft_response_consistency",
+    "QA-233": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_item_evidence_cli_independent_unit",
+    "QA-234": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_external_directory_identity_boundary",
+    "QA-235": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_mutation_runner_unit.py::test_mutation_runner_independent_unit",
+    "QA-236": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_cedar_policy_unit_registration",
+    "QA-237": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_reachability_unit.py::test_reachability_inventory_independent_unit",
+    "QA-238": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_audit_index_and_legacy_binding",
+    "QA-239": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_pyodide_runner_unit.py::test_pyodide_runner_independent_unit",
+    "QA-240": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_browser_matrix_receipt_contract",
+    "QA-241": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_boot_unit.py::test_frontend_coverage_boot_independent_unit",
+    "QA-242": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_markdown_emphasis_contract",
+    "QA-243": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_encoder_tools_guard.py::test_encoder_tools_receipt_guard",
+    "QA-244": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_sql_full_statement_boundaries",
+    "QA-245": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_invariants_unit.py::test_history_and_impact_independent_unit",
+    "QA-246": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_screen_source_input_controls",
+    "QA-247": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_associations_unit.py::test_guide_associations_independent_unit",
+    "QA-248": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_registered_exception_observation_inventory",
+    "QA-249": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_compatibility_tools_guard.py::test_compatibility_tools_receipt_guard",
+    "QA-250": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid189_keyboard_axis_acceptance",
+    "QA-251": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_http_evidence.py::test_http_trace_independent_scope",
+    "QA-252": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_markdown_emphasis_http_contract",
+    "QA-253": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_recovery_cli_independent_record",
+    "QA-254": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_graph_partial_settings_preview_matches_save",
+    "QA-255": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_synthetic_tools_guard.py::test_synthetic_tool_coverage_guard",
+    "QA-256": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_associations_unit.py::test_full_guide_operation_and_result_binding",
+    "QA-257": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_design_source_independent_boundaries",
+    "QA-258": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_editor_pure_render_and_response_contract",
+    "QA-259": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_verification.py::test_verify_orchestration_independent_inputs",
+    "QA-260": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_border190_complete_edge_acceptance",
+    "QA-261": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_failure_tools_guard.py::test_failure_tool_coverage_guard",
+    "QA-262": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_grant_revocation_paged_and_message_handoff",
+    "QA-264": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_registered_coverage_scope_is_required",
+    "QA-266": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_synthetic_entry_worker_binding",
+    "QA-268": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_native_emphasis_required_receipt",
+    "QA-270": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_conflicting_origin_and_timestamp",
+    "QA-272": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_pyodide_runner_unit.py::test_native_data_model_package_import_contract",
+    "QA-274": "uv run --locked --all-groups python -m pytest -q tests/test_tabular_import_contract.py::test_tabular_import_declared_parts_and_preservation",
+    "QA-276": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_guide_capture_producer_boundary",
+    "QA-278": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_preflight_independent_formats",
+    "QA-280": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_merge191_managed_formula",
+    "QA-282": "uv run --locked --all-groups python -m pytest -q tests/test_capacity.py::test_capacity_construct_reference_and_quota_binding",
+    "QA-284": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_each_approval_checks_fixed_submission",
+    "QA-288": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_guide_capture_rejoins_same_source",
+    "QA-292": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_physical_page_partition",
+    "QA-294": "uv run --locked --all-groups python -m pytest -q tests/test_native_evidence.py::test_native_citation_publication_binding",
+    "QA-296": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_public_reference_and_indexed_citation_binding",
+    "QA-298": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_optional_tool_required_fields",
+    "QA-302": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_screen_route_complete_index",
+    "QA-304": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_associations_unit.py::test_split_guide_range_evidence",
+    "QA-306": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_conditional_action_inputs",
+    "QA-308": "uv run --locked --all-groups python -m pytest -q tests/test_model_authorization.py::test_approval_and_shelf_current_authority_handoff",
+    "QA-310": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_pr_dependency_change_and_current_history_scope",
+    "QA-312": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_reader_visibility_request_boundary",
+    "QA-314": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_profile_read_and_parallel_invitation_boundary",
+    "QA-316": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_grid_action_and_loss_inputs",
+    "QA-318": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_review_action_receipt",
+    "QA-320": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_decision_boolean_input_contract",
+    "QA-322": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_reading_policy_and_fact_boolean_contract",
+    "QA-326": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid189_accessibility_scroll_acceptance",
+    "QA-328": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_previous_revision_recovery_boundary",
+    "QA-330": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_axis_sheet_and_discard_action_contract",
+    "QA-332": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_inquiry_action_receipt",
+    "QA-334": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_dashboard_action_receipt",
+    "QA-336": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_value_filter_and_sort_action_inputs",
+    "QA-338": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_screen_routes99.py::test_screen_complete_gate",
+    "QA-340": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_incomplete_revision_read_boundary",
+    "QA-342": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_reader_answer_preserves_reading_position",
+    "QA-344": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_data_model_business_routes",
+    "QA-346": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_expanded_unit88.py::test_operations96_receipt_facts",
+    "QA-348": "uv run --locked --all-groups python -m pytest -q tests/test_approval_graph.py::test_layered_unknown_assignee_preserves_pending",
+    "QA-350": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_spreadsheet_markdown_line_break_roundtrip",
+    "QA-352": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_managed_table_explicit_removal",
+    "QA-356": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_reader_citation_reauthorization",
+    "QA-358": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_native_style_chart_print_action_inputs",
+    "QA-360": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_mutation_runner_unit.py::test_mutation_anchor_preflight",
+    "QA-362": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_pyodide_runner_unit.py::test_native_cell_calculation_timer_contract",
+    "QA-364": "uv run --locked --all-groups python -m pytest -q tests/test_governance.py::test_contact_profile_final_snapshot",
+    "QA-366": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_integer_body_contract",
+    "QA-368": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_guide_target_red_pixels",
+    "QA-370": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_storage_duplicate_call_sites",
+    "QA-372": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_incident_recorded_identifiers_only",
+    "QA-374": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_group_menu_read_current_authorization",
+    "QA-376": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_infrastructure.py::test_synthetic_origin_secret_binding",
+    "QA-378": "uv run --locked --all-groups python -m pytest -q tests/test_capacity.py::test_capacity_tag_shape",
+    "QA-382": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_horizontal_chart_long_category_layout_and_export",
+    "QA-384": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_existing_writer_link_edit_contract",
+    "QA-388": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_design_docs.py::test_paging_receipts_are_required",
+    "QA-390": "uv run --locked --all-groups python -m pytest -q tests/test_operations.py::test_lambda_untyped_log_source_boundary",
+    "QA-392": "uv run --locked --all-groups python -m pytest -q tests/test_http_contracts.py::test_openapi_attachment_header_contract",
+    "QA-394": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_history_impact.py::test_observed_session_and_field_history_boundaries",
+    "QA-408": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_quality_gates.py::test_browser_dependency_preflight",
+    "QA-409": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_associations_unit.py::test_managed_removal_guide_unit",
+    "QA-411": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_incremental_edits",
+    "QA-413": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_feature_receipt_contract.py::test_feature_receipt_contract",
+    "QA-416": "uv run --locked --all-groups python -m pytest -q tests/test_storage.py::test_cleanup_preflight_and_restart",
+    "QA-428": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal_shards.py::test_portal_shards",
+    "QA-511": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_obligations.py::test_obligation_graph",
+    "QA-512": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_obligations.py::test_obligation_runtime",
+    "QA-513": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_obligations.py::test_obligation_scope",
+    "QA-514": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_decision_space.py::test_decision_space",
+    "QA-515": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_decision_space.py::test_decision_examples",
+    "QA-516": "uv run --locked --all-groups python -m pytest -q tests/test_business_decisions.py::test_business_decisions",
+    "QA-517": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_operation_contract.py::test_record_fields",
+    "QA-518": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_operation_contract.py::test_operation_contract",
+    "QA-519": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_operation_contract.py::test_operation_report",
+    "QA-520": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_primary_key",
+    "QA-521": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_payload_not_null",
+    "QA-522": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_stale_version",
+    "QA-523": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_next_version",
+    "QA-524": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_record_kind",
+    "QA-525": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_audience",
+    "QA-526": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_rollback",
+    "QA-527": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_migration_rollback",
+    "QA-528": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_epoch_default",
+    "QA-529": "uv run --locked --all-groups python -m pytest -q tests/test_sql_defects.py::test_sql_epoch_preserved",
+    "QA-530": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_sql_mutations.py::test_sql_mutation_evidence",
+    "QA-531": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_sql_mutations.py::test_migration_lab",
+    "QA-532": "uv run --locked --all-groups python -m pytest -q tests/test_spec_paths.py::test_transition_pairs",
+    "QA-533": "uv run --locked --all-groups python -m pytest -q tests/test_spec_paths.py::test_generated_regressions",
+    "QA-534": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_spec_coverage.py::test_spec_coverage",
+    "QA-535": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_spec_coverage.py::test_counterexample_reduction",
+    "QA-536": "uv run --locked --all-groups python -m pytest -q tests/test_conflict_schedules.py::test_conflict_orders",
+    "QA-537": "uv run --locked --all-groups python -m pytest -q tests/test_conflict_schedules.py::test_response_loss",
+    "QA-538": "uv run --locked --all-groups python -m pytest -q tests/test_conflict_schedules.py::test_external_boundary",
+    "QA-539": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_conflict_schedule.py::test_schedule_integrity",
+    "QA-540": "uv run --locked --all-groups python -m pytest -q tests/test_migration_resumption.py::test_ddl_resumption",
+    "QA-541": "uv run --locked --all-groups python -m pytest -q tests/test_migration_resumption.py::test_double_migration",
+    "QA-542": "uv run --locked --all-groups python -m pytest -q tests/test_migration_resumption.py::test_format_resumption",
+    "QA-543": "uv run --locked --all-groups python -m pytest -q tests/test_migration_resumption.py::test_app_format_matrix",
+    "QA-544": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_migration_report.py::test_migration_report",
+    "QA-545": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_finite_check.py::test_finite_inventory",
+    "QA-546": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_finite_check.py::test_finite_named_traces",
+    "QA-547": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_finite_check.py::test_finite_producer",
+    "QA-548": "uv run --locked --all-groups python -m pytest -q tests/test_finite_replay.py::test_quint_trace_replay",
+    "QA-549": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_lean_proofs.py::test_lean_floor",
+    "QA-550": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_lean_proofs.py::test_kernel_replay",
+    "QA-551": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_lean_proofs.py::test_proof_receipt",
+    "QA-552": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_sql_meaning.py::test_sql_projection",
+    "QA-553": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_sql_meaning.py::test_sql_model_errors",
+    "QA-554": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_sql_meaning.py::test_sql_proof_receipt",
+    "QA-555": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_tutorial.py::test_tutorial_privacy",
+    "QA-556": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_tutorial.py::test_tutorial_manifest",
+    "QA-557": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_tutorial.py::test_tutorial_decode",
+    "QA-558": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_development.py::test_development_registry",
+    "QA-559": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_development.py::test_development_scope",
+    "QA-560": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_development.py::test_development_evidence",
+    "QA-561": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_python_policy.py::test_delivery_limits",
+    "QA-562": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_python_policy.py::test_delivery_handlers",
+    "QA-563": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_python_policy.py::test_delivery_measurements",
+    "QA-564": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_static_checks.py::test_static_areas",
+    "QA-565": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_static_checks.py::test_static_diagnostics",
+    "QA-566": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_static_checks.py::test_static_record",
+    "QA-567": "uv run --locked --all-groups python -m pytest -q tests/architecture/layout/test_boundaries.py::test_layout_http",
+    "QA-568": "uv run --locked --all-groups python -m pytest -q tests/architecture/layout/test_boundaries.py::test_layout_routes",
+    "QA-569": "uv run --locked --all-groups python -m pytest -q tests/architecture/layout/test_boundaries.py::test_indexed_citations",
+    "QA-570": "uv run --locked --all-groups python -m pytest -q tests/architecture/layout/test_boundaries.py::test_layout_browser",
+    "QA-571": "uv run --locked --all-groups python -m pytest -q packages/frontend/tests/test_reader_state.py::test_reader_state_scope",
+    "QA-572": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_ui_controls.py::test_ui_control_contract",
+    "QA-573": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_ui_controls.py::test_ui_control_styles",
+    "QA-574": "uv run --locked --all-groups python -m pytest -q packages/frontend/tests/test_controls.py::test_control_attributes",
+    "QA-575": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_manual_catalog.py::test_manual_catalog",
+    "QA-576": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_manual_catalog.py::test_manual_public",
+    "QA-577": "uv run --locked --all-groups python -m pytest -q packages/frontend/tests/test_articles.py::test_article_permissions",
+    "QA-578": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_pages.py::test_guide_components",
+    "QA-579": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_pages.py::test_guide_page_sources",
+    "QA-580": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_guide_pages.py::test_guide_page_release",
+    "QA-581": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_difference.py::test_difference_source",
+    "QA-582": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_difference.py::test_difference_selection",
+    "QA-583": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_difference.py::test_difference_execution",
+    "QA-584": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_difference.py::test_edited_review",
+    "QA-585": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_entrypoints.py::test_developer_procedures",
+    "QA-586": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_entrypoints.py::test_procedure_targets",
+    "QA-587": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_entrypoints.py::test_procedure_secrecy",
+    "QA-588": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_entrypoints.py::test_local_portal_isolation",
+    "QA-592": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_manual_actions.py::test_operation_guide_source",
+    "QA-593": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_manual_actions.py::test_operation_guide_intervals",
+    "QA-594": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_observations.py::test_input_observations",
+    "QA-595": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_observations.py::test_input_inventory_reachable",
+    "QA-596": "uv run --locked --all-groups python -m pytest -q packages/database/tests/test_objects.py::test_revision_objects",
+    "UI-001": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_required_fields_match_models",
+    "UI-002": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence",
+    "UI-003": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses",
+    "UI-034": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images",
+    "UI-035": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_editor_table_contract",
+    "UI-036": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_task_board",
+    "UI-037": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_space_navigation_preserves_visible_scope",
+    "UI-052": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_markdown_intake.py::test_markdown_intake",
+    "UI-053": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_rich_editor_roundtrip_contract",
+    "UI-054": "uv run --locked --all-groups python -m pytest -q tests/test_api.py::test_reader_citation_scope_and_revision",
+    "UI-055": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_attachment_failure_then_retry_uses_same_revision",
+    "UI-056": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_header_search_uses_committed_text",
+    "UI-057": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_field_validation_accessible_description",
+    "UI-058": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_guide_followups_match_registered_steps_and_conditions",
+    "UI-059": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_admin_move_destination_follows_action",
+    "UI-060": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_organization_move_guide_matches_preview",
+    "UI-061": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_notice_feed_is_visible_on_entry",
+    "UI-062": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_notice_tabs_share_receipts_only_for_same_reader",
+    "UI-063": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_invitation_input_contract",
+    "UI-064": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_markdown_intake.py::test_intake_missing_attachment_recovery",
+    "UI-065": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_markdown_intake.py::test_intake_preview_attachment_names",
+    "UI-066": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_reader_deadline_feedback",
+    "UI-067": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_drawer_deadline_feedback",
+    "UI-068": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_bulletin_inputs_use_the_api_contract",
+    "UI-069": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_profile_inputs_use_the_api_contract",
+    "UI-070": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_inquiry_answer_uses_conditional_api_contract",
+    "UI-071": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_revision_reason_uses_optional_api_contract",
+    "UI-072": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_metadata_inputs_use_the_api_contract",
+    "UI-073": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_document_creation_requires_member_project",
+    "UI-074": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_rule_proposal_can_discard_without_submitting",
+    "UI-075": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_rule_checks_follow_list_size_contract",
+    "UI-076": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_metadata_label_keeps_over_limit_value_for_correction",
+    "UI-077": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_approval_policy_orders_use_the_route_contract",
+    "UI-078": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_review_return_uses_vote_reason_length",
+    "UI-079": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_access_return_reason_uses_optional_api_contract",
+    "UI-080": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_public_question_preserves_over_limit_input",
+    "UI-081": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_document_question_preserves_over_limit_input",
+    "UI-082": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_group_cancel_preserves_saved_settings",
+    "UI-083": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_portal.py::test_personal_draft_body_bytes_before_request",
+    "UI-084": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_search_inputs.py::test_search_input_contract",
+    "UI-085": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_review_inputs.py::test_review_fact_conditional_contract",
+    "UI-086": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_collection_inputs.py::test_collection_input_limits",
+    "UI-087": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_editor_limits.py::test_direct_editor_input_contract",
+    "UI-088": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_dashboard_inputs.py::test_dashboard_input_contract",
+    "UI-089": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_organization_inputs.py::test_organization_input_contract",
+    "UI-090": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_input_inventory.py::test_input_inventory_matches_declarations",
+    "UI-091": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_review_inputs.py::test_review_error_input_retention",
+    "UI-092": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_form_retry.py::test_form_retry_preserves_input",
+    "UI-093": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_review_inputs.py::test_review_authority_loss_removes_proof",
+    "UI-187": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_table_conversion",
+    "UI-188": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_table_placement_operations",
+    "UI-189": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_table_conversion_guards",
+    "UI-190": "uv run --locked --all-groups python -m pytest -q tests/test_native_table_editor.py::test_native_table_export_preserves_original",
+    "UI-191": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid_selection_and_values",
+    "UI-192": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid_axis_and_dimensions",
+    "UI-193": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_grid_protects_references_and_format",
+    "UI-195": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_borders_single_edges",
+    "UI-196": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_borders_render_and_rollback",
+    "UI-197": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_merge_preserves_boundaries_and_values",
+    "UI-198": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_format_preserves_typed_values",
+    "UI-199": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_batch_tsv_copy_cut_fill_atomic",
+    "UI-200": "uv run --locked --all-groups python -m pytest -q tests/test_native_grid.py::test_native_batch_search_replace_clear_history",
+    "UI-201": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_formula.py::test_formula_evaluation_types_errors_resources",
+    "UI-202": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_formula.py::test_formula_dependencies_and_reference_operations",
+    "UI-203": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_formula.py::test_formula_resource_and_boundary_limits",
+    "UI-204": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_managed_formula_authoritative_http",
+    "UI-205": "uv run --locked --all-groups python -m pytest -q tests/architecture/test_browser_python_trace.py::test_browser_formula_uses_exact_shared_source",
+    "UI-206": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_functions.py::test_function_catalog_complete_normal_boundary_invalid",
+    "UI-207": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_functions.py::test_function_extended_lookup_comparisons_subtotal_limits",
+    "UI-208": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_functions.py::test_function_clock_and_cycle_are_fixed_at_revision",
+    "UI-209": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_clock_formula_revision_snapshot_http",
+    "UI-210": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_value_schema_contract",
+    "UI-211": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_named_table_sort_filters_and_subtotal",
+    "UI-212": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_named_table_append_and_atomic_guards",
+    "UI-213": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_reader_named_view_is_temporary_and_typed",
+    "UI-214": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_named_data_table_http",
+    "UI-215": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_data_table.py::test_named_table_model_rejects_invalid_layout_and_types",
+    "UI-216": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_pivot.py::test_pivot_typed_hierarchy_totals_and_ratios",
+    "UI-217": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_pivot.py::test_pivot_visible_scope_updates_and_zero_rows",
+    "UI-218": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_pivot.py::test_pivot_collision_refusal_and_immutable_cells",
+    "UI-219": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_pivot.py::test_pivot_validation_resource_and_reference_boundaries",
+    "UI-220": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_pivot.py::test_pivot_preserves_deleted_source_and_typed_group_distinctions",
+    "UI-221": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_pivot_revision_http",
+    "UI-222": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_chart_pivot_filter_updates_exact_series_and_drawn_points",
+    "UI-223": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_chart_seven_kinds_and_missing_not_zero",
+    "UI-224": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_chart_body_reference_move_duplicate_delete_preserves_table",
+    "UI-225": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_chart_settings_and_invalid_resources",
+    "UI-226": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_chart_version_and_placement_http",
+    "UI-227": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_chart.py::test_chart_sparse_axis_and_invalid_pivot_output",
+    "UI-228": "uv run --locked --all-groups python -m pytest -q tests/test_native_review.py::test_native_review_cell_formula_style_and_graph_diff",
+    "UI-229": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_publish_blocks_unmanaged_errors_and_draft_kept",
+    "UI-230": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_review_same_amount_approval_rejection_and_archive",
+    "UI-231": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_legacy_publication_read_is_not_recomputed",
+    "UI-232": "uv run --locked --all-groups python -m pytest -q tests/test_native_review.py::test_native_review_publish_boundary_and_missing_cells",
+    "UI-233": "uv run --locked --all-groups python -m pytest -q tests/test_native_spreadsheets.py::test_native_derivation_digest_fixed_and_tamper_rejected",
+    "UI-234": "uv run --locked --all-groups python -m pytest -q tests/test_native_evidence.py::test_native_evidence_exact_display_and_hidden",
+    "UI-235": "uv run --locked --all-groups python -m pytest -q tests/test_native_evidence.py::test_native_evidence_http_current_revision_scope",
+    "UI-236": "uv run --locked --all-groups python -m pytest -q tests/test_native_evidence.py::test_native_evidence_handoff_and_index_tamper",
+    "UI-237": "uv run --locked --all-groups python -m pytest -q tests/test_native_evidence.py::test_native_evidence_named_merge_missing_and_legacy",
+    "UI-238": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_validation_boundaries_and_atomicity",
+    "UI-239": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_conditional_format_order_and_protection",
+    "UI-240": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_rules_http_reject_warn_and_explicit_unlock",
+    "UI-241": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_rule_invalid_combinations_and_formula_fail_closed",
+    "UI-242": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_rule_scope_comparison_and_transition_boundaries",
+    "UI-243": "uv run --locked --all-groups python -m pytest -q tests/test_native_rules.py::test_native_rule_workbook_schema_roundtrip",
+    "UI-244": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_layout_stable_selection",
+    "UI-245": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_formula_cross_references",
+    "UI-246": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_formula_cross_cycles_and_old_format",
+    "UI-247": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_cross_pivot_chart_and_hidden_evidence",
+    "UI-248": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_http_version_and_refusal",
+    "UI-249": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_layout_contract_negatives",
+    "UI-250": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_relative_cut_and_structural_references",
+    "UI-251": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_calculation_limits_and_unmanaged",
+    "UI-252": "uv run --locked --all-groups python -m pytest -q tests/test_native_sheets.py::test_native_sheet_cross_pivot_chart",
+    "UI-253": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_csv_encodings_typed_literals",
+    "UI-254": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_xlsx_styles_formula_and_loss",
+    "UI-255": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_security_bounds_and_no_unknown_cache",
+    "UI-256": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_typed_and_package_boundaries",
+    "UI-257": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_styles_dates_objects_and_formula_boundaries",
+    "UI-258": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_import.py::test_spreadsheet_import_fixture_exact",
+    "UI-259": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_visible_projection_and_formula_scope",
+    "UI-260": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_excel_roundtrip_csv_injection",
+    "UI-261": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_pivot_chart_scope_and_image",
+    "UI-262": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_print_plan_and_errors",
+    "UI-263": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_styles_values_and_boundaries",
+    "UI-264": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_chart_scope_boundaries",
+    "UI-265": "uv run --locked --all-groups python -m pytest -q tests/test_spreadsheet_export.py::test_spreadsheet_export_browser_fixture_exact",
+    "UI-266": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_shared_contract_and_candidate",
+    "UI-267": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_backend_schema_and_storage",
+    "UI-268": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_cells_text_and_formula_boundaries",
+    "UI-269": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_backend_cells_unicode_limit",
+    "UI-270": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_pivot_chart_and_import_boundaries",
+    "UI-271": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_browser_fixture_exact",
+    "UI-272": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_idempotent_personal_retry",
+    "UI-273": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_real_reference_pivot_chart_limits",
+    "UI-274": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_syntax_cache_equivalence",
+    "UI-275": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_independent_expectations",
+    "UI-276": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_receipt_mutants",
+    "UI-277": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_receipt_missing_and_device",
+    "UI-278": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_real_grid_and_derived",
+    "UI-279": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_actual_defect_observation",
+    "UI-280": "uv run --locked --all-groups python -m pytest -q tests/test_native_travel_journey.py::test_native_travel_http_version_and_citation",
+    "UI-281": "uv run --locked --all-groups python -m pytest -q tests/test_native_capacity.py::test_native_capacity_page_selection"
+  },
+  "workflows": {
+    ".github/workflows/check.yml": {
+      "env": [
+        "AUDIT_BASE",
+        "AUDIT_PREREQUISITES",
+        "BASE",
+        "BROWSER_DOWNLOAD_REPORT",
+        "CAPTURE_PRODUCER",
+        "CDK_DEFAULT_ACCOUNT",
+        "CDK_DEFAULT_REGION",
+        "COMPARE",
+        "CORE_PRODUCER",
+        "COVERAGE_FILE",
+        "COVERAGE_PROCESS_START",
+        "DISTRIBUTION_PRODUCER",
+        "FUMITSUGI_APPROVAL_GRAPH_ENABLED",
+        "FUMITSUGI_FINITE_INPUT",
+        "FUMITSUGI_GUIDE_ISOLATED",
+        "FUMITSUGI_PORTAL_WORKERS",
+        "FUMITSUGI_TEST_PORT",
+        "GH_TOKEN",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REPOSITORY",
+        "GITHUB_RUN_ATTEMPT",
+        "GITHUB_RUN_ID",
+        "GUIDES_PRODUCER",
+        "HOME",
+        "JAVA_HOME",
+        "LANG",
+        "LEAN4LEAN",
+        "LEAN_NUM_THREADS",
+        "LEAN_SYSROOT",
+        "NATIVE_BROWSER_PRODUCER",
+        "NATIVE_PART_PRODUCERS_REQUIRED",
+        "NATIVE_PRODUCER_REQUIRED",
+        "NATIVE_PURE_PRODUCER_REQUIRED",
+        "NODE_PATH",
+        "PART",
+        "PART_PRODUCERS",
+        "PATH",
+        "PLAN",
+        "PLAYWRIGHT_BROWSERS_PATH",
+        "PRODUCERS",
+        "PRODUCER_ATTEMPT",
+        "PR_BASE",
+        "PR_BRANCH",
+        "PR_IMPACT_PRODUCER_REQUIRED",
+        "PR_NUMBER",
+        "PR_TITLE",
+        "PYTHONPATH",
+        "RECORD_BROWSER",
+        "RESULTS",
+        "STATIC_PRODUCER_REQUIRED",
+        "TRACE_BROWSER",
+        "TUTORIAL_PRODUCER_REQUIRED",
+        "VERIFIED_COMMIT",
+        "WIKI_DB",
+        "WIKI_OBJECTS"
+      ],
+      "events": [
+        "pull_request",
+        "push",
+        "schedule"
+      ],
+      "jobs": {
+        "G1": [],
+        "G2": [],
+        "G3": [],
+        "G4": [],
+        "G5": [],
+        "acceptance": [
+          {
+            "options": [
+              "--collect-only",
+              "--write-test-plan"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--cov",
+              "--cov-branch",
+              "--cov-report",
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/sanitize_evidence.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/condition_results.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/requirements.py"
+          },
+          {
+            "options": [
+              "--cases-only"
+            ],
+            "path": "packages/tools/testing/evidence.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/coverage_gate.py"
+          },
+          {
+            "options": [
+              "--unit"
+            ],
+            "path": "packages/tools/testing/coverage_gate.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/mutation.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [
+              "--junitxml"
+            ],
+            "path": "pytest"
+          }
+        ],
+        "architecture": [
+          {
+            "options": [
+              "--collect-only",
+              "--write-test-plan"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/architecture_matrix.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/provenance_coverage.py"
+          },
+          {
+            "options": [
+              "--prepare"
+            ],
+            "path": "tests/failure_tools_runner.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/failure_delivery.py"
+          },
+          {
+            "options": [
+              "--architecture",
+              "--collect",
+              "--evidence"
+            ],
+            "path": "tests/failure_tools_runner.py"
+          },
+          {
+            "options": [
+              "--prepare"
+            ],
+            "path": "tests/synthetic_tools_runner.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/synthetic_lifecycle.py"
+          },
+          {
+            "options": [
+              "--architecture",
+              "--collect",
+              "--evidence"
+            ],
+            "path": "tests/synthetic_tools_runner.py"
+          },
+          {
+            "options": [
+              "--design"
+            ],
+            "path": "packages/tools/ci/design_check.py"
+          }
+        ],
+        "architecture-tests": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/architecture_matrix.py"
+          },
+          {
+            "options": [
+              "--basetemp",
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/architecture_matrix.py"
+          }
+        ],
+        "distribution": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/native_distribution.py"
+          }
+        ],
+        "distribution-capture": [
+          {
+            "options": [],
+            "path": "packages/tools/testing/frontend_build_coverage.py"
+          },
+          {
+            "options": [
+              "--check-flow-anchors"
+            ],
+            "path": "packages/tools/testing/frontend_browser_coverage.cjs"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [],
+            "path": "tests/e2e/server.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/release_drill.py"
+          },
+          {
+            "options": [],
+            "path": "tests/e2e/server.py"
+          },
+          {
+            "options": [
+              "--guide-ranges",
+              "--part",
+              "--trace",
+              "--workers"
+            ],
+            "path": "packages/tools/ci/browser_runs.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/settings_actions99.py"
+          },
+          {
+            "options": [
+              "--sha"
+            ],
+            "path": "packages/tools/ci/guide_pages.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/frontend_build_coverage.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/frontend_build_coverage.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          }
+        ],
+        "distribution-core": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [
+              "--install-build"
+            ],
+            "path": "packages/tools/testing/lambda_build_coverage.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/build_encoder.py"
+          },
+          {
+            "options": [],
+            "path": "tests/encoder_tools_runner.py"
+          },
+          {
+            "options": [
+              "--verify-only"
+            ],
+            "path": "packages/infra/app.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/capacity.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/browser_trace.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [
+              "--download-wheels",
+              "--workers"
+            ],
+            "path": "packages/tools/ci/browser_coverage.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          }
+        ],
+        "distribution-guides": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [],
+            "path": "tests/e2e/server.py"
+          },
+          {
+            "options": [
+              "--guide-ranges",
+              "--part",
+              "--report-directory",
+              "--trace"
+            ],
+            "path": "packages/tools/ci/browser_runs.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          }
+        ],
+        "lean": [
+          {
+            "options": [],
+            "path": "packages/tools/testing/compare_lean.py"
+          }
+        ],
+        "native-browser": [
+          {
+            "options": [],
+            "path": "packages/tools/build_frontend.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [],
+            "path": "tests/e2e/privacy_control.cjs"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/native_spreadsheet_browser.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/screen_privacy.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          }
+        ],
+        "native-coverage": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [
+              "--distribution",
+              "--merge-part-a",
+              "--merge-part-b",
+              "--merge-part-c",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_spreadsheet_coverage.py"
+          }
+        ],
+        "native-coverage-a": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [
+              "--collect-part",
+              "--distribution",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_spreadsheet_coverage.py"
+          }
+        ],
+        "native-coverage-b": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [
+              "--collect-part",
+              "--distribution",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_spreadsheet_coverage.py"
+          }
+        ],
+        "native-coverage-c": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/core_capture.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [
+              "--collect-part",
+              "--distribution",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_spreadsheet_coverage.py"
+          }
+        ],
+        "native-pyodide-unit": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/frontend_pyodide_unit.cjs"
+          },
+          {
+            "options": [
+              "--distribution",
+              "--receipt"
+            ],
+            "path": "packages/tools/ci/native_pyodide_unit.py"
+          }
+        ],
+        "publish": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/publish_evidence.sh"
+          }
+        ],
+        "quality": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/requirements.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/check_text.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [
+              "--check"
+            ],
+            "path": "packages/tools/ci/developer_guide.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/type_detection.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/static_receipt.py"
+          }
+        ],
+        "quint": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/quint_checks.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/decision_orders.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/authorization_cases.py"
+          }
+        ],
+        "references": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/gates.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/difference.py"
+          }
+        ],
+        "replay": [
+          {
+            "options": [
+              "--base"
+            ],
+            "path": "packages/tools/testing/tools_cli_coverage.py"
+          },
+          {
+            "options": [
+              "--base"
+            ],
+            "path": "tests/compatibility_tools_runner.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/publication_replay.py"
+          },
+          {
+            "options": [],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--implementation-only"
+            ],
+            "path": "packages/tools/ci/quint_checks.py"
+          },
+          {
+            "options": [
+              "--binary"
+            ],
+            "path": "packages/tools/ci/finite_check.py"
+          },
+          {
+            "options": [
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--base"
+            ],
+            "path": "packages/tools/ci/lean_proofs.py"
+          },
+          {
+            "options": [
+              "--postgres"
+            ],
+            "path": "packages/tools/ci/sql_proofs.py"
+          },
+          {
+            "options": [
+              "--junitxml"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/cedar_observations.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/cedar_comparison.cjs"
+          }
+        ],
+        "reports": [
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/video.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/static_receipt.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/architecture_matrix.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/testing/provenance_coverage.py"
+          },
+          {
+            "options": [
+              "--check-attempt",
+              "--distribution"
+            ],
+            "path": "packages/tools/testing/synthetic_lifecycle.py"
+          },
+          {
+            "options": [
+              "--check-attempt",
+              "--verify"
+            ],
+            "path": "tests/synthetic_tools_runner.py"
+          },
+          {
+            "options": [
+              "--check-attempt",
+              "--verify"
+            ],
+            "path": "tests/failure_tools_runner.py"
+          },
+          {
+            "options": [
+              "--check-attempt",
+              "--report"
+            ],
+            "path": "packages/tools/testing/tools_cli_coverage.py"
+          },
+          {
+            "options": [
+              "--base",
+              "--check-attempt",
+              "--verify"
+            ],
+            "path": "tests/compatibility_tools_runner.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/finite_check.py"
+          },
+          {
+            "options": [
+              "--base",
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/lean_proofs.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/sql_proofs.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/reachability.py"
+          },
+          {
+            "options": [
+              "--check-attempt"
+            ],
+            "path": "packages/tools/ci/gates.py"
+          },
+          {
+            "options": [
+              "--baseline-distribution",
+              "--check-attempt",
+              "--distribution",
+              "--final-output",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_spreadsheet_coverage.py"
+          },
+          {
+            "options": [
+              "--check-attempt",
+              "--distribution",
+              "--output"
+            ],
+            "path": "packages/tools/ci/native_pyodide_unit.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          },
+          {
+            "options": [
+              "--inputs"
+            ],
+            "path": "packages/tools/ci/design_check.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/requirements.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/rollout.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/testing/evidence.py"
+          },
+          {
+            "options": [],
+            "path": "tests/architecture/test_item_evidence.py"
+          },
+          {
+            "options": [
+              "--require-infra"
+            ],
+            "path": "packages/tools/verify.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/design_check.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/artifact_source.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          }
+        ],
+        "scale": [
+          {
+            "options": [],
+            "path": "packages/tools/testing/wiki_scale.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/provenance.py"
+          }
+        ],
+        "test": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/acceptance_verdict.py"
+          }
+        ],
+        "tutorial": [
+          {
+            "options": [],
+            "path": "packages/tools/build_frontend.py"
+          },
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/video.py"
+          },
+          {
+            "options": [
+              "--readback"
+            ],
+            "path": "packages/tools/ci/video.py"
+          }
+        ]
+      },
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "vars": []
+    },
+    ".github/workflows/deploy.yml": {
+      "env": [
+        "AWS_DEPLOY_ROLE_ARN",
+        "AWS_REGION",
+        "DEPLOYED",
+        "DEPLOYED_SHA",
+        "DIAGNOSTICS",
+        "FUMITSUGI_NATIVE_DEPLOYMENT_GATE",
+        "GH_TOKEN",
+        "INVOKER",
+        "LIFECYCLE_SHA",
+        "NODE_PATH",
+        "RESULTS",
+        "SOURCE_RUN",
+        "TARGET_SHA",
+        "VERIFY_RUN"
+      ],
+      "events": [
+        "push",
+        "workflow_dispatch"
+      ],
+      "jobs": {
+        "deploy": [
+          {
+            "options": [
+              "--with-deps"
+            ],
+            "path": "packages/tools/ci/dependencies.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/alias_history.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/approval_graph_rollout.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/artifact_source.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/build_lambda.py"
+          },
+          {
+            "options": [],
+            "path": "packages/infra/approval_graph_floor.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/build_encoder.py"
+          },
+          {
+            "options": [],
+            "path": "packages/infra/app.py"
+          },
+          {
+            "options": [
+              "--aws-filter"
+            ],
+            "path": "packages/tools/testing/failure_delivery.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/release.py"
+          },
+          {
+            "options": [
+              "--portal",
+              "--sha"
+            ],
+            "path": "packages/tools/ci/guide_images.py"
+          },
+          {
+            "options": [
+              "--portal",
+              "--sha"
+            ],
+            "path": "packages/tools/ci/manual_catalog.py"
+          },
+          {
+            "options": [
+              "--portal",
+              "--sha"
+            ],
+            "path": "packages/tools/ci/guide_pages.py"
+          },
+          {
+            "options": [],
+            "path": "tests/e2e/deployed.cjs"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/lifecycle.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/production_receipt.py"
+          },
+          {
+            "options": [
+              "--lifecycle"
+            ],
+            "path": "packages/tools/ci/alias_history.py"
+          }
+        ],
+        "incident": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/incident.py"
+          }
+        ],
+        "release": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/readback.sh"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/archive_storage.py"
+          },
+          {
+            "options": [],
+            "path": "packages/tools/ci/archive_storage.py"
+          }
+        ],
+        "verify-main": [],
+        "verify-merge": []
+      },
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "vars": [
+        "AWS_DEPLOY_ROLE_ARN",
+        "AWS_REGION"
+      ]
+    },
+    ".github/workflows/recover-evidence.yml": {
+      "env": [
+        "GH_TOKEN",
+        "SOURCE_RUN",
+        "TARGET_SHA"
+      ],
+      "events": [
+        "workflow_dispatch"
+      ],
+      "jobs": {
+        "recover": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/recover_evidence.py"
+          }
+        ],
+        "validate": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/artifact_source.py"
+          }
+        ]
+      },
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "vars": []
+    },
+    ".github/workflows/recovery.yml": {
+      "env": [
+        "BUDGET",
+        "ISOLATE",
+        "RESTORE_POINT",
+        "TARGET",
+        "VERIFIED_COMMIT"
+      ],
+      "events": [
+        "workflow_dispatch"
+      ],
+      "jobs": {
+        "recovery": [
+          {
+            "options": [
+              "--basetemp"
+            ],
+            "path": "pytest"
+          },
+          {
+            "options": [
+              "--output",
+              "--restore-point",
+              "--target"
+            ],
+            "path": "packages/tools/testing/recovery.py"
+          }
+        ]
+      },
+      "secrets": [],
+      "vars": []
+    },
+    ".github/workflows/review.yml": {
+      "env": [
+        "GH_TOKEN",
+        "PR_BASE",
+        "PR_BRANCH",
+        "PR_NUMBER",
+        "PR_TITLE",
+        "VERIFIED_COMMIT"
+      ],
+      "events": [
+        "pull_request"
+      ],
+      "jobs": {
+        "review": [
+          {
+            "options": [],
+            "path": "packages/tools/ci/review_check.py"
+          }
+        ]
+      },
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "vars": []
+    }
+  }
+}

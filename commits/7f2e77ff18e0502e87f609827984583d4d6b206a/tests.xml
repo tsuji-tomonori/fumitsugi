@@ -1,0 +1,33 @@
+{
+  "chunk_bytes": 50331648,
+  "format": "fumitsugi-evidence-parts-v1",
+  "logical_path": "tests.xml",
+  "notice": "このファイルは原本ではなく、検証原本を復元するための記録です。",
+  "parts": [
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/8cac2f5c6f4ba97953928a88fd35f450123450b9fe707f121fc7b3dc4c52db77/000000.part",
+      "raw_size": 50331648,
+      "sha256": "f7a678a01ca06babea6c8ea7749bc707ed02058955c727fd9fd4beebd6bf6fcf",
+      "size": 1369248
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/8cac2f5c6f4ba97953928a88fd35f450123450b9fe707f121fc7b3dc4c52db77/000001.part",
+      "raw_size": 50331648,
+      "sha256": "554600fa5b12540dab8c8effd4ac6212f5210428fc82cea961666c22231f43a3",
+      "size": 1080221
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/8cac2f5c6f4ba97953928a88fd35f450123450b9fe707f121fc7b3dc4c52db77/000002.part",
+      "raw_size": 28519777,
+      "sha256": "7aab1a8eda5bcb4a1700c57e6a49f33d5d7abb464de85750c5730cbe2157ba07",
+      "size": 508219
+    }
+  ],
+  "raw_sha256": "1a28f0b88a80c129bbc72773a399ada054cc4632a189b091ecfcc4093bfef8c5",
+  "raw_size": 129183073,
+  "restore": "python packages/tools/ci/archive_storage.py extract <証跡ディレクトリ> <logical_path> <出力先>",
+  "verification_sha256": "8372c4e32e6c05a81553e2f455925b1bf2edaa142506ad850225a28bf55149d9"
+}
