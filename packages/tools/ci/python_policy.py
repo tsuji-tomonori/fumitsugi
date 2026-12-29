@@ -36,11 +36,11 @@ LEGACY = {
         "文書の公開と読取りを同じトランザクション内で扱う。保存責務を移す際に解消する。",
     ),
     (WEB + "pages/workspace.py", "", "module"): (
-        1575,
+        1566,
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
     ),
     (WEB + "app.py", "", "module"): (
-        937,
+        914,
         "ログイン復帰と画面の起動順序を保つ。役割ごとに画面を分割するまでの範囲。",
     ),
     (WEB + "native_grid.py", "", "module"): (1014, "セル範囲の編集と元に戻す操作で同じ境界・選択規則を使う。"),
@@ -53,7 +53,7 @@ LEGACY = {
         "表固有の操作群を所有する。イベント登録を分ける際に実操作と復帰先を照合する。",
     ),
     (WEB + "components/ui.py", "", "module"): (
-        1075,
+        1073,
         "画面遷移と通信結果の反映順を維持し、遷移を分離するまでに限る。",
     ),
     (WEB + "components/ui.py", "visit", "branch"): (
@@ -264,7 +264,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "0f5e7927920ae12234e7ea538b22f5878a96bcf728daa1a89c67bacb82a2ef3d":
+    if signature != "caceeabb92d0a9e3a3b41da49d23542d9cc89ebeea934acba389427a9d8d4ca8":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

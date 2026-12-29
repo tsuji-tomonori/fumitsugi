@@ -1,13 +1,13 @@
 [[rule]]
 id = "DEV-038"
 name = "画面の到達先と実際に送った通信を一致させる"
-targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/**/*.py", "packages/tools/testing/*99*.py"]
+targets = ["tests/e2e/portal.cjs", "packages/frontend/src/web_app/**/*.py", "packages/tools/testing/*99*.py", "packages/tools/testing/manual_actions.py"]
 risk = "未許可の画面と余分な書込みを見逃す"
 reason = "自動取得と手動操作の区間を分けて照合する"
 exception = "非画面の処理は用途を別に示す"
 positive = "登録した操作から実際のAPIへ到達"
 negative = "別ルートと操作外の書込み"
-conditions = ["QA-110", "QA-111", "QA-112", "QA-302", "QA-046", "QA-125", "QA-124", "QA-129", "QA-131", "QA-203", "QA-240", "QA-318", "QA-332", "QA-334", "QA-338"]
+conditions = ["QA-110", "QA-111", "QA-112", "QA-302", "QA-046", "QA-592", "QA-593", "QA-125", "QA-124", "QA-129", "QA-131", "QA-203", "QA-240", "QA-318", "QA-332", "QA-334", "QA-338"]
 job = "distribution-capture"
 step = "ブラウザーで公開・引用・閲覧集計を確認"
 command = "packages.tools.ci.browser_runs"
@@ -17,13 +17,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-039"
 name = "画面の必須入力と説明を実際の制御に結び付ける"
-targets = ["packages/frontend/src/web_app/**/*.py", "tests/e2e/portal.cjs"]
+targets = ["packages/frontend/src/web_app/**/*.py", "tests/e2e/portal.cjs", "packages/tools/ci/input_observations.py", "tests/architecture/input_inventory.json"]
 risk = "入力エラーをキーボードや読み上げで特定できない"
 reason = "必須条件と説明の参照先を画面で確認する"
 exception = "セル固有入力はグリッドの操作契約で検査する"
 positive = "正しい説明が関係する入力に付く"
 negative = "参照先の不一致と再描画による入力消失"
-conditions = ["UI-057", "QA-246", "QA-134", "UI-086", "UI-088", "UI-090", "QA-298", "QA-306", "QA-316", "QA-330", "QA-336", "QA-358", "UI-089", "UI-085", "UI-091", "UI-093", "UI-084"]
+conditions = ["UI-057", "QA-246", "QA-134", "UI-086", "UI-088", "UI-090", "QA-298", "QA-306", "QA-316", "QA-330", "QA-336", "QA-358", "QA-594", "QA-595", "UI-089", "UI-085", "UI-091", "UI-093", "UI-084"]
 job = "distribution-capture"
 step = "ブラウザーで公開・引用・閲覧集計を確認"
 command = "packages.tools.ci.browser_runs"
@@ -76,4 +76,20 @@ job = "architecture"
 step = "全パッケージの配置・依存・生成規約を検査"
 command = "pytest -q tests/architecture"
 basis = "project"
+threshold = "数値による判定は設けない"
+
+[[rule]]
+id = "DEV-062"
+name = "表示名と操作意図を共有し、キーボードで開閉できる部品を使う"
+targets = ["packages/frontend/src/web_app/**/*.py", "packages/frontend/public/ui.css", "packages/tools/ci/ui_controls.py", "tests/e2e/flows/controls431.cjs"]
+risk = "閲覧と破壊操作を取り違えたり許可外の機能を案内する"
+reason = "表示名と目的を検査し実効権限、Escapeでの復帰、一覧と明暗の強調表示を実画面で照合する"
+exception = "編集とグリッドの専用操作は呼出式を明示し文書中の利用者指定色は区別する"
+positive = "閲覧、実行と危険な変更の分類"
+negative = "空の名前、未登録部品、色・余白・重ね順の直接指定"
+conditions = ["QA-572", "QA-573", "QA-574", "UI-003"]
+job = "distribution-capture"
+step = "ブラウザーで公開・引用・閲覧集計を確認"
+command = "packages.tools.ci.browser_runs"
+basis = "wcag"
 threshold = "数値による判定は設けない"

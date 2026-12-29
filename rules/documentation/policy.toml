@@ -49,13 +49,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-030"
 name = "手順と役割を実画面と受入条件に対応させる"
-targets = ["packages/frontend/src/web_app/runtime/guide.py", "tests/e2e/*.json", "packages/tools/ci/*guide*.py"]
+targets = ["packages/frontend/src/web_app/runtime/guide.py", "tests/e2e/*.json", "packages/tools/ci/*guide*.py", "packages/tools/ci/guide_pages.py", "tests/e2e/guide_pages.cjs", "tests/e2e/guide_scene.cjs", "packages/frontend/src/web_app/pages/manual.py", "packages/frontend/src/web_app/runtime/articles.py", "tests/e2e/flows/articles421.cjs", "packages/tools/ci/manual_catalog.py"]
 risk = "利用者が別の条件や権限の操作を参考にする"
 reason = "ガイド手順、原画、通信と結果を同じ条件で照合する"
 exception = "内部品質検査は利用者の操作がない理由を必須にする"
 positive = "役割、手順、原画と操作の一致"
 negative = "別の手順参照と原画の欠測"
-conditions = ["QA-147", "QA-170", "QA-256", "UI-034", "UI-058", "QA-247", "QA-304", "QA-409"]
+conditions = ["QA-147", "QA-170", "QA-256", "UI-034", "UI-058", "QA-247", "QA-304", "QA-409", "QA-578", "QA-579", "QA-580", "QA-575", "QA-576", "QA-577", "UI-003"]
 job = "distribution-capture"
 step = "ブラウザーで公開・引用・閲覧集計を確認"
 command = "packages.tools.ci.browser_runs"

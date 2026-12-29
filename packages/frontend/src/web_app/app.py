@@ -19,6 +19,7 @@ from apis.session import (
     request,
     store,
 )
+from components.controls import edit_button
 from components.shell import banner, close_search, header, location, sidebar
 from components.ui import (
     allow_leave,
@@ -41,6 +42,7 @@ from components.ui import (
 )
 from js import document, window
 from pages.governance_ui import access_page, apply_access, configuration
+from pages.manual import guides, login_help
 from pages.reader import reader, resume_reader
 from pages.review_ui import reviews
 from pages.workspace import attachment_list, content, edit_page, organizations
@@ -48,38 +50,10 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from routing.navigation import access_detail_available, address, document_page
+from runtime.articles import allowed_guides, screen_names
 from runtime.dashboard_inputs import filter_errors
 from runtime.guide import GUIDES
 from runtime.reader_state import clear_reader_chat, refresh_visible_results
-
-
-def guides():
-    for role, steps in GUIDES.items():
-        if role == "管理者" and not state["me"]["admin"]:
-            continue
-        if role == "監査担当" and not (state["me"]["auditor"] or state["me"]["admin"]):
-            continue
-        with t.details(classes="panel", open=role == state.get("guide_role")):
-            t.summary(role)
-            with t.ol():
-                for page, key, text in steps:
-                    if page not in {p for pages in state["sections"].values() for p in pages}:
-                        continue
-                    with t.li(data_step=key):
-                        t.p(text)
-                        for mode in ("light", "dark"):
-                            prefix = f"/guide-images/{key}-{mode}"
-                            with t.div(classes="guide-shot guide-" + mode):
-                                with t.a(href=prefix + "-original.png", target="_blank", rel="noopener"):
-                                    t.img(
-                                        src=prefix + "-original.png",
-                                        alt=page + "の実画面を原寸表示",
-                                        loading="lazy",
-                                    )
-                                with t.details():
-                                    t.summary("赤枠で操作箇所を見る")
-                                    t.img(src=prefix + "-marked.png", alt=page + "の操作箇所", loading="lazy")
-                        link(page + "を開く", address(page))
 
 
 async def authenticate():
@@ -493,7 +467,7 @@ def dashboard():
     t.p("期間を指定し、文書ごとの集計または閲覧明細を開きます。")
     with t.div(classes="row"):
         for days in (7, 30):
-            t.button(f"直近{days}日", type="button", on_click=lambda _, d=days: period_preset(d))
+            edit_button(f"直近{days}日", t, on_click=lambda _, d=days: period_preset(d))
     with t.div(id="usage-filters"):
         with t.div(classes="row", id="period-fields"):
             for key, label in (("start", "開始日"), ("end", "終了日")):
@@ -770,7 +744,9 @@ class Portal(Page):
 
     def populate(self):
         signed = bool(store.getItem("access") and state["me"] and "sections" in state)
-        header(signed, GUIDES, signout)
+        screens = screen_names(state["sections"]) if signed else ()
+        visible = allowed_guides(GUIDES, state["me"], screens) if signed else {}
+        header(signed, visible, signout)
         if not signed:
             with t.article(classes="login"):
                 banner()
@@ -781,6 +757,7 @@ class Portal(Page):
                 )
                 if state["config"]:
                     button("社内アカウントでログイン", authenticate, style="primary")
+                login_help(t)
             return
         with t.div(classes="workspace"):
             sidebar()
@@ -809,7 +786,7 @@ class Portal(Page):
                     elif page == "編集・承認":
                         edit_page()
                     elif page == "操作ガイド":
-                        guides()
+                        guides(t, document, visible, screens)
                     elif page == "組織":
                         organizations()
                     elif page == "レビュー":

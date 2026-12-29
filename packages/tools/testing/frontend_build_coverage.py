@@ -83,6 +83,7 @@ def fixture_cases(checkout, directory, source, attempt):
                     root / "build/evidence/screenshots/guide-images",
                 )
                 dist.mkdir(parents=True)
+                shutil.copytree(checkout / "build/guide-scenes", root / "build/guide-scenes")
             if context == "frontend-bundle":
                 (vendor / "pyscript.tgz").write_bytes("破損".encode())
             elif context == "frontend-public":

@@ -197,6 +197,7 @@ def guide_input(root, checkout, source, origin, current):
     """同一の撮影・配布原本だけでガイド検査を起動する。"""
     import_capture(root, checkout, source, origin, current)
     shutil.copyfile(checkout / SITE / "release.json", checkout / DIST / "release.json")
+    shutil.copytree(checkout / SITE / "guide-pages", checkout / DIST / "guide-pages")
 
 
 def guide_reports(root, receipt, trace, source, checkout, *, stages):

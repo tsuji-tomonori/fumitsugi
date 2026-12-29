@@ -7121,8 +7121,9 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
 
     from packages.backend.src.api import app
     from packages.database.src import store
+    from packages.frontend.src.web_app.routing.navigation import PATHS
     from packages.tools.ci import provenance, release
-    from packages.tools.testing import browser_actions, browser_contract, release_drill
+    from packages.tools.testing import browser_actions, browser_contract, manual_actions, release_drill
 
     spec = app.openapi()
     monkeypatch.delenv("DSQL_HOST", raising=False)
@@ -7311,31 +7312,45 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
         ("dashboard_rows", browser_contract.DASHBOARD_ACTIONS),
         ("draft_retry_rows", browser_contract.DRAFT_RETRY_ACTIONS),
     )
+    root = Path(browser_contract.__file__).resolve().parents[3]
+    trials = json.loads((root / "tests/e2e/guide_followups.json").read_text())
+    pages = {}
+    for key, (case, shot, _, _) in manual_actions.BINDINGS.items():
+        _, verb, path = key.split()
+        pages[case, verb, path] = PATHS[trials[shot][1]]
     other_events = [
-        ["workspace", m, p, status, [], name, query]
+        [pages.get((name, m, p), "workspace"), m, p, status, [], name, query]
         for _, family in other_families
         for name, cases in family.items()
         for m, p, status, query in cases.elements()
     ]
-    other_checks = [{"action": name} for _, family in other_families for name in family]
+
+    def receipts(family):
+        return [
+            {"action": name, "storage_checked": True, "requests": [list(r) for r in cases.elements()]}
+            for name, cases in family.items()
+        ]
+
+    other_checks = [record for _, family in other_families for record in receipts(family)]
     all_events = events + actions + other_events
     all_checks = checks + other_checks
     for name, family in other_families:
 
         def section(rows, observations, name=name, family=family):
-            assert rows == all_events and observations == [{"action": name} for name in family]
+            assert rows == all_events and observations == receipts(family)
             visited.append(name)
             return ["receipt-section " + name]
 
         monkeypatch.setattr(browser_contract, name, section)
     # Static report reads actual source paths: restore the checkout cwd while writing to a disposable output directory.
-    monkeypatch.chdir(Path(browser_contract.__file__).resolve().parents[3])
+    monkeypatch.chdir(root)
     out = tmp_path / "report"
     out.mkdir()
     (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in all_events + all_checks))
     browser_contract.report(out, spec)
     output = (out / "browser-contract.md").read_text()
     assert len(visited) == 10 and all("receipt-section " + name in output for name in visited)
+    assert all(f"`{case}`" in output for case, _, _ in pages)
     assert "APIから画面を探す" in output and "権限条件から画面を探す" in output and "物理表 `entries`" in output
     assert "画面での成功未観測" in output and "公開確認の取消" in output
     assert "画面操作区間・API応答項目・保存先の全経路索引" in output
@@ -8317,6 +8332,8 @@ def test_cli_build_receipt_orchestration_unit(tmp_path, monkeypatch, expected_er
         (vendor / (name + ".tgz")).write_bytes(name.encode())
     (fixture / "build/evidence/screenshots/guide-images").mkdir(parents=True)
     (fixture / "build/evidence/screenshots/guide-images/sample").write_bytes(b"fixture")
+    (fixture / "build/guide-scenes").mkdir()
+    (fixture / "build/guide-scenes/sample.json").write_text("{}")
     directory = tmp_path / "frontend"
     directory.mkdir()
     child_stages = stage_map(frontend.TARGETS)
@@ -8341,6 +8358,7 @@ def test_cli_build_receipt_orchestration_unit(tmp_path, monkeypatch, expected_er
             assert (run_root / SOURCE / "link.py").is_symlink()
         if context == "frontend-difference":
             assert (run_root / DIST / "old.txt").is_file()
+            assert (run_root / "build/guide-scenes/sample.json").read_text() == "{}"
         if context == "frontend-replace":
             (run_root / DIST / "old.txt").unlink()
             (run_root / DIST / "app.py").write_text("fixture")
@@ -9644,6 +9662,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
 
     monkeypatch.setattr(native, "server_at", server)
     monkeypatch.setattr(native, "observed_cases", child)
+    monkeypatch.setattr(native, "capture_native", lambda directory, _root: {"stage": directory.name})
     monkeypatch.setattr(native, "hashes", hashes)
     monkeypatch.setattr(native, "print_hashes", hashes)
     monkeypatch.setattr(native, "inventory", lambda _path: files)
@@ -9671,6 +9690,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
         and not active
     )
     assert result["source"] == source and result["scope"] == "isolated-synthetic-only"
+    assert result["input_ranges"] == {"stage": "input-ranges"}
     assert result["distribution"] == native.fingerprint(files) and result["feature_flag"] == "on-for-fixture"
     assert result["print_artifacts"] == hashes(native.PRINT_DIRECTORY)
     for key, value in (
@@ -9858,6 +9878,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
         "build/verified-site/app.py": b"print('fixture')",
         "build/verified-site/release.json": json.dumps({"sha": source["sha"]}).encode(),
         "build/verified-site/guide-images/example.png": b"fixture guide",
+        "build/verified-site/guide-pages/example.html": b"fixture example",
         **{f"{folder}/example.png": f"fixture {folder}".encode() for folder in c.IMAGE_DIRS},
         str(c.CONTROL): b"synthetic positive",
         "build/evidence/browser.jsonl": b'["initial","GET","/api/catalog",200,[]]\n',
@@ -9885,7 +9906,9 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     report_path = root / "build/frontend.json"
     raw["build/frontend.json"] = json.dumps({"sha": source["sha"], "files": inventory(root / c.SITE)}).encode()
     report_path.write_bytes(raw["build/frontend.json"])
-    monkeypatch.setattr(native_distribution, "DERIVED", {"release.json", "guide-images/example.png"})
+    monkeypatch.setattr(
+        native_distribution, "DERIVED", {"release.json", "guide-images/example.png", "guide-pages/example.html"}
+    )
     listed = set(raw) - {c.CONTROL} | c.FINAL_ONLY
     monkeypatch.setattr(c, "files", lambda *args, **kwargs: sorted(listed))
     monkeypatch.setattr(provenance, "files", c.files)
@@ -9982,6 +10005,7 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     guide_archive = tmp_path / "guide-archive"
     guide_archive.mkdir()
     cli("guide-input", staged, guide_checkout)
+    assert (guide_checkout / DIST / "guide-pages/example.html").read_bytes() == b"fixture example"
     shard_check.assert_called_with(staged, guide_checkout, source, current)
     guide_image = guide_checkout / DIST / "guide-images/example.png"
     guide_image.parent.mkdir()

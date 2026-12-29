@@ -3,6 +3,7 @@
 from base64 import b64encode
 
 from actions.markdown_import import FileProblem, check_files, linked_file_problems, name_key, outline
+from components.controls import dom_button
 from components.ui import button, state, value
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
@@ -119,8 +120,7 @@ def import_form(start, parse_sections, pending):
             if file.data is not None:
                 caption += " 読み込み済み"
             row.append(document.createTextNode(caption + " "))
-            action = document.createElement("button")
-            action.type = "button"
+            action = dom_button("danger", document)
             action.textContent = "外す"
             action.setAttribute("aria-label", f"{file.name}（{index + 1}件目）を外す")
             action.dataset.intakeRemove = str(index)

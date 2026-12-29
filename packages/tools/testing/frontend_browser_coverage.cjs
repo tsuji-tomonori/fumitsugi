@@ -29,6 +29,10 @@ const excluded = {
   "ui.css":"CSSはPythonの分母外。表示はブラウザーで検証。",
   "editor_contract.py":"APIスキーマから生成した定数。正本はバックエンドで検証。",
   "pyscript.json":"ビルドで生成した配布設定。Pythonの実行行ではない。",
+  "manual.json":"受入条件から生成する操作案内。読込設定と配布内容を別途照合する。",
+  "guide-vocabulary.json":"操作例の定型語と配色。撮影時に照合する。",
+  "guide-pages/":"合成画面から生成した閲覧専用HTML。配布前後に全件照合する。",
+  "guide-images/":"合成画面の原寸と赤枠の画像。配布前後に全件照合する。",
   "vendor/puepy/":"第三者のUIランタイム。文継の業務ソースではない。",
   "vendor/pyscript/":"第三者の起動資材。文継の業務ソースではない。",
   "vendor/pyodide/":"第三者のWasmランタイム。文継の業務ソースではない。",
@@ -57,9 +61,11 @@ function distributionPlan() {
   const filesInConfig = Object.fromEntries([
     ...files.filter(name=>name!=="app.py").map(name=>["/"+name,"./"+name]),
     ["/editor_contract.py","./editor_contract.py"],
+    ["/manual.json","./manual.json"],
     ...runtime.map(name=>["/vendor/puepy/"+name,"./puepy/"+name]),
   ]);
   assert.deepEqual(config.files,filesInConfig,"配布モジュールの読込設定が不一致");
+  assert.ok(fs.lstatSync(dist+"/manual.json",{throwIfNoEntry:false})?.isFile(),"配布先に操作案内がない");
   assert.equal(config.interpreter,"/vendor/pyodide/pyodide.mjs");
   for (const name of ["index.html","ui.css"]) {
     assert.equal(digest(git("show",sha+":packages/frontend/public/"+name)),digest(fs.readFileSync(dist+"/"+name)));

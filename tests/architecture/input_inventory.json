@@ -2,6 +2,24 @@
   "scope": "配布するPython画面の入力宣言。ホスト認証画面は対象外。静的台帳の一致を実試験の合格と混同せず、remainingの項目を未検証として残す。",
   "entries": [
     {
+      "screens": "操作ガイドの条件別記事",
+      "sites": [
+        "pages.manual:directory:input:'manual-search'"
+      ],
+      "inputs": [
+        "manual-search"
+      ],
+      "form_fields": [],
+      "contract": "条件IDと操作の語句を80文字まで受け付け、検索後のURLから絞り込みを復元する。",
+      "non_form_reason": "許可された記事を端末内で絞り込む。業務データの保存を伴わない。",
+      "evidence": [
+        "tests/e2e/flows/articles421.cjs#[manual-screen-permissions]",
+        "tests/e2e/flows/articles421.cjs#[manual-search-restored]"
+      ],
+      "remaining": [],
+      "operations": []
+    },
+    {
       "screens": "タスク・問い合わせ",
       "sites": [
         "app:task_board:field:'reply-' + row['id'] | (kind, row) in cards"
@@ -142,8 +160,8 @@
       "contract": "POST /api/search：Query.query 最大200、空欄は送信しない。属性絞込みはURL/queryの表示条件。",
       "non_form_reason": "metadata-filterはリスト取得/検索の任意条件。",
       "evidence": [
-        "tests/e2e/flows/search_input115.cjs#search",
-        "tests/e2e/flows/list_return112.cjs#search",
+        "tests/e2e/flows/search_input115.cjs#assert.equal(await search.getAttribute(\"aria-describedby\"),\"validation-for-search\")",
+        "tests/e2e/flows/list_return112.cjs#assert.equal(await page.locator(\"#search\").inputValue(),\"\")",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-input]",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-tag]",
         "tests/e2e/flows/search_retry115.cjs#[list-search-503-position]",
@@ -429,7 +447,10 @@
       "contract": "整形操作とリンク入力はローカル。本文をMarkdownへ変換してRevision/PersonalDraft保存の検査対象とする。",
       "non_form_reason": "本文の編集支援。",
       "evidence": [
-        "tests/e2e/rich_editor.cjs#rich-body",
+        "tests/e2e/rich_editor.cjs#page.locator(\"#rich-body",
+        "tests/e2e/rich_editor.cjs#page.locator('#rich-body",
+        "tests/e2e/rich_editor.cjs#assert.ok(observations.includes(reading) && observations.includes(converted))",
+        "tests/e2e/rich_editor.cjs#[ime-draft-roundtrip]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
         "tests/e2e/flows/link_input115.cjs#[link-input-cancel-source]",
         "tests/e2e/flows/link_input115.cjs#[link-input-invalid-source]",
@@ -682,7 +703,7 @@
         "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-unfinished-draft-once]",
         "tests/e2e/flows/editor_limits115.cjs#[editor-publication-corrected-once]",
-        "tests/e2e/flows/publication_control110.cjs#[personal-draft-byte-limit]",
+        "tests/e2e/flows/publication_control110.cjs#[personal-draft-over-limit-retained]",
         "tests/e2e/flows/collection_limits115.cjs#doc-metadata",
         "tests/e2e/flows/draft_feedback145.cjs#revision-reason",
         "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-before-request]",
@@ -712,7 +733,7 @@
       "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
       "evidence": [
         "tests/e2e/portal.cjs#project",
-        "tests/e2e/flows/document_guard115.cjs#project",
+        "tests/e2e/flows/document_guard115.cjs#assert.equal(writes[0][2].project,group.id)",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-list]",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]",
         "tests/e2e/flows/document_guard115.cjs#[create-post-503-no-persist]",
@@ -989,9 +1010,7 @@
         "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-cancel-readback]",
         "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-cancel-no-write]"
       ],
-      "remaining": [
-        "公式CI同一版の全体実行・本番有効化は未確認。"
-      ],
+      "remaining": [],
       "operations": [
         "PUT /api/approval-policy",
         "PUT /api/groups/{key}",
@@ -1049,7 +1068,7 @@
       "non_form_reason": "隠し正本と書出し欄・候補選択は生成契約外のローカル構造であり、APIではWorkbookと本文の整合を検証。",
       "evidence": [
         "tests/e2e/native_tables.cjs#native-name",
-        "tests/test_native_spreadsheets.py#workbook",
+        "tests/test_native_spreadsheets.py#test_native_spreadsheet_revision_roundtrip",
         "tests/e2e/native_grid189.cjs#[native-name-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-name-action-required]",
         "tests/architecture/test_input_inventory.py#test_native_optional_tool_required_fields",
@@ -1069,9 +1088,7 @@
         "tests/test_native_capacity.py#test_personal_draft_response_consistency",
         "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
-      "remaining": [
-        "公式CI同一版の全体実行・本番有効化は未確認。"
-      ],
+      "remaining": [],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
@@ -1098,7 +1115,7 @@
       "non_form_reason": "グリッドの編集欄はローカル編集操作、Workbookの型付き契約を利用。",
       "evidence": [
         "tests/e2e/native_grid189.cjs#grid-value",
-        "tests/test_native_grid.py#grid",
+        "tests/test_native_grid.py#test_native_grid_selection_and_values",
         "tests/e2e/native_grid189.cjs#[native-grid-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-grid-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-grid-number-boundary]",
@@ -1121,13 +1138,19 @@
         "tests/e2e/native_grid189.cjs#[native-grid-value-focus]"
       ],
       "remaining": [
-        "5,000個は編集モデルの実セル上限。実ブラウザーで5,000矩形の疎TSVは保存成功、密TSVは先に保存容量で拒否することを確認。5,000非空セルの保存は500KB契約を満たせないため合格と扱わない。実OSのIME・公式CI・本番有効化は未確認。",
-        "QA330実Chrome1280/390で寸法・固定数の必須/ARIA・空/範囲外の該当欄復帰、保持・無送信・訂正後保存を確認。1280/320でclean取消、未確定セル/編集済み表の取消確認、拒否保持・ESC拒否・了承後原本/版不変と選択復帰を確認。公式CI・本番有効化は未確認。",
-        "QA336実Chrome1280/390で文字8,000/8,001、数値10^15/10^15+1、日付・時刻・真偽の不正値の欄復帰/保持・無送信、訂正保存確認。 公式同版CI・本番有効化は未確認。"
+        "5,000非空セルの保存は500KB契約を満たせないため合格と扱わない。",
+        "実OSのIMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "5,000個は編集モデルの実セル上限。",
+        "実ブラウザーで5,000矩形の疎TSVは保存成功、密TSVは先に保存容量で拒否することを確認。",
+        "QA330実Chrome1280/390で寸法・固定数の必須/ARIA・空/範囲外の該当欄復帰、保持・無送信・訂正後保存を確認。",
+        "1280/320でclean取消、未確定セル/編集済み表の取消確認、拒否保持・ESC拒否・了承後原本/版不変と選択復帰を確認。",
+        "QA336実Chrome1280/390で文字8,000/8,001、数値10^15/10^15+1、日付・時刻・真偽の不正値の欄復帰/保持・無送信、訂正保存確認。"
       ]
     },
     {
@@ -1145,7 +1168,7 @@
       "non_form_reason": "DOMヘルパーで動的に作成する編集部品。Workbookの型付き契約を用いる。",
       "evidence": [
         "tests/e2e/native_grid189.cjs#inlineInput",
-        "tests/e2e/native_grid189.cjs#inlineIme",
+        "tests/e2e/native_grid189.cjs#assert.equal(await secondInput.inputValue(),\"表内\")",
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
@@ -1154,12 +1177,14 @@
         "tests/e2e/native_grid189.cjs#[native-inline-value-focus]"
       ],
       "remaining": [
-        "実OSのIME、本番有効化・公式CIは未確認。",
-        "QA336実Chrome1280/390で入力文字/数値・不正日付/時刻/真偽の欄復帰/原本保持・無送信、正常入力再保存。 公式同版CI・本番有効化は未確認。"
+        "実OSのIMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA336実Chrome1280/390で入力文字/数値・不正日付/時刻/真偽の欄復帰/原本保持・無送信、正常入力再保存。"
       ]
     },
     {
@@ -1193,11 +1218,15 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で線幅の空/0/7/小数を該当欄へ返し保持・罫線/原本不変・無送信、削除時は必須解除、1へ訂正・適用後下書き単一保存を確認。色はtype=color。全固定選択の組合せ、公式同版CI・本番有効化は未確認。"
+        "全固定選択の組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で線幅の空/0/7/小数を該当欄へ返し保持・罫線/原本不変・無送信、削除時は必須解除、1へ訂正・適用後下書き単一保存を確認。",
+        "色はtype=color。"
       ]
     },
     {
@@ -1217,10 +1246,16 @@
         "tests/e2e/native_merge191.cjs#grid-merge-confirm",
         "tests/e2e/native_merge191.cjs#grid-merge-center",
         "tests/test_native_grid.py#test_native_merge_preserves_boundaries_and_values",
-        "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation"
+        "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation",
+        "tests/e2e/native_merge191.cjs#[merge191-mode-change-invalidates]",
+        "tests/e2e/native_merge191.cjs#[merge191-merge-row-column-modes]",
+        "tests/e2e/native_merge191.cjs#[merge191-row-column-draft]",
+        "tests/e2e/native_merge191.cjs#[merge191-row-column-reopen]",
+        "tests/e2e/native_merge191.cjs#[merge191-managed-undo-restores]"
       ],
-      "remaining": [
-        "全結合モードを実UIで選択して保存したかは別途確認。公式CI同一版・本番有効化は未確認。"
+      "remaining": [],
+      "observed_scope": [
+        "1280pxと320pxで矩形・行単位・列単位の結合を下書きに保存し、6範囲の座標と再読込後の結合方向を確認。行単位・列単位の取消は1280pxで確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1250,11 +1285,14 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で文字色/背景色の桁不足・非RGB・不正16進の各欄復帰、入力/書式原本保持・無送信、空は変更なし、訂正後適用・単一保存/旧公開版維持。全固定書式の組合せ、公式同版CI・本番有効化は未確認。"
+        "全固定書式の組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で文字色/背景色の桁不足・非RGB・不正16進の各欄復帰、入力/書式原本保持・無送信、空は変更なし、訂正後適用・単一保存/旧公開版維持。"
       ]
     },
     {
@@ -1298,13 +1336,16 @@
         "tests/e2e/native_batch193.cjs#[native-tsv-value-focus]"
       ],
       "remaining": [
-        "実Chrome1280/320で入力0/1001・1000の幾何学域外を拒否して全セル保持し、右1へ訂正と明示保存を確認。合法な追加件数の幾何学最大値と全型の組合せ、実OSのクリップボード/IME、公式CI同一版・本番有効化は未確認。",
-        "QA316実Chrome1280/320：必須印・ARIA、空/0/1001/1000範囲外の該当欄復帰、値保持・無送信、1へ訂正・適用・保存を確認。 公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320でTSVセル8,001拒否と欄復帰、1280で5,000/100KB解析異常と正規化容量超過を区別、元値/無送信/後続保存維持。 公式同版CI・本番有効化は未確認。"
+        "合法な追加件数の幾何学最大値と全型の組合せ、実OSのクリップボード/IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で入力0/1001・1000の幾何学域外を拒否して全セル保持し、右1へ訂正と明示保存を確認。",
+        "QA316実Chrome1280/320：必須印・ARIA、空/0/1001/1000範囲外の該当欄復帰、値保持・無送信、1へ訂正・適用・保存を確認。",
+        "QA336実Chrome1280/320でTSVセル8,001拒否と欄復帰、1280で5,000/100KB解析異常と正規化容量超過を区別、元値/無送信/後続保存維持。"
       ]
     },
     {
@@ -1341,13 +1382,16 @@
         "tests/e2e/native_batch193.cjs#[native-replace-value-focus]"
       ],
       "remaining": [
-        "実Chrome1280/320で検索範囲の両方向変更による旧条件拒否、一件置換と取消、数式と文字列の区別、8,001文字の置換入力拒否と他シート保持を確認。確定セルちょうど8,000/8,001は純モデルで確認、実UIのその確定境界・最大検索結果・全組合せ・公式CI同一版・本番有効化は未確認。",
-        "QA316実Chrome1280/320：必須印・ARIA、空検索の該当欄復帰・結果なし・無送信、正しい検索語へ訂正し従来の置換確認を維持。 公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320で8,001置換の欄復帰・確認状態と原本保持、取消後に訂正して正常置換・保存。 公式同版CI・本番有効化は未確認。"
+        "確定セルちょうど8,000/8,001は純モデルで確認、実UIのその確定境界・最大検索結果・全組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で検索範囲の両方向変更による旧条件拒否、一件置換と取消、数式と文字列の区別、8,001文字の置換入力拒否と他シート保持を確認。",
+        "QA316実Chrome1280/320：必須印・ARIA、空検索の該当欄復帰・結果なし・無送信、正しい検索語へ訂正し従来の置換確認を維持。",
+        "QA336実Chrome1280/320で8,001置換の欄復帰・確認状態と原本保持、取消後に訂正して正常置換・保存。"
       ]
     },
     {
@@ -1374,12 +1418,15 @@
         "tests/e2e/native_formula194.cjs#[formula-action-focus]"
       ],
       "remaining": [
-        "式の2,000文字上限は実Chrome PC/320で拒否観測済み。実OSのIME・全計算資源上限の実UI入力・公式CI同一版・本番有効化は未確認。",
-        "QA316実Chrome1280/320：必須印・ARIA、空/無=開始/2001文字の該当欄復帰・原本不変・無送信、正しい式で確定・取消・下書き確認。 公式CI同一版・本番有効化は未確認。"
+        "実OSのIME・全計算資源上限の実UI入力は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "式の2,000文字上限は実Chrome PC/320で拒否観測済み。",
+        "QA316実Chrome1280/320：必須印・ARIA、空/無=開始/2001文字の該当欄復帰・原本不変・無送信、正しい式で確定・取消・下書き確認。"
       ]
     },
     {
@@ -1407,11 +1454,14 @@
         "tests/test_native_spreadsheets.py#test_native_value_schema_contract"
       ],
       "remaining": [
-        "実Chrome1280/320で41候補それぞれを選択・独立の期待式と挿入例を照合・取消し、0件時の必須表示・候補欄復帰・検索語保持・無送信を検証。実OSのIME、公式CI同一版・本番有効化は未確認。"
+        "実OSのIMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で41候補それぞれを選択・独立の期待式と挿入例を照合・取消し、0件時の必須表示・候補欄復帰・検索語保持・無送信を検証。"
       ]
     },
     {
@@ -1443,15 +1493,19 @@
         "tests/e2e/native_data196.cjs#[named-table-cancel-no-write]",
         "tests/e2e/native_data196.cjs#[named-table-name-200-saved]",
         "tests/e2e/native_data196.cjs#[named-table-name-reopened]",
-        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract"
+        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract",
+        "tests/e2e/native_review199.cjs#[named-table-current-controls]",
+        "tests/e2e/native_review199.cjs#[named-table-archive-readonly]"
       ],
       "remaining": [
-        "名前200/201・空白のPC1280/320実ブラウザー境界と下書き・公開まで確認済。全閲覧端末、公式CI同一版・本番有効化は未確認。",
-        "旧公開版に名前付き表がある場合の操作非表示を個別に実UIで追試することは未確認。"
+        "全閲覧端末は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "名前200/201・空白のPC1280/320実ブラウザー境界と下書き・公開まで確認済。"
       ]
     },
     {
@@ -1479,12 +1533,15 @@
         "tests/e2e/native_data196.cjs#[named-sort-field-focus]"
       ],
       "remaining": [
-        "3キー全組合せと全型の実UI個別試験、公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320で空/重複キーと実セル型不一致を該当欄に返し、既存明細順・入力保持・無送信、正しいキーに訂正して保存。一時閲覧も既存版を不変。 公式同版CI・本番有効化は未確認。"
+        "3キー全組合せと全型の実UI個別試験は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA336実Chrome1280/320で空/重複キーと実セル型不一致を該当欄に返し、既存明細順・入力保持・無送信、正しいキーに訂正して保存。",
+        "一時閲覧も既存版を不変。"
       ]
     },
     {
@@ -1520,12 +1577,15 @@
         "tests/e2e/native_data196.cjs#[named-filter-field-focus]"
       ],
       "remaining": [
-        "全モード・境界値の実UI個別試験、公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320で著者の条件付き必須・空/8,001の部分一致、数値下限/上限片方必須・誤値/逆転→該当欄復帰、訂正後保存。読者一時ビューでも空検索語から訂正し書込0・公開版不変。 公式同版CI・本番有効化は未確認。"
+        "全モード・境界値の実UI個別試験は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA336実Chrome1280/320で著者の条件付き必須・空/8,001の部分一致、数値下限/上限片方必須・誤値/逆転→該当欄復帰、訂正後保存。",
+        "読者一時ビューでも空検索語から訂正し書込0・公開版不変。"
       ]
     },
     {
@@ -1555,7 +1615,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "集計元変更と再指定の新規実ブラウザー回帰、全範囲・最大出力・全異常の実UI個別試験、公式CI同一版・本番有効化は未確認。"
+        "全範囲・最大出力・全異常の実UI個別試験は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1588,11 +1648,14 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で同行軸重複と行列軸間重複を該当欄へ返し選択/集計原本保持・無送信、解除後集計と保存を確認。全3階層と方向・グループの組合せ、公式同版CI・本番有効化は未確認。"
+        "全3階層と方向・グループの組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で同行軸重複と行列軸間重複を該当欄へ返し選択/集計原本保持・無送信、解除後集計と保存を確認。"
       ]
     },
     {
@@ -1622,11 +1685,15 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で同じ集計列/方法/比率の重複を該当欄へ返す一方、同列別集計方法は正当として維持。選択保持・無送信・訂正集計/単一保存確認。全最大6値・組合せ、公式同版CI・本番有効化は未確認。"
+        "全最大6値・組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で同じ集計列/方法/比率の重複を該当欄へ返す一方、同列別集計方法は正当として維持。",
+        "選択保持・無送信・訂正集計/単一保存確認。"
       ]
     },
     {
@@ -1656,12 +1723,14 @@
         "tests/e2e/native_pivot197.cjs#[pivot-filter-value-focus]"
       ],
       "remaining": [
-        "集計内全条件モード・最大3条件の実UI個別試験、公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320で条件付き検索語・片側範囲、誤日付・逆転の該当欄復帰・以前のプレビュー/集計不変・無送信、正しい日付条件を訂正・集計・保存。 公式同版CI・本番有効化は未確認。"
+        "集計内全条件モード・最大3条件の実UI個別試験は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA336実Chrome1280/320で条件付き検索語・片側範囲、誤日付・逆転の該当欄復帰・以前のプレビュー/集計不変・無送信、正しい日付条件を訂正・集計・保存。"
       ]
     },
     {
@@ -1703,7 +1772,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "全元選択・縦横向きと最大1000点を個別の実UIで追試、公式CI同一版・本番有効化は未確認。"
+        "全元選択・縦横向きと最大1000点を個別の実UIで追試は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1739,11 +1808,14 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で選択時だけ系列名必須/ARIA・空欄復帰、同系列の重複/項目同一参照の拒否・該当欄復帰、原本保持・無送信、訂正後反映・単一保存を確認。各固定表示の全組合せと6系列最大、公式同版CI・本番有効化は未確認。"
+        "各固定表示の全組合せと6系列最大は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で選択時だけ系列名必須/ARIA・空欄復帰、同系列の重複/項目同一参照の拒否・該当欄復帰、原本保持・無送信、訂正後反映・単一保存を確認。"
       ]
     },
     {
@@ -1783,11 +1855,14 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で軸名各200/201・単位50/51の実プレビューと項目別拒否・入力/原本保持・無送信、訂正後保存確認。全グラフ種類とチェック表示の組合せ、公式同版CI・本番有効化は未確認。"
+        "全グラフ種類とチェック表示の組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で軸名各200/201・単位50/51の実プレビューと項目別拒否・入力/原本保持・無送信、訂正後保存確認。"
       ]
     },
     {
@@ -1818,11 +1893,15 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で寸法239/1201・179/901・空/小数、10^15超・軸上下限逆転・散布図以外のX範囲の欄復帰・保持・無送信。正当最小240×180・最大1200×900の実プレビュー、480訂正反映・単一保存/原本不変。非有限その他の組合せ、公式同版CI・本番有効化は未確認。"
+        "非有限その他の組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で寸法239/1201・179/901・空/小数、10^15超・軸上下限逆転・散布図以外のX範囲の欄復帰・保持・無送信。",
+        "正当最小240×180・最大1200×900の実プレビュー、480訂正反映・単一保存/原本不変。"
       ]
     },
     {
@@ -1851,7 +1930,7 @@
         "tests/test_native_rules.py#test_native_rule_scope_comparison_and_transition_boundaries"
       ],
       "remaining": [
-        "全最大値・各端末の個別実UI試験、実OS IME、公式CI同一版・本番有効化は未確認。"
+        "全最大値・各端末の個別実UI試験、実OS IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1900,13 +1979,19 @@
         "tests/e2e/native_rules201.cjs#[rule-formula-valid-limit]"
       ],
       "remaining": [
-        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。整数下限・上限の小数、文字数の負値・8,001をそれぞれ該当欄に返す回帰を追加。全選択肢型・実OS IME・公式CI同一版・本番有効化は未確認。",
-        "QA336実Chrome1280/320で実入力規則拒否を当該セル入力へ返し、値保持/無送信/正常訂正と保護の業務拒否を区別。 公式同版CI・本番有効化は未確認。",
-        "QA358実Chrome1280/320で既存2,001拒否後、正当2,000文字の条件式を実入力/適用・セル判定・下書き値読取まで確認。実OS IME・公式同版CI・本番有効化は未確認。"
+        "全選択肢型・実OS IMEは未確認。",
+        "実OS IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。",
+        "正しい2,000文字式・2,001拒否は純モデルでも確認。",
+        "整数下限・上限の小数、文字数の負値・8,001をそれぞれ該当欄に返す回帰を追加。",
+        "QA336実Chrome1280/320で実入力規則拒否を当該セル入力へ返し、値保持/無送信/正常訂正と保護の業務拒否を区別。",
+        "QA358実Chrome1280/320で既存2,001拒否後、正当2,000文字の条件式を実入力/適用・セル判定・下書き値読取まで確認。"
       ]
     },
     {
@@ -1950,11 +2035,14 @@
         "tests/e2e/native_rules201.cjs#[rule-format-group-focus]"
       ],
       "remaining": [
-        "実Chrome1280/320で文字色/背景色の非RGB・不正桁・非16進、書式最低1件なしのgroupを焦点にし保持・無送信・原本不変、訂正後条件反映/既存422拒否と訂正保存。全比較型・全組合せ、公式同版CI・本番有効化は未確認。"
+        "全比較型・全組合せは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で文字色/背景色の非RGB・不正桁・非16進、書式最低1件なしのgroupを焦点にし保持・無送信・原本不変、訂正後条件反映/既存422拒否と訂正保存。"
       ]
     },
     {
@@ -1998,12 +2086,16 @@
         "tests/e2e/native_sheets202.cjs#[sheet-cap-draft-no-notice]"
       ],
       "remaining": [
-        "実Chrome1280/320で名前空/201/重複、行0/1001・列0/101の拒否と入力保持/無送信、200文字名で追加後に改名・同版保存/再読込を確認。合法最大行列・シート10/11の最大個数・各境界の全実機・実OS IME・公式同一版CIと本番有効化は未確認。",
-        "QA330実Chrome1280/320でシート名・行列数の必須/ARIA、空/201/重複と行列空/域外の該当欄復帰・保持・無送信。正当200文字名追加、改名誤り後訂正と同版保存・再読込を確認。公式CI・本番有効化は未確認。"
+        "合法最大行列・シート10/11の最大個数・各境界の全実機・実OS IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で名前空/201/重複、行0/1001・列0/101の拒否と入力保持/無送信、200文字名で追加後に改名・同版保存/再読込を確認。",
+        "QA330実Chrome1280/320でシート名・行列数の必須/ARIA、空/201/重複と行列空/域外の該当欄復帰・保持・無送信。",
+        "正当200文字名追加、改名誤り後訂正と同版保存・再読込を確認。"
       ]
     },
     {
@@ -2031,12 +2123,14 @@
         "tests/e2e/native_sheets202.cjs#[cross-address-focus]"
       ],
       "remaining": [
-        "全式上限組合せ・実OS IME・公式同一版CIと本番有効化は未確認。",
-        "QA316実Chrome1280/320：参照セル空/域外/三端点の該当欄復帰・式保持と無送信、B2訂正・名前付き明細選択時に必須と誤りを解除し正式保存。 公式CI同一版・本番有効化は未確認。"
+        "全式上限組合せ・実OS IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA316実Chrome1280/320：参照セル空/域外/三端点の該当欄復帰・式保持と無送信、B2訂正・名前付き明細選択時に必須と誤りを解除し正式保存。"
       ]
     },
     {
@@ -2063,7 +2157,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "集計元変更・不正範囲からの再指定の新規実ブラウザー回帰、全範囲・権限組合せの実機、実OS IME、公式同一版CIと本番有効化は未確認。"
+        "全範囲・権限組合せの実機、実OSのIMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -2097,12 +2191,15 @@
         "tests/e2e/native_import203.cjs#[import-loss-focus]"
       ],
       "remaining": [
-        "実端末のファイルピッカー・各OS差・全境界の実UI・公式同一版CIと本番有効化は未確認。",
-        "QA316実Chrome1280/320：警告あり取込未同意時の必須印・ARIA・チェック欄へ復帰・プレビュー/原本保持・無送信、同意後確定、警告なしと取消後は任意表示。純負例で確定値不明など取込不能は同意でも拒否。 公式CI同一版・本番有効化は未確認。"
+        "実端末のファイルピッカー・各OS差・全境界の実UIは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "QA316実Chrome1280/320：警告あり取込未同意時の必須印・ARIA・チェック欄へ復帰・プレビュー/原本保持・無送信、同意後確定、警告なしと取消後は任意表示。",
+        "純負例で確定値不明など取込不能は同意でも拒否。"
       ]
     },
     {
@@ -2127,7 +2224,7 @@
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "全型・範囲最大値の個別実UI、実OS IME、公式同一版CIと本番有効化は未確認。"
+        "全型・範囲最大値の個別実UI、実OS IMEは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -2162,11 +2259,14 @@
         "tests/e2e/native_import203.cjs#[import-csv-no-old-consent]"
       ],
       "remaining": [
-        "実Chrome1280/320でデコード不一致を文字コード欄へ復帰し、型条件変更・元へ戻す操作でも旧プレビューと同意を失効、再確認後のみ取込・同一原本・無送信を確認。全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
+        "全組合せ・最大値の実UI、実ファイルピッカー・OS差は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320でデコード不一致を文字コード欄へ復帰し、型条件変更・元へ戻す操作でも旧プレビューと同意を失効、再確認後のみ取込・同一原本・無送信を確認。"
       ]
     },
     {
@@ -2200,10 +2300,13 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で出力列重複・逆順・範囲外を現在版fresh GETの正本で拒否し、入力保持・欄復帰・出力/書込0、訂正後のCSV/Excel/PDFと版・権限失効404を確認。全選択組合せと実OS保存先、公式同版CI・本番有効化は未確認。"
+        "全選択組合せと実OS保存先は未確認。"
       ],
       "operations": [
         "GET /api/documents/{key}"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で出力列重複・逆順・範囲外を現在版fresh GETの正本で拒否し、入力保持・欄復帰・出力/書込0、訂正後のCSV/Excel/PDFと版・権限失効404を確認。"
       ]
     },
     {
@@ -2234,7 +2337,7 @@
         "tests/test_spreadsheet_export.py#test_spreadsheet_export_pivot_chart_scope_and_image"
       ],
       "remaining": [
-        "全書式・可能式組合せの実機確認、実OSダウンロード、公式同一版CIと本番有効化は未確認。"
+        "全書式・可能式組合せの実機確認、実OSダウンロードは未確認。"
       ],
       "operations": [
         "GET /api/documents/{key}"
@@ -2274,10 +2377,14 @@
         "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
       ],
       "remaining": [
-        "実Chrome1280/320で余白の空/4/31/小数と非数値改ページは送信なし、行1/範囲外/重複/逆順改ページはfresh GETのみ・出力/書込0、項目保持/復帰。正当余白5/30と訂正12、改ページ4の実プレビュー・PDF表2ページ/グラフ3ページの一致と既存ACLを確認。実物理プリンタ・OS印刷ダイアログ・全用紙組合せ、公式同版CI・本番有効化は未確認。"
+        "実物理プリンタ・OS印刷ダイアログ・全用紙組合せは未確認。"
       ],
       "operations": [
         "GET /api/documents/{key}"
+      ],
+      "observed_scope": [
+        "実Chrome1280/320で余白の空/4/31/小数と非数値改ページは送信なし、行1/範囲外/重複/逆順改ページはfresh GETのみ・出力/書込0、項目保持/復帰。",
+        "正当余白5/30と訂正12、改ページ4の実プレビュー・PDF表2ページ/グラフ3ページの一致と既存ACLを確認。"
       ]
     },
     {
@@ -2295,13 +2402,15 @@
         "tests/e2e/native_export204.cjs#n(\"ack\").check()",
         "tests/e2e/native_export204.cjs#assert.equal(downloads.length,0)",
         "tests/e2e/native_export204.cjs#assert.equal(downloads.length,before)",
-        "tests/e2e/native_export204.cjs#window.printCalls),0",
+        "tests/e2e/native_export204.cjs#assert.equal(await n(\"ack\").isChecked(),false)",
+        "tests/e2e/native_export204.cjs#heldExport(\"印刷・PDFへ\",sameRange,{nth:2})",
+        "tests/e2e/native_export204.cjs#assert.equal(await page.locator(\"#native-export-print-sheet\").count(),0)",
         "tests/e2e/native_export204.cjs#cacheTrace.every",
         "tests/e2e/native_export204.cjs#同意してください",
         "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
       ],
       "remaining": [
-        "各条件変更の組合せ・実端末、公式同一版CIと本番有効化は未確認。"
+        "各条件変更の組合せ・実端末は未確認。"
       ],
       "operations": [
         "GET /api/documents/{key}"

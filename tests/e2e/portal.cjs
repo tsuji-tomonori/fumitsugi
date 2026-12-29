@@ -48,6 +48,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await captureOn(loginPage,"100-login",loginPage.getByRole("button",{name:"社内アカウントでログイン"}));
     await loginPage.getByRole("button", {name:"社内アカウントでログイン"}).click();
     await loginPage.getByRole("heading", {name:"質問",exact:true}).waitFor();
+    await require("./flows/controls431.cjs")(loginPage);
     const signedCookie = (await loginContext.cookies()).find(c => c.name === "__Host-fumitsugi-session");
     assert.ok(signedCookie && signedCookie.httpOnly && signedCookie.secure);
     const secondTab = await loginContext.newPage();
@@ -1132,6 +1133,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("browser-fixture");
     await go("閲覧申請");
     await require("./flows/access_stages116.cjs").openRevocation(page);
+    assert.equal(await button("取消を確定").getAttribute("data-intent"),"danger");
     await button("取消を確定").click();
     await page.getByText("閲覧承認を取り消しました。").waitFor();
     await capture("100-access-revoked",page.getByText("閲覧承認を取り消しました。",{exact:true}));

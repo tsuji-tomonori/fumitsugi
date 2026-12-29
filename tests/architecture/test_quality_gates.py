@@ -519,6 +519,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/frontend/src/web_app/routing/navigation.py",
         "packages/frontend/src/web_app/runtime/organization_inputs.py",
         "packages/frontend/src/web_app/runtime/reader_state.py",
+        "packages/frontend/src/web_app/runtime/articles.py",
+        "packages/frontend/src/web_app/components/controls.py",
         "packages/tools/testing/frontend_coverage_report.py",
         "packages/tools/ci/registry.py",
         "packages/tools/ci/source_policy.py",
@@ -617,6 +619,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/provenance_coverage.py",
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/input_observations.py",
+        "packages/tools/testing/manual_actions.py",
+        "packages/tools/ci/guide_pages.py",
+        "packages/tools/ci/manual_catalog.py",
+        "packages/tools/ci/ui_controls.py",
         "packages/tools/ci/static_checks.py",
         "packages/tools/ci/static_receipt.py",
         "packages/tools/ci/python_policy.py",
@@ -742,12 +749,12 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
-            "line": (810, 900),
-            "branch": (765, 900),
+            "line": (990, 1100),
+            "branch": (935, 1100),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (12510, 13900),
-            "branch": (11815, 13900),
+            "line": (12960, 14400),
+            "branch": (12240, 14400),
         }
         import runpy
         import sys
@@ -774,8 +781,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
-            "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 12509/13900",
+            "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 12959/14400",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",

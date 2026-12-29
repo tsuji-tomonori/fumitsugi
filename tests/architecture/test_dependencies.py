@@ -32,6 +32,15 @@ FRAMEWORK_OWNERS = {
 }
 BROWSER = Path("packages/frontend/src/web_app")
 BROWSER_EDGES = {
+    ("manual", "guide"),
+    ("manual", "articles"),
+    ("manual", "controls"),
+    ("approval_ui", "controls"),
+    ("intake_ui", "controls"),
+    ("reader", "controls"),
+    ("shell", "controls"),
+    ("ui", "controls"),
+    ("workspace", "controls"),
     ("ui", "approval_ui"),
     ("workspace", "approval_ui"),
     ("governance_ui", "approval_ui"),
@@ -207,7 +216,7 @@ def violations(path, source, screens):
             if local in screens and local != path.stem:
                 forbidden |= path.stem != "app" and (
                     (local not in {"ui", "session", "navigation"} and (path.stem, local) not in BROWSER_EDGES)
-                    or path.stem == "editor"
+                    or path.stem in {"editor", "controls"}
                     or (path.stem in {"session", "navigation"} and local == "ui")
                 )
         if forbidden or private:
@@ -242,7 +251,13 @@ def test_package_dependencies(owner):
         ("backend/src/wiki.py", "from packages import agent, frontend", True),
         ("model/src/decision.py", "import onnxruntime", True),
         ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
+        ("frontend/src/web_app/components/ui.py", "from components.controls import operation", False),
+        ("frontend/src/web_app/components/controls.py", "from components.ui import state", True),
+        ("frontend/src/web_app/components/controls.py", "from pages.reader import reader", True),
+        ("frontend/src/web_app/components/controls.py", "from packages.database.src import store", True),
         ("frontend/src/web_app/components/ui.py", "from pages.workspace import content", True),
+        ("frontend/src/web_app/runtime/articles.py", "from pages.manual import guides", True),
+        ("frontend/src/web_app/pages/manual.py", "from runtime.articles import matches", False),
         ("frontend/src/web_app/pages/workspace.py", "from rich_editor import rich_controls", False),
         (
             "frontend/src/web_app/pages/workspace.py",

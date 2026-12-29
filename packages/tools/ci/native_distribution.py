@@ -9,6 +9,7 @@ from pathlib import Path
 
 from packages.tools.build_frontend import DIST, inventory
 from packages.tools.ci.guide_images import FILES as GUIDE_IMAGES
+from packages.tools.ci.guide_pages import PAGES
 from packages.tools.ci.native_guide_index import DIRECTORY as GUIDES
 from packages.tools.ci.native_print_evidence import DIRECTORY as PRINTS
 from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
@@ -18,12 +19,18 @@ CORE = "distribution-core"
 NATIVE = "native-browser"
 INPUTS = Path("build/evidence/native-browser-inputs.json")
 PRODUCERS = Path("build/evidence/distribution-producers.json")
-DERIVED = {"release.json", *(f"guide-images/{name}" for name in GUIDE_IMAGES)}
+DERIVED = {
+    "release.json",
+    *(f"guide-images/{name}" for name in GUIDE_IMAGES),
+    *(f"guide-pages/{name}.html" for name in PAGES),
+}
 
 
 def product_files(files):
-    """通常配布に追加した固定の案内画像とrelease marker以外は一切省かない。"""
-    if DERIVED != {key for key in files if key == "release.json" or key.startswith("guide-images/")}:
+    """通常配布に追加した固定の案内画像・操作例とrelease marker以外は一切省かない。"""
+    if DERIVED != {
+        key for key in files if key == "release.json" or key.startswith(("guide-images/", "guide-pages/"))
+    }:
         raise ValueError("通常配布の派生画像または版標識が不足・余剰です。")
     result = {key: value for key, value in files.items() if key not in DERIVED}
     if not result:
@@ -41,7 +48,7 @@ def attempt():
 def input_inventory(root, source, *, stamp=False):
     if stamp:
         actual = inventory(root / DIST)
-        if set(actual) & DERIVED or any(key.startswith("guide-images/") for key in actual):
+        if set(actual) & DERIVED or any(key.startswith(("guide-images/", "guide-pages/")) for key in actual):
             raise ValueError("隔離配布に通常側の派生資材が混入しています。")
         path = root / INPUTS
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,7 +66,7 @@ def input_inventory(root, source, *, stamp=False):
             Path(name).is_absolute()
             or ".." in Path(name).parts
             or name in DERIVED
-            or name.startswith("guide-images/")
+            or name.startswith(("guide-images/", "guide-pages/"))
             for name in data["files"]
         )
     ):

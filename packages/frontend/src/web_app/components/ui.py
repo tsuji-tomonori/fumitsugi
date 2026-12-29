@@ -3,6 +3,7 @@ import re
 from urllib.parse import urlencode
 
 from apis.session import ResourceUnavailable, ServiceUnavailable, request, store
+from components.controls import dom_button, edit_button, operation
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
 from puepy import Application, t
@@ -335,8 +336,7 @@ def validation(container, extra=None):
     summary.textContent = "次の項目を確認してください。"
     for item in invalid:
         row = document.createElement("div")
-        link = document.createElement("button")
-        link.type = "button"
+        link = dom_button("view", document)
         link.dataset.field = item.id
         link.textContent = (
             str(item.labels.item(0).textContent).replace("*", "").strip() if item.labels.length else item.id
@@ -402,12 +402,7 @@ def button(
                 return
         asyncio.ensure_future(perform(fn, args, event.currentTarget, preserve_on_error=preserve_on_error))
 
-    attrs = {"id": element_id} if element_id else {}
-    if render_label:
-        with t.button(type="button", classes=style, on_click=click, **attrs):
-            render_label()
-    else:
-        t.button(label, type="button", classes=style, on_click=click, **attrs)
+    operation(t, label, fn, click, style, element_id, render_label)
     if cancel:
         link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
 
@@ -447,6 +442,9 @@ def link(label, href, *, current=False, style="", **attrs):
         if allow_leave():
             asyncio.ensure_future(perform(visit, (href,)))
 
+    if not label or not label.strip():
+        raise ValueError("リンク名がありません。")
+    attrs["data_intent"] = "view"
     t.a(label, href=href, on_click=follow, aria_current="page" if current else "false", classes=style, **attrs)
 
 
@@ -565,7 +563,7 @@ def sequential_input(key, title, steps, options):
         state["dirty"] = True
         target.dispatchEvent(Event.new("input", bubbles_options()))
 
-    t.button("担当を末尾に追加", type="button", on_click=append)
+    edit_button("担当を末尾に追加", t, on_click=append)
     labels = dict(options)
 
     def show_order(event):

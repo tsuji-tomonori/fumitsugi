@@ -3,6 +3,7 @@ from base64 import b64encode
 from urllib.parse import quote
 
 from apis.session import request
+from components.controls import view_button
 from components.ui import notify
 from js import document, window
 from puepy import t
@@ -193,10 +194,10 @@ def reveal_attachments():
 def drawer_controls(state, doc):
     with t.div(classes="reader-drawer-launchers"):
         for kind, label in (("toc", "目次"), ("ai", "AI")):
-            t.button(
+            view_button(
                 label,
+                t,
                 id="reader-open-" + kind,
-                type="button",
                 aria_label=label + "を開く",
                 aria_haspopup="dialog",
                 aria_expanded="false",
@@ -204,10 +205,10 @@ def drawer_controls(state, doc):
                 on_click=lambda _, name=kind: open_drawer(state, doc, name),
             )
         if doc.get("attachments"):
-            t.button(
+            view_button(
                 "添付",
+                t,
                 id="reader-open-files",
-                type="button",
                 aria_label="添付ファイルへ移動",
                 aria_controls="reader-side",
                 on_click=lambda _: reveal_attachments(),
@@ -226,17 +227,17 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
                 t.small(f"第{doc['number']}版 · 現行 · {publication}")
                 t.small("作成者：" + doc["author"])
             with t.div(classes="row view-modes", aria_label="本文の表示形式", role="group"):
-                t.button(
+                view_button(
                     "プレビュー",
-                    type="button",
+                    t,
                     id="view-preview",
                     aria_pressed="true",
                     aria_controls="reading-preview",
                     on_click=lambda _: switch_mode(False),
                 )
-                t.button(
+                view_button(
                     "原文",
-                    type="button",
+                    t,
                     id="view-source",
                     aria_pressed="false",
                     aria_controls="reading-source",
@@ -257,9 +258,9 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
                 t.summary("目次")
                 with t.nav(aria_label="文書の目次"):
                     for index, section in enumerate(doc["sections"]):
-                        t.button(
+                        view_button(
                             section["heading"],
-                            type="button",
+                            t,
                             on_click=lambda _, n=index: choose_heading(state, n),
                         )
             draw_side(doc)
@@ -270,5 +271,5 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
     ):
         with t.div(classes="row reader-drawer-heading"):
             t.h2(id="reader-drawer-title")
-            t.button("本文に戻る", id="reader-drawer-close", type="button", on_click=lambda _: close_drawer(state))
+            view_button("本文に戻る", t, id="reader-drawer-close", on_click=lambda _: close_drawer(state))
         t.p(id="reader-drawer-status", role="status", data_operation_status=True, hidden=True)

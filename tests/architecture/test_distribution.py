@@ -970,7 +970,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             checkout / "build/verified-site" / name,
         )
     from packages.tools.build_frontend import DIST
+    from packages.tools.ci.guide_pages import PAGES
     from packages.tools.ci.native_distribution import CORE, INPUTS, NATIVE, product_files
+
+    for name in PAGES:
+        write(f"build/verified-site/guide-pages/{name}.html", [source["sha"], name])
 
     for image in FILES:
         source_guide = checkout / "build/evidence/screenshots/guide-images" / image
@@ -1339,6 +1343,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         shutil.move(imported / capture.GUIDES, guide_archive / capture.GUIDES)
         # core側は案内資材をまだ含まない基底製品を合成する。
         shutil.rmtree(imported / DIST / "guide-images")
+        shutil.rmtree(imported / DIST / "guide-pages")
         (imported / DIST / "release.json").unlink()
         if changes is None:
             for wrong_guide_origin in (guide_origin | {"attempt": "2"}, capture_origin):

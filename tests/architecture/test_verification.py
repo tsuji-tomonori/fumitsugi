@@ -530,6 +530,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
     bind("packages.tools.ci.video.write", "tutorial", (out, {"case": 1}))
     bind("packages.tools.ci.development.write", "development", (out, {"case": 1}))
     bind("packages.tools.ci.static_receipt.write", "static-analysis", (out, {"case": 1}))
+    bind("packages.tools.ci.input_observations.write", "input-observations", (out,))
     bind("packages.tools.ci.decision_report.write", "decisions", (out, {"case": 1}))
     bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
     bind((generator, "contract_docs"), "http-contracts", (out, spec))
@@ -697,6 +698,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         < seen.index("browser-contract")
     )
     assert seen.index("guide-verify") > seen.index("wasm-summary")
+    assert seen.index("input-observations") > seen.index("guide-verify")
     report = (out / "coverage.md").read_text()
     assert all(
         f"| {name} | {row['line'][0]}/100 | {row['branch'][0]}/100 |" in report

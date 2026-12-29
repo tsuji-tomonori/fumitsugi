@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import yaml
 
-from packages.tools.ci import assurance, python_policy, requirements
+from packages.tools.ci import assurance, python_policy, requirements, ui_controls
 from packages.tools.ci.registry import catalog
 from packages.tools.ci.suite_layout import SUITES, in_tests
 from packages.tools.design_docs import save
@@ -48,8 +48,8 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "99b12ef513688a4216e57df1b0d72653051d9c942a21bd8e6cf91c938807fbe0"
-REFERENCE_DIGEST = "680fbd1a2b30dac71daf9d5a568fcbcf5f1f40eedec431947a710c19f961e9cf"
+RULE_DIGEST = "ba7d8e8790db2eec036482e3564b093c52ecf926eae64753c1b63ed4a0e35253"
+REFERENCE_DIGEST = "968b37ed51c46c9fa7265932484630bc75d56a55098959fb9198dfb770f2c69c"
 
 
 def checksum(data):
@@ -242,6 +242,7 @@ def collect(graph):
         steps=assigned(rules, workflow["jobs"]),
         checks=inspect_checks(rules, tests, graph),
         syntax=python_policy.inspect_all(paths, tests),
+        controls=ui_controls.report(),
     )
 
 
@@ -256,6 +257,19 @@ def details(data):
     yield header(data)
     yield "[完了条件と検査・工程・適用ファイルからの逆引き](development-done.md)"
     yield "[配布Pythonの責務・規模と個別上限](development-python.md)"
+    yield ""
+    yield "## 操作部品の適用範囲"
+    yield ""
+    yield "閲覧・実行・危険な変更はネイティブボタンで表示する。権限ごとのリンクを実際のメニューと照合し、Escapeで閉じた後は元のボタンにフォーカスを戻す。"
+    yield "一覧は折り返し、部品間の余白、重ね順と警告色は共通の変数を使う。特別な入力規則を持つ編集部品と利用者指定色は文書の表示と編集の範囲に限定する。"
+    yield ""
+    yield "| 配布元 | 行 | 操作区分 | 処理 |"
+    yield "|---|---:|---|---|"
+    for path, line, purpose, handler in data["controls"]["sites"]:
+        yield f"| {path} | {line} | {purpose} | {handler} |"
+    yield ""
+    for path, count in data["controls"]["editors"].items():
+        yield f"- 編集専用の操作　{path}　{count}か所"
     yield ""
     yield "出典は一般原則や計測方法の参考資料。固有の数値と適用範囲の根拠は規則ごとに示す。"
     for key, row in data["rules"].items():
