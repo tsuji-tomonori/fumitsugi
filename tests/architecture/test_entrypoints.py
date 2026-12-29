@@ -70,6 +70,9 @@ def test_developer_procedures(tmp_path, expected_error, monkeypatch):
     monkeypatch.setattr(guide, "outputs", lambda root, infra: first)
     out = tmp_path / "docs"
     guide.materialize(tmp_path, out, write=True)
+    layout = out / "repository-layout.md"
+    layout.write_text("# 配置")
+    (out / "completion.md").write_text("# 完成の定義")
     guide.materialize(tmp_path, out, check=True)
     for target in [tmp_path / "README.md", out / "entry-points.json", out / "developer-guide.md"]:
         previous = target.read_bytes()
@@ -77,6 +80,17 @@ def test_developer_procedures(tmp_path, expected_error, monkeypatch):
         with expected_error(ValueError, match="生成結果"):
             guide.materialize(tmp_path, out, check=True)
         target.write_bytes(previous)
+    layout.unlink()
+    with expected_error(ValueError, match="参照先"):
+        guide.materialize(tmp_path, out, check=True)
+    layout.write_text("# 配置")
+    (out / "developer-guide.md").unlink()
+    with expected_error(ValueError, match="生成結果"):
+        guide.materialize(tmp_path, out, check=True)
+    (out / "entry-points.json").unlink()
+    (out / "README.md").write_text("[手順](developer-guide.md)")
+    with expected_error(ValueError, match="生成結果"):
+        guide.materialize(tmp_path, out, check=True)
     monkeypatch.setattr(guide, "SUITES", {"test_a.py", "test_b.py"})
     for f in guide.SUITES:
         (tmp_path / f).write_text('def test_developer_procedures():\n    """旧手順を拒否する。"""\n')
@@ -102,6 +116,13 @@ def test_procedure_targets(tmp_path, expected_error):
     )
     files = {"README.md", "docs/one.md"}
     entries.check_links(tmp_path, files)
+    index.write_text(
+        "# Top\n## [One](docs/one.md)\n[章](#one)\n````text\n```\n[例](missing.md)\n````\n`[例](old.md)`"
+    )
+    entries.check_links(tmp_path, files)
+    index.write_text("```text\n## Example\n```\n[例](#example)")
+    with expected_error(ValueError, match="見出し"):
+        entries.check_links(tmp_path, files)
     for dest in ("removed.md", "../outside", "%2e%2e/README.md", "#removed"):
         index.write_text(f"[参照]({dest})")
         with expected_error(ValueError):

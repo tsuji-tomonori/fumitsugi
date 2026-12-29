@@ -6,7 +6,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from packages.tools.ci.entrypoints import ACTIONS, ROOT, inventory
+from packages.tools.ci.entrypoints import ACTIONS, ROOT, check_generated, inventory
 from packages.tools.ci.registry import catalog
 from packages.tools.ci.requirements import acceptance
 from packages.tools.ci.suite_layout import SUITES
@@ -112,15 +112,19 @@ def outputs(root, infra=False):
 
 
 def materialize(root=ROOT, out=OUT, *, write=False, check=False, infra=False):
-    for name, content in outputs(root, infra).items():
+    generated = outputs(root, infra)
+    present = any((out / name).exists() for name in generated)
+    for name, content in generated.items():
         path = (root if name == "README.md" else out) / name
         should_write = write if name == "README.md" else not check
         if should_write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        elif name == "README.md" or path.exists():
-            if path.read_bytes() != content.encode():
+        elif name == "README.md" or present:
+            if not path.is_file() or path.read_bytes() != content.encode():
                 raise ValueError(f"{name} の生成結果が古くなっています。task docs:write で再生成してください。")
+    if check and present:
+        check_generated(out)
 
 
 if __name__ == "__main__":
