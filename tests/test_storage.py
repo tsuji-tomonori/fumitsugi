@@ -4386,19 +4386,20 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
         assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         conn.close()
         original_read = RevisionObjects.read
+        trace = "00000000-3500-4000-9876-000000000001"
+        calls = []
+
+        def revoke_after_read(objects, key):
+            body = original_read(objects, key)
+            if key == rid:
+                calls.append(key)
+                with store.transaction(True) as db:
+                    doc = db.get("doc", fid)
+                    db.put("doc", {**doc, "paused": True})
+            return body
+
         for route in ("search", "answers"):
-            calls = []
-
-            def revoke_after_read(objects, key):
-                body = original_read(objects, key)
-                if key == rid:
-                    calls.append(key)
-                    with store.transaction(True) as db:
-                        doc = db.get("doc", fid)
-                        db.put("doc", {**doc, "paused": True})
-                return body
-
-            trace = "00000000-3500-4000-9876-000000000001"
+            calls.clear()
             with monkeypatch.context() as patch:
                 patch.setattr(RevisionObjects, "read", revoke_after_read)
                 patch.setattr(activity, "uuid4", lambda: UUID(trace))
