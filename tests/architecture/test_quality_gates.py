@@ -377,6 +377,10 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "単体個別分岐不足",
         "画面単体分岐不足",
         "検査器単体行不足",
+        "画面全体分岐不足",
+        "検査器全体行不足",
+        "画面全体欠測",
+        "検査器全体欠測",
         "画面単体欠測",
         "検査器単体欠測",
         "新規単体欠測",
@@ -698,6 +702,15 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
         if scenario == "全体ファイル欠落" and scope == full:
             del package_files[runtime]
+        if scope == full:
+            if scenario == "画面全体分岐不足":
+                package_files[frontend]["summary"]["covered_branches"] = 84
+            if scenario == "検査器全体行不足":
+                package_files[tools]["summary"]["covered_lines"] = 89
+            if scenario == "画面全体欠測":
+                del package_files[frontend]
+            if scenario == "検査器全体欠測":
+                del package_files[tools]
         if scenario == "下書き再送証跡全体欠測" and scope == full:
             del package_files["packages/tools/testing/draft_retry99.py"]
         if scenario == "単体ファイル欠落" and scope == unit:
@@ -756,6 +769,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     if scenario == "正常":
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
+        overall = result["網羅率の通過数と総数"]["coverage.json"]
+        assert set(overall) == {"backend", "database", "agent", "model", "infra", "frontend", "tools"}
+        assert overall["frontend"] == {"line": (990, 1100), "branch": (935, 1100)}
+        assert overall["tools"] == {"line": (13680, 15200), "branch": (12920, 15200)}
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
             "line": (990, 1100),
             "branch": (935, 1100),
@@ -791,6 +808,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 934/1100",
             "検査器単体行不足": r"^unit-coverage.json: tools line: 13679/15200",
+            "画面全体分岐不足": r"^coverage.json: frontend branch: 934/1100",
+            "検査器全体行不足": r"^coverage.json: tools line: 13679/15200",
+            "画面全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
+            "検査器全体欠測": r"^coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "本番編集許可欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*native_activation.py",
@@ -2880,12 +2901,46 @@ def test_coverage_inventory(expected_error):
         ("assert True", "定数の検査"),
         ("assert x == x", "自己比較"),
         ("assert item.name==item.name", "自己比較"),
+        ("assert not (current is not current)", "自己比較"),
+        ("assert not (row.key != row.key)", "自己比較"),
+        ("assert not not (current == current)", "自己比較"),
+        ("assert not (current is not current or False)", "自己比較"),
+        ("assert not (state != state if True else active)", "自己比較"),
         ("assert x == x == x", "自己比較"),
         ("assert x is x is x", "自己比較"),
+        ("assert True and state == state", "自己比較"),
+        ("assert key is key and (1 < 2)", "自己比較"),
         ("assert observed or True", "定数の検査"),
         ("assert not (observed and False)", "定数の検査"),
         ("assert (value == expected) or True", "定数の検査"),
         ("assert [0]", "定数の検査"),
+        ("assert (ready, '未完了')", "定数の検査"),
+        ("assert (value == expected, '未完了')", "定数の検査"),
+        ("assert [not disabled]", "定数の検査"),
+        ("assert (state is None,)", "定数の検査"),
+        ("assert None is not False", "定数の検査"),
+        ("assert True is True", "定数の検査"),
+        ("assert f'ok'", "定数の検査"),
+        ("assert state == state or False", "自己比較"),
+        ("assert x is x or y == y", "自己比較"),
+        ("assert True and (state == state or False)", "自己比較"),
+        ("assert actual == actual if True else ready", "自己比較"),
+        ("assert ready if 3 < 1 else actual == actual", "自己比較"),
+        ("for index in '':\n    assert index >= 0", "到達しない検査式: 2"),
+        ("assert [enabled]", "定数の検査"),
+        ("assert -1", "定数の検査"),
+        ("assert +2", "定数の検査"),
+        ("assert -2 < -1", "定数の検査"),
+        ("assert 1 + 1 == 2", "定数の検査"),
+        ("assert not (2 - 2)", "定数の検査"),
+        ("assert 3 * (2 + 1)", "定数の検査"),
+        ("assert 5 / 2 == 2.5", "定数の検査"),
+        ("assert state == state or 2 % 2", "自己比較"),
+        ("if 6 // 2 < 0:\n    assert observed", "到達しない検査式: 2"),
+        ("assert 7 in (2, 7)", "定数の検査"),
+        ("assert 'closed' not in {'open'}", "定数の検査"),
+        ("assert result if False else True", "定数の検査"),
+        ("assert True if 1 < 2 else observe()", "定数の検査"),
         ("assert (0,)", "定数の検査"),
         ("assert {0}", "定数の検査"),
         ("assert {'field': 0}", "定数の検査"),
@@ -2904,6 +2959,9 @@ def test_coverage_inventory(expected_error):
         ("if False:\n    assert observed == expected", "到達しない検査式: 2"),
         ("if True:\n    observe()\nelse:\n    assert observed", "到達しない検査式: 4"),
         ("while False:\n    assert observed", "到達しない検査式: 2"),
+        ("for record in []:\n    assert record.ready", "到達しない検査式: 2"),
+        ("for key in ():\n    assert lookup(key)", "到達しない検査式: 2"),
+        ("if not -1:\n    assert observed", "到達しない検査式: 2"),
         ("while True:\n    break\nelse:\n    assert observed", "到達しない検査式: 4"),
         ("def test_route():\n    return\n    assert observed", "到達しない検査式: 3"),
         ("for row in rows:\n    continue\n    if row:\n        assert row.valid", "到達しない検査式: 4"),
@@ -2930,10 +2988,47 @@ def test_coverage_inventory(expected_error):
         "assert observe() or True",
         "assert item.value or True",
         "assert [observe()]",
+        "assert (observe(), '結果')",
+        "assert (observe() == expected, '結果')",
+        "assert [not observe()]",
+        "assert f'{message}'",
+        "assert value or False",
+        "assert current == current or observed",
+        "assert actual == actual if enabled else ready",
+        "with pytest.raises(AssertionError): assert None is True",
+        "with pytest.raises(AssertionError): assert 1 is None",
+        "with pytest.raises(TypeError):\n    for item in None:\n        assert item",
+        "for value in 'ok':\n    assert observed",
+        "assert [*values]",
+        "assert not -observed",
+        "assert measured + 1 == 2",
+        "assert 3 * observed",
+        "with pytest.raises(TypeError): assert 'a' - 1",
+        "with pytest.raises(ZeroDivisionError): assert 1 / 0",
+        "with pytest.raises(ZeroDivisionError): assert 1 % 0 == 1",
+        "with pytest.raises(AssertionError): assert 2 - 2",
+        "with pytest.raises(AssertionError): assert 1 + 1 == 3",
+        "with pytest.raises(ValueError): assert 1 << -1",
+        "assert 7 in observed",
+        "assert value not in {0, 1}",
+        "assert True if disabled else observed",
+        "assert observed if True else False",
+        "assert current == current and observed",
+        "assert current is current and observed == expected",
+        "for row in []:\n    observe()\nelse:\n    assert fallback",
+        "for row in [0]:\n    assert not row\nelse:\n    assert saved",
+        "with pytest.raises(TypeError): assert 0 in 2",
+        "with pytest.raises(AssertionError): assert None is False",
+        "with pytest.raises(AssertionError): assert -1 > 0",
         "assert observed or fallback",
         "assert {} or observed",
         "assert x == x == expected",
         "assert observe() == observe()",
+        "assert not (fetch() != fetch())",
+        "assert not (actual is not expected)",
+        "assert not (current != current or failed)",
+        "with pytest.raises(AssertionError): assert not (state is state)",
+        "with pytest.raises(AssertionError): assert state != state",
         "assert 7 > observed",
         "assert observed is not None",
         "with pytest.raises(TypeError): assert 'incompatible' < 2",

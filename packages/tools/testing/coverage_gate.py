@@ -24,9 +24,13 @@ UNIT_PACKAGES = {**REQUIRED_PACKAGES, "frontend": "packages/frontend/src/web_app
 
 def measurements(files, *, is_unit=False):
     results = {}
-    for package, prefix in (UNIT_PACKAGES if is_unit else REQUIRED_PACKAGES).items():
+    selected = set() if is_unit else coverage_inventory(True)
+    normalized = {path.replace(chr(92), "/"): data["summary"] for path, data in files.items()}
+    for package, prefix in UNIT_PACKAGES.items():
         entries = [
-            data["summary"] for path, data in files.items() if path.replace(chr(92), "/").startswith(prefix)
+            row
+            for path, row in normalized.items()
+            if path.startswith(prefix) and (is_unit or package != "frontend" or path in selected)
         ]
         if not entries:
             raise ValueError(f"{package}: 測定値がありません。")
@@ -57,13 +61,14 @@ def inventory(files, expected, *, exact=False):
 def coverage_points(data, key, path):
     """Coverage.pyの行番号または分岐の対を、重複なく読み取る。"""
     rows = data.get(key)
-    points = set()
+    points: set[int | tuple[int, int]] = set()
+    point: int | tuple[int, int]
     if isinstance(rows, list):
         for row in rows:
             if key.endswith("_branches"):
                 if not isinstance(row, list) or len(row) != 2 or any(type(line) is not int for line in row):
                     break
-                point = tuple(row)
+                point = (row[0], row[1])
             elif type(row) is int and row > 0:
                 point = row
             else:
@@ -210,33 +215,90 @@ LITERAL_COMPARISONS = {
     ast.Gt: operator.gt,
     ast.GtE: operator.ge,
 }
+NUMERIC_OPERATIONS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+}
+
+
+def literal_value(expr):
+    """繰り返しや巨大なべき乗を避け、数値リテラルの四則演算と剰余だけを計算する。"""
+    if isinstance(expr, ast.BinOp) and (op := NUMERIC_OPERATIONS.get(type(expr.op))):
+        left, right = literal_value(expr.left), literal_value(expr.right)
+        if type(left) not in (int, float, complex) or type(right) not in (int, float, complex):
+            raise ValueError("数値以外の演算は静的に判定できません。")
+        return op(left, right)
+    return ast.literal_eval(expr)
 
 
 def literal_comparison(expr):
     """実行しなくても比較できるリテラルだけを判定する。"""
-    terms = (expr.left, *expr.comparators)
-    if not all(isinstance(term, ast.Constant) for term in terms):
+    try:
+        terms = [literal_value(term) for term in (expr.left, *expr.comparators)]
+    except ValueError, TypeError, ArithmeticError:
         return None
     for op, left, right in zip(expr.ops, terms[:-1], terms[1:], strict=True):
-        compare = LITERAL_COMPARISONS.get(type(op))
-        if compare is None:
-            return None
         try:
-            if not compare(left.value, right.value):
+            if isinstance(op, (ast.In, ast.NotIn)):
+                matches = (left in right) != isinstance(op, ast.NotIn)
+            elif (
+                isinstance(op, (ast.Is, ast.IsNot))
+                and type(left) in (type(None), bool)
+                and type(right) in (type(None), bool)
+            ):
+                matches = (left is right) != isinstance(op, ast.IsNot)
+            elif compare := LITERAL_COMPARISONS.get(type(op)):
+                matches = compare(left, right)
+            else:
+                return None
+            if not matches:
                 return False
         except TypeError:
             return None
     return True
 
 
+def simple_operand(expr):
+    forms = (
+        ast.Name,
+        ast.Load,
+        ast.Constant,
+        ast.BoolOp,
+        ast.boolop,
+        ast.UnaryOp,
+        ast.Not,
+        ast.Compare,
+        ast.cmpop,
+        ast.List,
+        ast.Tuple,
+        ast.Set,
+        ast.Dict,
+    )
+    return all(isinstance(part, forms) for part in ast.walk(expr))
+
+
 def static_truth(expr):
     """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
     if isinstance(expr, ast.Constant):
         return bool(expr.value)
-    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
+    if isinstance(expr, ast.IfExp):
+        selected = static_truth(expr.test)
+        return None if selected is None else static_truth(expr.body if selected else expr.orelse)
+    if isinstance(expr, ast.JoinedStr):
+        values = [n.value for n in expr.values if isinstance(n, ast.Constant)]
+        return any(values) if len(values) == len(expr.values) else None
+    if isinstance(expr, (ast.Tuple, ast.List)) and simple_operand(expr):
+        return bool(expr.elts)
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.BinOp)) or (
+        isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub))
+    ):
         try:
-            return bool(ast.literal_eval(expr))
-        except ValueError, TypeError:
+            return bool(literal_value(expr))
+        except ValueError, TypeError, ArithmeticError:
             return None
     if isinstance(expr, ast.Compare):
         return literal_comparison(expr)
@@ -252,27 +314,7 @@ def static_truth(expr):
                 return value
             if value is None:
                 # 変数だけの検査を後段のTrue/Falseで無効にする式と、実呼出しの例外検査を区別する。
-                if not all(
-                    isinstance(
-                        part,
-                        (
-                            ast.Name,
-                            ast.Load,
-                            ast.Constant,
-                            ast.BoolOp,
-                            ast.boolop,
-                            ast.UnaryOp,
-                            ast.Not,
-                            ast.Compare,
-                            ast.cmpop,
-                            ast.List,
-                            ast.Tuple,
-                            ast.Set,
-                            ast.Dict,
-                        ),
-                    )
-                    for part in ast.walk(operand)
-                ):
+                if not simple_operand(operand):
                     return None
                 unknown = True
         return None if unknown else not stop
@@ -295,6 +337,13 @@ def check_reachable_assertions(tree):
     """真偽が確定する分岐と無条件の制御移動の後にある検査式を拒む。"""
     for node in ast.walk(tree):
         condition = static_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        if isinstance(node, ast.For) and (
+            isinstance(node.iter, (ast.List, ast.Tuple, ast.Dict))
+            or isinstance(node.iter, ast.Constant)
+            and isinstance(node.iter.value, (str, bytes))
+        ):
+            if static_truth(node.iter) is False:
+                condition = False
         for field, statements in ast.iter_fields(node):
             if not isinstance(statements, list) or not all(isinstance(stmt, ast.stmt) for stmt in statements):
                 continue
@@ -308,6 +357,25 @@ def check_reachable_assertions(tree):
                     unreachable = True
 
 
+def self_comparison(expr, *, negated=False):
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        return self_comparison(expr.operand, negated=not negated)
+    if isinstance(expr, ast.IfExp):
+        selected = static_truth(expr.test)
+        return selected is not None and self_comparison(expr.body if selected else expr.orelse, negated=negated)
+    if isinstance(expr, ast.BoolOp):
+        neutral = isinstance(expr.op, ast.And)
+        checks = [term for term in expr.values if static_truth(term) is not neutral]
+        return bool(checks) and all(self_comparison(term, negated=negated) for term in checks)
+    operators = (ast.NotEq, ast.IsNot) if negated else (ast.Eq, ast.Is)
+    return (
+        isinstance(expr, ast.Compare)
+        and all(isinstance(op, operators) for op in expr.ops)
+        and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
+        and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
+    )
+
+
 def check_assertions(source):
     tree = ast.parse(source)
     check_reachable_assertions(tree)
@@ -317,12 +385,7 @@ def check_assertions(source):
         expr = node.test
         if static_truth(expr) is True:
             raise ValueError(f"定数の検査: {node.lineno}")
-        if (
-            isinstance(expr, ast.Compare)
-            and all(isinstance(op, (ast.Eq, ast.Is)) for op in expr.ops)
-            and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
-            and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
-        ):
+        if self_comparison(expr):
             raise ValueError(f"自己比較: {node.lineno}")
 
 
@@ -410,10 +473,13 @@ def unit_scope(path, selected):
         return "配布・公開証跡の専用計測（別プロセス含む）"
     if path in {"packages/tools/ci/check_text.py", "packages/tools/testing/version_compatibility.py"}:
         return "Git検査・版互換CLIの専用計測（子プロセス含む）"
+    if path in DEDICATED_COVERAGE:
+        _, artifact, reason = DEDICATED_COVERAGE[path]
+        return f"専用計測・{reason}（{artifact}）"
     if path.startswith(tuple(REQUIRED_PACKAGES.values())):
         return "製品パッケージの全体下限の対象・独立単体未登録"
     if path.startswith("packages/tools/"):
-        return "検査・生成処理の全体観測のみ・独立単体未登録"
+        return "検査・生成処理の全体下限の対象・独立単体未登録"
     raise ValueError(f"単体・専用計測の未分類ソース: {path}")
 
 
@@ -950,18 +1016,27 @@ def coverage_report(path="build/coverage.json", *, require_registered=False):
             label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
             rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
     if not is_unit:
-        rows.extend(["", "## CPython全体の追加観測（全体下限の対象外）", ""])
-        for prefix, reason in [
-            ("frontend/", "PyScriptの実画面はブラウザーで検証し、一部の純Pythonは単体下限を別に判定"),
-            ("tools/", "別プロセスで動く検証器を含み、選択した単体・専用領域の下限を別に判定"),
-        ]:
-            counts = [
-                d["summary"] for k, d in files.items() if k.replace(chr(92), "/").startswith("packages/" + prefix)
+        rows.extend(
+            [
+                "",
+                "全体の下限は7パッケージそれぞれで判定します。toolsは子プロセス専用の正本を含む全件です。",
+                "frontendはCPythonで単体を実行する正本の全体実測です。ブラウザー専用分は分けて示します。",
+                "",
+                "## ブラウザー専用ファイルのCPython観測（全体下限の対象外）",
+                "",
             ]
-            for key, total in METRICS.values():
-                denominator = sum(c[total] for c in counts)
-                value = f"{sum(c[key] for c in counts)} / {denominator}" if denominator else "未計測"
-                rows.append(f"- {prefix} {key} {value} （{reason}）")
+        )
+        selected = coverage_inventory(True)
+        browser = [
+            data["summary"]
+            for name, data in files.items()
+            if (source := name.replace(chr(92), "/")).startswith(UNIT_PACKAGES["frontend"])
+            and source not in selected
+        ]
+        for key, total in METRICS.values():
+            denominator = sum(c[total] for c in browser)
+            value = f"{sum(c[key] for c in browser)} / {denominator}" if denominator else "未計測"
+            rows.append(f"- frontend/ {key} {value} （ブラウザー実測は専用証跡に記録）")
     rows.extend(
         [
             "",

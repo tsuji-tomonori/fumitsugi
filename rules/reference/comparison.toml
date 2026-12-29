@@ -1251,7 +1251,7 @@ id = "TS-157"
 path = "docs/dev-rules/testing/全パッケージで分岐を計測しカバレッジの下限を85％以上に保つ.md"
 blob = "d14832d32e7a092f1b5aadbc1f6f61538b60c3d0"
 status = "採用済"
-reason = "独立した対象と実測値を分けて比較する"
+reason = "単体と全体で7領域の下限を独立に判定し、ブラウザー実測とCPythonを混ぜない"
 link = "DEV-007"
 
 [[reference]]
@@ -1259,7 +1259,7 @@ id = "TS-158"
 path = "docs/dev-rules/testing/全パッケージの単体テストの行網羅率下限を90%以上にする.md"
 blob = "31a3e5167a203236f29db8cf901fd85ddba0c081"
 status = "採用済"
-reason = "独立した対象と実測値を分けて比較する"
+reason = "単体と全体で7領域の下限を独立に判定し、ブラウザー実測とCPythonを混ぜない"
 link = "DEV-007"
 
 [[reference]]
@@ -1283,7 +1283,7 @@ id = "TS-161"
 path = "docs/dev-rules/testing/単体テストの計測後に行と分岐のカバレッジをパッケージごとに必須判定する.md"
 blob = "321ca02c0972b3337a08ea687acea9a517ee386f"
 status = "採用済"
-reason = "独立した対象と実測値を分けて比較する"
+reason = "単体と全体で7領域の下限を独立に判定し、ブラウザー実測とCPythonを混ぜない"
 link = "DEV-007"
 
 [[reference]]
