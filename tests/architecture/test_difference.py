@@ -166,10 +166,25 @@ def test_difference_selection(monkeypatch, tmp_path, expected_error):
     assert json.loads(Path("build/difference.json").read_text()) == plan
     outputs = dict(line.split("=", 1) for line in Path("outputs").read_text().splitlines())
     assert json.loads(outputs["matrix"]) == {"part": ["impact", "other"]} and outputs["plan"] == diff.digest(plan)
+    assert outputs["parts_path"] == "architecture-parts"
+    monkeypatch.setattr(diff, "identity", lambda: SOURCE | {"event": "schedule"})
+    monkeypatch.setattr(diff, "binding", lambda source, _: expected | {"source": source})
+    diff.main()
+    outputs = dict(line.split("=", 1) for line in Path("outputs").read_text().splitlines())
+    assert json.loads(outputs["matrix"]) == {"part": ["full"]}
+    assert outputs["parts_path"] == "architecture-parts/architecture-2-full"
 
 
 def test_difference_execution(monkeypatch, tmp_path, expected_error):
     """二つの担当を全件収集・受入と再照合し、未実行、分母の増減・二重実行、計測と合成テンプレートの改変を拒否する。"""
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    assert jobs["references"]["outputs"]["parts_path"] == "${{ steps.difference.outputs.parts_path }}"
+    (download,) = [step["with"] for step in jobs["architecture"]["steps"] if "pattern" in step.get("with", {})]
+    assert download == {
+        "pattern": "architecture-${{ github.run_attempt }}-*",
+        "path": "${{ runner.temp }}/${{ needs.references.outputs.parts_path }}",
+        "digest-mismatch": "error",
+    }
     environment(monkeypatch, tmp_path)
     expected = diff.binding(SOURCE, 2)
     monkeypatch.setattr(runner, "binding", lambda *_: expected)
