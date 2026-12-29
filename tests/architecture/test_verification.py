@@ -467,6 +467,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
 
         monkeypatch.setattr(target, check) if isinstance(target, str) else monkeypatch.setattr(*target, check)
 
+    bind("packages.tools.ci.entrypoints.check_generated", "links", (out,))
     bind("packages.tools.testing.permission_inventory.inventory", "permissions", (spec,), ["fixture permissions"])
     for name, args in (
         ("api_docs", (out, spec)),
@@ -704,6 +705,7 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         < seen.index("decisions")
         < seen.index("browser-contract")
     )
+    assert seen[-1] == "links"
     assert seen.index("guide-verify") > seen.index("wasm-summary")
     assert seen.index("input-observations") > seen.index("guide-verify")
     report = (out / "coverage.md").read_text()

@@ -30,6 +30,7 @@ from packages.tools.testing.http_contracts import contract_docs
 def generate(require_infra=False, out=Path("build/evidence")):
     from packages.backend.src.api import app
     from packages.tools.ci.developer_guide import materialize
+    from packages.tools.ci.entrypoints import check_generated
     from packages.tools.ci.requirements import main as requirements
 
     requirements(out)
@@ -391,6 +392,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
     elif (out / "demo-review/manifest.json").is_file():
         links.append(("デモの承認場面と実画面", "demo-review/manifest.json"))
     save(out / "README.md", ["# 文継の設計資料と検証結果", "", *[f"- [{title}]({url})" for title, url in links]])
+    check_generated(out)
 
 
 if __name__ == "__main__":
