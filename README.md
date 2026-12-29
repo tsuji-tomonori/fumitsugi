@@ -1,5 +1,7 @@
 # 文継（Fumitsugi）
 
-社内文書の公開・承認・根拠確認を行うポータル。開発環境は `task setup`、検証は `task verify`。設計資料と受入条件別の証跡は[検証履歴](https://github.com/tsuji-tomonori/fumitsugi/tree/evidence)から参照する。
+社内文書の公開・承認・根拠確認を行うポータル。
 
-AWSへの初回反映にはCDK bootstrap済みのリージョンを使用する。[OIDCロール](deploy/aws/github-actions-oidc.yml) の出力をGitHub Environment `main` の `AWS_DEPLOY_ROLE_ARN` に、対象リージョンを `AWS_REGION` に設定し、Deploy to AWSを実行する。利用者はCognitoに招待し、監査担当者は `auditors` グループに追加する。
+Git・Task・uvを用意して `task setup` を実行する。`task serve` で合成環境を起動し、`task verify` で検証する。個別テストと配備の手順は `task docs` が生成する `build/evidence/developer-guide.md` と[検証履歴](https://github.com/tsuji-tomonori/fumitsugi/tree/evidence)にある。
+
+初回はCDK bootstrap済みのリージョンを使い、[OIDCロール](deploy/aws/github-actions-oidc.yml)の出力と対象リージョンをGitHub Environment `main` の `AWS_DEPLOY_ROLE_ARN` と `AWS_REGION` に設定する。[配備](.github/workflows/deploy.yml)後に利用者をCognitoへ招待し、監査担当者は `auditors` グループに追加する。

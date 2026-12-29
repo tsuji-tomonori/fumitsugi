@@ -33,13 +33,13 @@ threshold = "数値による判定は設けない"
 [[rule]]
 id = "DEV-029"
 name = "証跡の索引と内容を空の出力先から再生成する"
-targets = ["packages/tools/ci/design_check.py", "packages/tools/verify.py"]
+targets = ["packages/tools/ci/design_check.py", "packages/tools/verify.py", "README.md", "Taskfile.yml", ".github/workflows/*.yml", "packages/tools/ci/entrypoints.py", "packages/tools/ci/developer_guide.py", "packages/tools/testing/local_portal.py"]
 risk = "手直しした資料が実装と食い違う"
 reason = "公開版とクリーンな再生成の差分をバイト単位で確認する"
 exception = "入力となる実測ログは再生成せず先に原本を照合する"
 positive = "同じ入力から同じ資料を生成"
 negative = "未宣言の原本と残存ファイル"
-conditions = ["QA-006", "QA-016", "QA-150", "QA-259", "QA-024", "QA-257", "QA-388"]
+conditions = ["QA-006", "QA-016", "QA-150", "QA-259", "QA-024", "QA-257", "QA-388", "QA-585", "QA-586", "QA-587", "QA-588"]
 job = "reports"
 step = "設計資料・項目別証跡を生成し、本文と実行結果を照合"
 command = "packages.tools.ci.provenance stamp verification"

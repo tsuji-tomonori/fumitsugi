@@ -313,6 +313,7 @@ jobs:
           "$interpreter" -m packages.tools.ci.dependencies
       - name: 書式と型を検査
         run: |
+          uv run --locked --all-groups python -m packages.tools.ci.developer_guide --check
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked mypy --strict packages/model/src/decision.py

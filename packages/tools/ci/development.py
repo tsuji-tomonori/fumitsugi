@@ -48,8 +48,8 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "200172ec17a38ca727db623aa9e5e0dfb4a188f490b2d177e47e8a83ef5c9053"
-REFERENCE_DIGEST = "968b37ed51c46c9fa7265932484630bc75d56a55098959fb9198dfb770f2c69c"
+RULE_DIGEST = "4f9b2994be6d3f853ae0355fa0b792d3c6fab97f32b4a8a4b4bac8963bea57bd"
+REFERENCE_DIGEST = "a428d3a3965a7732dc4cab9351d363dc162d081de34896a71fe552c6976cdd4f"
 
 
 def checksum(data):
@@ -230,10 +230,17 @@ def inspect_checks(rules, tests, graph):
     return results
 
 
+def definition(source):
+    data = yaml.safe_load(source)
+    if not isinstance(data, dict):
+        raise ValueError("設定には名前付きの項目が必要です。")
+    return data
+
+
 def collect(graph):
     rules = validate(*declarations())
     paths, tests = inventory()
-    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    workflow = definition(Path(".github/workflows/check.yml").read_text())
     return dict(
         source=graph["source"],
         attempt=graph["attempt"],

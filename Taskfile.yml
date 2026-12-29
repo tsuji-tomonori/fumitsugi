@@ -6,6 +6,10 @@ tasks:
       - git config --local core.hooksPath .githooks
       - git config --local commit.template .gitmessage.txt
       - uv sync --locked --all-groups
+  serve:
+    cmds:
+      - uv run --locked --all-groups python -m packages.tools.build_frontend
+      - uv run --locked --all-groups python -m packages.tools.testing.local_portal
   hook:staged:
     cmds: ['python packages/tools/ci/check_text.py --staged']
   lint:
@@ -13,12 +17,19 @@ tasks:
   verify:
     cmds:
       - task: lint
+      - task: docs:check
       - uv run --locked --all-groups pytest --junitxml=build/tests.xml
       - uv run --locked python -m packages.tools.testing.http_contracts build/tests.xml
-      - uv run --locked python -m packages.tools.verify
+      - uv run --locked --all-groups python -m packages.tools.verify
   test:mutation:
-    cmds: ['uv run --locked python -m packages.tools.testing.mutation']
+    cmds: ['uv run --locked --all-groups python -m packages.tools.testing.mutation']
+  docs:check:
+    cmds: ['uv run --locked --all-groups python -m packages.tools.ci.developer_guide --check']
+  docs:write:
+    cmds:
+      - uv run --locked --all-groups python -m packages.tools.ci.developer_guide --write
+      - task: docs
   docs:
-    cmds: ['uv run --locked python -m packages.tools.verify']
+    cmds: ['uv run --locked --all-groups python -m packages.tools.verify']
   test:audit-scale:
     cmds: ['uv run --locked python -m packages.tools.testing.wiki_scale']
