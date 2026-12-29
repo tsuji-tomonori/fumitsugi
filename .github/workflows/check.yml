@@ -26,6 +26,7 @@ jobs:
       impact_artifact: ${{ steps.impact_upload.outputs.artifact-id }}
       impact_digest: ${{ steps.impact_upload.outputs.artifact-digest }}
       matrix: ${{ steps.difference.outputs.matrix }}
+      parts_path: ${{ steps.difference.outputs.parts_path }}
       plan: ${{ steps.difference.outputs.plan }}
       plan_artifact: ${{ steps.plan_upload.outputs.artifact-id }}
       attempt: ${{ github.run_attempt }}
@@ -136,7 +137,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: architecture-${{ github.run_attempt }}-*
-          path: ${{ runner.temp }}/architecture-parts
+          path: ${{ runner.temp }}/${{ needs.references.outputs.parts_path }}
           digest-mismatch: error
       - name: 全パッケージの配置・依存・生成規約を検査
         env:
