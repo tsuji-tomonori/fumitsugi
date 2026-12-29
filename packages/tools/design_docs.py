@@ -167,6 +167,7 @@ def infra_docs(out, template, capacity=None):
             ]
         )
     save(out / "storage-protection.md", storage)
+    from packages.tools.ci.account_capacity import RESERVE, RESOURCE, SHARED, projection
     from packages.tools.ci.capacity import LAMBDA_LAYER_LIMIT, LAMBDA_LIMIT, OFFICIAL_LIMITS, events, inventory
 
     measured = []
@@ -182,11 +183,20 @@ def infra_docs(out, template, capacity=None):
             measured.append(
                 f"| `{name}` | {item['code']} | {item['total'] - item['code']} | {item['total']} | {LAMBDA_LIMIT - item['total']} | {len(item['layers'])} | {LAMBDA_LAYER_LIMIT - len(item['layers'])} |"
             )
+        sample = projection(1000, 300, capacity["reserved_concurrency"])
         measured.extend(
             (
                 "",
                 f"予約同時実行の設定合計：{capacity['reserved_concurrency']}。需要やアカウント固有の実測ではありません。",
                 capacity["account"]["reason"],
+                "",
+                "## 予約同時実行の確認方法",
+                "",
+                f"[アカウントの設定]({RESOURCE})から未予約枠を読み、[共用する{SHARED}枠]({RESERVE})を引いてから"
+                "今回の予約設定を追加する。既存の予約の解放は見込まない。",
+                f"合成例では割当{sample['quota']}、予約済み{sample['already_reserved']}、追加可能数{sample['available_for_new_reservations']}、"
+                f"設定追加後の残量{sample['remaining']}。この例の数値はアカウントの実測欄には使用しない。",
+                "手動照会の入力と保存先は開発者向け手順に掲載する。",
                 "",
                 "[同じ合成元の容量証跡](capacity.json)",
             )

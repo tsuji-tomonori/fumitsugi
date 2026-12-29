@@ -10,6 +10,8 @@ tasks:
     cmds:
       - uv run --locked --all-groups python -m packages.tools.build_frontend
       - uv run --locked --all-groups python -m packages.tools.testing.local_portal
+  capacity:account:
+    cmds: ['uv run --locked --all-groups python -m packages.tools.ci.account_capacity']
   hook:staged:
     cmds: ['python packages/tools/ci/check_text.py --staged']
   lint:

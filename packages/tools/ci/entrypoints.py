@@ -12,6 +12,7 @@ from packages.tools.ci.development import definition
 ROOT = Path(__file__).resolve().parents[3]
 ACTIONS = {
     "setup": "Gitフックと固定依存を導入する",
+    "capacity:account": "指定したAWSアカウントの予約可能数を手動で照合する",
     "serve": "合成利用者で起動する",
     "hook:staged": "ステージしたテキストを確認する",
     "lint": "書式と静的検査を実行する",

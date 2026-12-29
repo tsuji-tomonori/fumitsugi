@@ -8787,6 +8787,17 @@ def test_capacity_inventory_independent_unit(tmp_path, monkeypatch, expected_err
             shutil.copyfile(p, dst)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(provenance, "identity", lambda: source)
+    target = capacity.TEMPLATE.with_name("manifest.json")
+    assembly = json.loads(target.read_text())
+    with expected_error(ValueError, match="検証用CDKの合成先"):
+        capacity.main()
+    for env in ("aws://111111111111/us-west-2", "aws://222222222222/ap-northeast-1"):
+        assembly["artifacts"]["Fumitsugi"] = {"type": "aws:cloudformation:stack", "environment": env}
+        target.write_text(json.dumps(assembly))
+        with expected_error(ValueError, match="検証用CDKの合成先"):
+            capacity.main()
+    assembly["artifacts"]["Fumitsugi"]["environment"] = "aws://111111111111/ap-northeast-1"
+    target.write_text(json.dumps(assembly))
     runpy.run_module("packages.tools.ci.capacity", run_name="__main__")
     assert json.loads(capacity.REPORT.read_text()) == record
 

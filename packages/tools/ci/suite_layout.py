@@ -144,6 +144,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_account_capacity.py": ("実割当と合成見込み", ("tools",)),
     "tests/architecture/test_entrypoints.py": ("起動と検証手順の原本", ("tools",)),
     "tests/architecture/test_difference.py": ("変更と実測からの実行分割とPR本文照合", ("tools",)),
     "tests/architecture/test_input_observations.py": ("画面入力の実行範囲と合否", ("tools",)),

@@ -8,6 +8,8 @@ from pathlib import Path, PurePosixPath
 from stat import S_ISLNK
 from zipfile import BadZipFile, ZipFile
 
+from packages.tools.ci.capacity_estimates import estimate
+
 SUB_VARIABLE = re.compile(r"\$\{([A-Za-z][A-Za-z0-9_.:]*)\}")
 
 
@@ -397,8 +399,10 @@ def unpacked_size(path, packaging):
     raise ValueError("配布資材の展開方式が未確認です。")
 
 
-def asset_index(directory):
+def asset_index(directory, *, target=None):
     assembly = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if target is not None and assembly["artifacts"].get("Fumitsugi", {}).get("environment") != target:
+        raise ValueError("検証用CDKの合成先が固定したアカウント・リージョンと一致しません。")
     assets = {}
     for item in assembly["artifacts"].values():
         if item["type"] != "cdk:asset-manifest":
@@ -674,7 +678,8 @@ def main():
     template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     paths = verify_assembly_ownership(template, root)
     print(f"CDK合成の独立構築パス記録：{len(paths)}/{len(template['Resources'])}")
-    report = capacity_report(template, measure(template, root, asset_index(root)), identity(), sha_file(TEMPLATE))
+    assets = asset_index(root, target="aws://111111111111/ap-northeast-1")
+    report = capacity_report(template, measure(template, root, assets), identity(), sha_file(TEMPLATE))
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("\n".join(inventory(template, report["limits"], report["observations"])))
@@ -786,8 +791,13 @@ def inventory(template, limits=(), observations=None):
         "合成資源数と明示IAM許可の対象を列挙する。代表公開割当であり、全APIの割当一覧ではない。",
         "構成数はアカウント全体の使用量ではなく、使用量・余裕は実照会まで未判定。",
         "",
-        "|サービス|合成種別と構成数|明示IAM許可|代表公開割当|実割当・使用量・残量|",
-        "|---|---|---|---|---|",
+        "構成分の見込みと公開値との差は同じ単位で示す。負数は公開値の超過を表す。",
+        "[HTTP APIごとのルート](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html)と"
+        "[ロググループごとのフィルター](https://docs.aws.amazon.com/general/latest/gr/cwl_region.html)は最大数、"
+        "CloudFrontは既定の動作1件を含めた配信ごとの最大数を使う。動的な割当先や接続需要などは未判定。",
+        "",
+        "|サービス|合成種別と構成数|明示IAM許可|代表公開割当|構成分の見込み・公開値との差|実割当・使用量・残量|",
+        "|---|---|---|---|---|---|",
     ]
     for service in service_quota_scope(template):
         kinds = "、".join(f"{kind}: {count}" for kind, count in service["resource_types"].items()) or "なし"
@@ -800,7 +810,9 @@ def inventory(template, limits=(), observations=None):
             or "未取得"
         )
         iam = "あり" if service["explicit_iam_permission"] else "明示許可なし"
-        rows.append(f"|{service['service']}|{kinds}|{iam}|{declared}|未取得・未取得・未判定|")
+        rows.append(
+            f"|{service['service']}|{kinds}|{iam}|{declared}|{estimate(resources, service)}|未取得・未取得・未判定|"
+        )
     return rows
 
 
