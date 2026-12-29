@@ -1,0 +1,25 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "0578d11a548adf33ae6c629b80d61c90cf817860",
+    "run": "52440072119",
+    "pr": "",
+    "event": "push"
+  },
+  "attempt": 1,
+  "file": "packages/tools/ci/provenance.py",
+  "source_sha256": "8f5575fe5e0a8f43e5e53cb5bcf36a88337d6fd08460ba9a9a6fe9fc6bfd4967",
+  "raw_sha256": "f208585e83c2bb1cad51bef424ce47c62be6bff0e31d059667d2ffd6729c7f58",
+  "coverage": {
+    "line": {
+      "covered": 220,
+      "total": 225,
+      "minimum_percent": 90
+    },
+    "branch": {
+      "covered": 95,
+      "total": 100,
+      "minimum_percent": 85
+    }
+  }
+}

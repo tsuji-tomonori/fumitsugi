@@ -1,0 +1,24 @@
+{
+  "attempt": 1,
+  "core": {
+    "artifact": "18111768982",
+    "attempt": 1,
+    "digest": "7bb2db462fffe1a4f5eee278fd3426e49935d83c8cc6fc06d8de5fb2724632d3"
+  },
+  "manifests": {
+    "distribution-core": "a3d0abfb98ec9aa8ccc1985500621ba84986d9cdcdc5d1ee0f3d486846196e8f",
+    "native-browser": "7bf4beeb1bbeca4d666f7952f65b41a3c5e07be4a7c02152cfc762baa5bb7d02"
+  },
+  "native": {
+    "artifact": "18110329273",
+    "attempt": 1,
+    "digest": "74d88be557ac278e057de0dc70b7d9c41041456bb682537a51f71b46354b86bd"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "52440072119",
+    "sha": "0578d11a548adf33ae6c629b80d61c90cf817860"
+  }
+}
