@@ -3,6 +3,7 @@
 import ast
 import re
 import subprocess
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -46,24 +47,44 @@ def tracked(root):
 
 
 def check_links(root, files):
+    root = root.resolve()
+
+    def markdown(page):
+        return re.sub(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$", "", page.read_text(), flags=re.M | re.S)
+
+    @cache
+    def anchors(page):
+        text = re.sub(r"\[([^\]\n]+)\]\([^)\n]+\)", r"\1", markdown(page))
+        headings = re.findall(r"^#{1,6}[ \t]+(.+)$", text, re.M)
+        return {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+
+    @cache
+    def resolve(folder, path):
+        return (folder / path).resolve().relative_to(root)
+
     for name in sorted(path for path in files if path.endswith(".md")):
         page = root / name
-        source = page.read_text()
+        source = re.sub(r"(`+)[^`\n]*\1", "", markdown(page))
         for link in re.findall(r"\]\(\s*<?([^\s)>]+)|^\[[^\]]+\]:\s*<?(\S+?)>?\s*$", source, re.M):
             raw, _, anchor = unquote(link[0] or link[1]).partition("#")
             path = raw or page.name
             if path.startswith(("https://", "http://", "mailto:")):
                 continue
-            target = (page.parent / path).resolve().relative_to(root.resolve())
+            target = resolve(page.parent, path)
             local = target.as_posix()
             if local not in files and not any(item.startswith(local + "/") for item in files):
                 raise ValueError(f"{name} の参照先が追跡されていません。")
             if not (root / target).exists():
                 raise ValueError(f"{name} の参照先がありません。")
-            if anchor and target.suffix == ".md":
-                headings = re.findall(r"^#{1,6}\s+(.+)$", (root / target).read_text(), re.M)
-                if anchor not in {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}:
-                    raise ValueError(f"{name} の参照先見出しがありません。")
+            if anchor and target.suffix == ".md" and anchor not in anchors(root / target):
+                raise ValueError(f"{name} の参照先見出しがありません。")
+
+
+def check_generated(out):
+    files = {
+        path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file() and not path.is_symlink()
+    }
+    check_links(out, files)
 
 
 def options(root, path):
