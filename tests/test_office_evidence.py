@@ -87,7 +87,14 @@ def test_office_459_2_oracle():
         and before["baseline.xlsx"] == before["recalculated.xlsx"]
     )
     assert list(sdk_differences(before | {"large.xlsx": before["baseline.xlsx"]})) == ["large.xlsx"]
-    assert rounds["returned"]["total"] == 50015000 and rounds["desktop"]["pages"] == 100
+    assert rounds["returned"]["total"] == rounds["desktop"]["control"] == 50015000
+    assert rounds["desktop"]["pages"] == 100
+    order = rounds["returned"]["order"]
+    assert order["baseline"] == order["recalculated"]
+    assert order["baseline"]["cells"] == 10002 and order["baseline"]["references"]
+    assert [(item["i"], item["r"]) for item in order["baseline"]["totals"]] == [("2", "B1"), ("3", "B1")]
+    changed = rounds["returned"] | {"order": order | {"recalculated": {"cells": 10001}}}
+    assert not next(check_round(rounds | {"returned": changed}))["success"]
     assert rounds["qualification"]["実機"]["target"] == "未測定"
 
     excel = json.loads((MEASURED / "excel.json").read_text())["observations"]

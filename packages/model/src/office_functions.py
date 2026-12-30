@@ -3,6 +3,7 @@
 import calendar
 from datetime import date, timedelta
 from decimal import Decimal
+from math import floor
 from statistics import median, stdev
 
 from packages.model.src import spreadsheet_functions as shared
@@ -87,48 +88,79 @@ def to_serial(day, since1904):
 
 
 def from_serial(value, since1904):
+    if not since1904 and 0 <= value < 1:
+        return "1900-01-00"
     if int(value) == 60 and not since1904:
         return "1900-02-29"
     base = date(1904, 1, 1) if since1904 else date(1899, 12, 31)
     return (base + timedelta(days=int(value) - (not since1904 and int(value) > 60))).isoformat()
 
 
-def calendar_function(ctx, name, args):
-    def integer(index):
-        return shared.integer(ctx, args[index], -3000000, 3000000)
+def date_number(value, since1904):
+    if value < 0 or value >= (2957004 if since1904 else 2958466):
+        fault("#NUM!", "ブックの日付方式の範囲外です。")
+    return int(value)
 
-    if name == "DATE":
-        year, month, day = map(integer, range(3))
-        year += 1900 if year < 1900 else 0
-        year_shift, month_index = divmod(month - 1, 12)
-        return number(to_serial(date(year + year_shift, month_index + 1, 1), ctx.since1904) + day - 1)
-    serial = integer(0)
-    iso = from_serial(serial, ctx.since1904)
-    if name in ("YEAR", "MONTH", "DAY"):
-        return number(int(iso.split("-")[("YEAR", "MONTH", "DAY").index(name)]))
-    if name == "EOMONTH":
-        year, month, _ = map(int, iso.split("-"))
-        shift, m = divmod(month - 1 + integer(1), 12)
-        y = year + shift
-        if not ctx.since1904 and (y, m) == (1900, 1):
-            return number(60)
-        return number(to_serial(date(y, m + 1, calendar.monthrange(y, m + 1)[1]), ctx.since1904))
-    holidays = {int(ctx.numeric(x)) for x in shared.flatten(args[2:]) if x[0] != "blank"}
 
-    def workday(s):
-        ctx.spend()
-        return (s + (4 if ctx.since1904 else -2)) % 7 < 5 and s not in holidays
+def business_days(ctx, name, args, serial):
+    since = ctx.since1904
+    holidays = {date_number(ctx.numeric(x), since) for x in shared.flatten(args[2:]) if x[0] != "blank"}
 
-    end = integer(1)
+    def weekday(s):
+        return (s + (4 if since else -2)) % 7 < 5
+
+    def count(lo, hi):
+        span = hi - lo + 1
+        weeks, left = divmod(span, 7)
+        ctx.spend(1 + len(holidays))
+        days = weeks * 5 + sum(weekday(i) for i in range(lo, lo + left))
+        return days - sum(lo <= i <= hi and weekday(i) for i in holidays)
+
     if name == "NETWORKDAYS":
-        total = sum(workday(i) for i in range(min(serial, end), max(serial, end) + 1))
-        return number(total if end >= serial else -total)
-    step = 1 if end >= 0 else -1
-    remaining = abs(end)
-    while remaining:
-        serial += step
-        remaining -= workday(serial)
-    return number(serial)
+        end = date_number(ctx.numeric(args[1]), since)
+        return number(count(serial, end) if serial <= end else -count(end, serial))
+    shift = floor(ctx.numeric(args[1]))
+    if not shift:
+        return number(serial)
+    step = 1 if shift > 0 else -1
+    remaining = date_number(abs(shift), since)
+    lo = remaining
+    hi = 2 * (remaining + len(holidays) + 2)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        worked = count(serial + 1, serial + mid) if step > 0 else count(serial - mid, serial - 1)
+        if worked < remaining:
+            lo = mid + 1
+        else:
+            hi = mid
+    return number(date_number(serial + lo * step, since))
+
+
+def calendar_function(ctx, name, args):
+    since = ctx.since1904
+    if name == "DATE":
+        year, month, day = map(ctx.numeric, args)
+        if year < 0 or year >= 10000:
+            fault("#NUM!", "年の範囲外です。")
+        year = int(year) + (1900 if year < 1900 else 0)
+        shift, m = divmod(int(month) - 1, 12)
+        year += shift
+        if not (1904 if since else 1900) <= year <= 9999:
+            fault("#NUM!", "月の範囲外です。")
+        result = to_serial(date(year, m + 1, 1), since) + int(day) - 1
+        return number(date_number(result, since))
+    serial = date_number(ctx.numeric(args[0]), since)
+    if name in ("WORKDAY", "NETWORKDAYS"):
+        return business_days(ctx, name, args, serial)
+    year, month, day = map(int, from_serial(serial, since).split("-"))
+    if name == "EOMONTH":
+        shift, m = divmod(month - 1 + int(ctx.numeric(args[1])), 12)
+        y = year + shift
+        if not 1900 <= y <= 9999:
+            fault("#NUM!", "月末が範囲外です。")
+        month_end = date(y, m + 1, calendar.monthrange(y, m + 1)[1])
+        return number(to_serial(month_end, False) - (1462 if since else 0))
+    return number({"YEAR": year, "MONTH": month, "DAY": day}[name])
 
 
 def text_function(ctx, name, args):
@@ -201,7 +233,7 @@ def finance(ctx, name, args):
         fv = ctx.numeric(args[3]) if len(args) > 3 else Decimal(0)
         due = shared.integer(ctx, args[4], 0, 1) if len(args) > 4 else 0
         if nper == 0:
-            fault("#DIV/0!", "期間が0です。")
+            fault("#NUM!", "期間が0です。")
         if rate == 0:
             return number(-(pv + fv) / nper)
         factor = (1 + rate) ** nper
@@ -315,8 +347,8 @@ def extra(ctx, name, args):
         if not values or (name == "STDEV.S" and len(values) < 2):
             fault("#DIV/0!" if name == "STDEV.S" else "#NUM!", "数値が不足しています。")
         return number((median if name == "MEDIAN" else stdev)(values))
-    columns = [shared.flatten([arg]) for arg in args]
     if name == "SUMPRODUCT":
+        columns = [shared.flatten([arg]) for arg in args]
         if len({(len(shared.matrix(x)), len(shared.matrix(x)[0])) for x in args}) != 1:
             fault("#VALUE!", "積和の範囲が異なります。")
         total = Decimal(0)
@@ -326,15 +358,30 @@ def extra(ctx, name, args):
                 product *= ctx.numeric(v) if v[0] == "number" else 0
             total += product
         return number(total)
-    if not len(args) % 2 or any(len(col) != len(columns[0]) for col in columns[1::2]):
-        fault("#VALUE!", "比較条件と範囲が不一致です。")
-    values = [
-        ctx.numeric(v)
-        for i, v in enumerate(columns[0])
-        if v[0] == "number"
-        and all(shared.criterion(ctx, columns[j][i], args[j + 1]) for j in range(1, len(args), 2))
-    ]
-    return number((max if name == "MAXIFS" else min)(values, default=0))
+    raise FormulaLimit("未検証の関数です。")
+
+
+EXCEL_2019_ERRORS = frozenset(
+    "FILTER SORT SORTBY UNIQUE SEQUENCE LET LAMBDA XLOOKUP XMATCH TEXTAFTER TEXTBEFORE TEXTSPLIT".split()
+)
+VERSION_NOTICE = (
+    "Excel 2019 の実測で #NAME? になりました。式は保持します。値だけを共有するときは配布用を選んでください。"
+)
+
+
+def formula_note(name, supported):
+    if not supported:
+        return "文継での計算は未検証です。値に置き換えず Excel で確認してください。"
+    if name in {"TODAY", "NOW"}:
+        return "揮発性関数です。文継では再計算と承認を止めます。検査 #462 AC-03"
+    if name in {"LET", "LAMBDA"}:
+        number = 3
+    elif name in {"FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "ANCHORARRAY", "SINGLE"}:
+        number = 2
+    else:
+        number = 1
+    detail = VERSION_NOTICE if name in EXCEL_2019_ERRORS else "引数の組合せによっては未検証です。"
+    return f"{detail} 検査 #463 AC-{number:02d}"
 
 
 FUNCTION_INDEX = "https://support.microsoft.com/en-us/excel/excel-functions-by-category"

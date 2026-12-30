@@ -1,6 +1,8 @@
 """大量データ、オフラインの外部参照、校閲と言語処理を合成データで確認する。"""
 
 import json
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from packages.model.src.office_create import document
 from packages.model.src.office_workspace import inspect, opened
@@ -121,6 +123,18 @@ def replay(folder):
     return result
 
 
+def order(path):
+    with ZipFile(path) as source:
+        cells = ElementTree.fromstring(source.read("xl/calcChain.xml"))
+    references = [(cell.get("i"), cell.get("r")) for cell in cells]
+    expected = [("1", "T" + str(row)) for row in range(1, 10001)] + [("2", "B1"), ("3", "B1")]
+    return dict(
+        cells=len(cells),
+        references=sorted(references) == sorted(expected),
+        totals=[dict(node.attrib) for node in cells[-2:]],
+    )
+
+
 def returned(folder):
     docs = {name: opened((folder / (name + "-return.docx")).read_bytes(), "docx") for name in DOCUMENTS}
     assert not any(w.pkg.locked or w.pkg.unknown for w in docs.values())
@@ -130,6 +144,7 @@ def returned(folder):
     limits = inspect((folder / "linked.xlsx").read_bytes(), "外部.xlsx", sheet="1", area="B1")
     links = [row for row in limits["dependencies"] if row["kind"] == "外部ブック"]
     return dict(
+        order={name: order(folder / (name + ".xlsx")) for name in ("baseline", "recalculated")},
         total=calc,
         external=[limits["mode"], limits["locked"], limits["original"], "amount.xlsx" in str(limits)],
         positions=sorted(p for row in links for p in row["destinations"]),
@@ -155,7 +170,9 @@ def probes(data):
         success=p["initial"] == 50015000
         and p["ledger"] == [3, 10000, 20, 10000, 1, 50015003]
         and data["total"] == 50015003
-        and p["after"] == r["total"] == 50015000,
+        and p["control"] == p["after"] == r["total"] == 50015000
+        and r["order"]["baseline"] == r["order"]["recalculated"]
+        and r["order"]["baseline"]["references"],
     )
     yield dict(
         issue=458,

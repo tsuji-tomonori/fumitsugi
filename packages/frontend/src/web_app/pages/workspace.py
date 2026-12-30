@@ -3,7 +3,7 @@ import base64
 from uuid import uuid4
 
 import pages.office_ui as office_ui
-from actions.attachment_download import UNAVAILABLE, fetch_attachment, save_attachment, transfer_attachment
+from actions.attachment_download import UNAVAILABLE, attachment_saver, fetch_attachment, transfer_attachment
 from actions.markdown_import import (
     check_files,
     draft_attachment_names,
@@ -59,6 +59,7 @@ from editor_contract import (
     BODY_REQUIRED,
     COVER_MAX_BYTES,
     IMPORT_LIMITS,
+    OFFICE_LIMITS,
     PERSONAL_DRAFT_BODY_MAX_BYTES,
     TITLE_MAX,
     TITLE_REQUIRED,
@@ -76,6 +77,8 @@ from puepy import t
 from rich_editor import rich_controls
 from routing.navigation import address
 from runtime.organization_inputs import eligible_parents, leader_error
+
+save_attachment = attachment_saver(document)
 
 
 async def created_document(project, pending):
@@ -615,8 +618,6 @@ PUBLICATION_CONFIRMATIONS = {
 
 
 async def change_publication(settings, action):
-    from js import window
-
     if not window.confirm(action + "を確定しますか？\n" + PUBLICATION_CONFIRMATIONS[action]):
         return
     await request(
@@ -791,8 +792,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
             if doc.get("office") and i > len(doc["sections"]) - doc["office"]["count"]:
                 t.pre(section["text"], classes="office-excerpt")
                 continue
-            book = doc.get("spreadsheet")
-            if book:
+            if book := doc.get("spreadsheet"):
                 tables = {table["id"]: table for table in book["tables"]}
                 shown, pos = set(), 0
                 charts = {chart["id"]: chart for chart in book.get("chart_views", [])}
@@ -1146,7 +1146,7 @@ def edit_page():
                 required=BODY_REQUIRED,
             )
             rich = rich_controls()
-            office_ui.Office(doc, save_attachment, state.get("history_detail"))
+            office_ui.Office(doc, save_attachment, state.get("history_detail"), OFFICE_LIMITS)
             native_controls(
                 settings_doc["id"],
                 native,

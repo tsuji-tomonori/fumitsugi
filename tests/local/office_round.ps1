@@ -3,6 +3,9 @@ function Test-LongBook($excel, $folder, $proof) {
     try {
         $excel.CalculateFullRebuild()
         $proof.initial=$book.Worksheets.Item("提出用").Range("B1").Value2
+        $book.Worksheets.Item("明細").Range("A1").Formula="1"
+        $excel.CalculateFull()
+        $proof.control=$book.Worksheets.Item("提出用").Range("B1").Value2
         $book.SaveAs((Join-Path $folder "baseline.xlsx"),51)
     } finally { $book.Close($false) }
     $book=Open-Synthetic $excel (Join-Path $folder "large.xlsx") "Excel"

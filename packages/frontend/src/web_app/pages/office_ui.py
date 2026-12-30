@@ -13,7 +13,7 @@ import components.office_text as office_text
 from apis.session import CLIENT_ERRORS, ResourceUnavailable, ServiceUnavailable, StaleDecision, request
 from components.controls import edit_button
 from components.office_view import add, details, draw, node, option, parameters, value
-from components.ui import browser, office_limits, t
+from components.ui import browser, t
 
 WRITES = {"create", "import", "restore", "edit", "undo", "redo"}
 
@@ -78,7 +78,8 @@ def document_controls(doc, save, work, scope):
 
 
 class Office:
-    def __init__(self, doc, save, archived):
+    def __init__(self, doc, save, archived, limits):
+        self.limits = limits
         self.key = doc["settings"]["id"]
         self.save = save
         self.archive = (
@@ -145,7 +146,7 @@ class Office:
         if files.length != 1:
             raise ValueError("取込ファイルを1件選んでください。")
         file = files.item(0)
-        maximum = office_limits["office"]["bytes"]
+        maximum = self.limits["office"]["bytes"]
         if not 0 < file.size <= maximum:
             raise ValueError(f"原本は1〜{maximum:,}バイトで選んでください。")
         raw = browser.Uint8Array.new(await file.arrayBuffer()).to_py().tobytes()
@@ -337,7 +338,7 @@ class Office:
         matches = [row for row in self.functions if term in row["name"].upper() or term in row["group"]]
         for item in matches[:30]:
             args = item["arguments"]
-            note = f"引数 {args[0]}〜{args[1]}" if args else item["note"]
+            note = (f"引数 {args[0]}〜{args[1]}　" if args else "") + item["note"]
             add(items, "li", f"{item['name']}　{item['group']}　{note}")
         node("count").textContent = f"{len(matches)}件（先頭30件まで表示）"
 
@@ -430,6 +431,7 @@ class Office:
         if "commands" in result:
             self.commands = result["commands"]
             self.functions = result.get("functions", [])
+            self.suggestions()
             if not preserve:
                 actions = node("operation")
                 actions.replaceChildren()

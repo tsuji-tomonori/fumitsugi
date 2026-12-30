@@ -1805,14 +1805,13 @@ def test_header_search_uses_committed_text():
     assert 'capture("145-header-search-ime", field)' in portal
 
 
-def test_attachment_failure_then_retry_uses_same_revision(expected_error, monkeypatch):
+def test_attachment_failure_then_retry_uses_same_revision(expected_error):
     """本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。"""
     import asyncio
     import base64
-    import sys
     from types import SimpleNamespace
 
-    from packages.frontend.src.web_app.actions.attachment_download import save_attachment, transfer_attachment
+    from packages.frontend.src.web_app.actions.attachment_download import attachment_saver, transfer_attachment
 
     portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined,' in portal
@@ -1842,7 +1841,7 @@ def test_attachment_failure_then_retry_uses_same_revision(expected_error, monkey
         anchor.click = click
         return anchor
 
-    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(document=SimpleNamespace(createElement=create_element)))
+    save_attachment = attachment_saver(SimpleNamespace(createElement=create_element))
 
     async def attempt():
         await transfer_attachment(request, events.append, save_attachment, document, name, False, revision)

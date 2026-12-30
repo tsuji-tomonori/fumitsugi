@@ -1,8 +1,10 @@
 """同じ入力で式の値、型、参照、エラーと編集前の保持を照合する。"""
 
+import json
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 
@@ -33,6 +35,9 @@ def test_office_462_1_semantics(client, expected_error):
     assert calc.compute("2%+1") == number("1.02")
     assert evaluate(calc, "{1,2}+{1,2,3}") == "#N/A"
     assert evaluate(calc, "COUNT(#DIV/0!)") == 0
+    calc.variables["PENDING"] = None
+    with expected_error(FormulaLimit, match="集計に使う式"):
+        calc.compute("SUM(PENDING)")
     assert evaluate(calc, 'IFERROR("r"+1,8)') == 8
     assert evaluate(calc, "0^-1") == "#NUM!"
     assert evaluate(calc, "2^10001") == "#NUM!"
@@ -66,6 +71,18 @@ def test_office_462_1_semantics(client, expected_error):
 
 def test_office_462_2_dates(client, expected_error):
     """1900年と1904年の方式、架空の日付を含む59〜61、時刻、経過時間、和暦と先頭ゼロを含む長い識別子を区別できる。"""
+    from tests.office_arguments import DATES, INPUTS
+
+    measured = json.loads(Path("tests/office_evidence/arguments.json").read_text())["observations"]
+    cases = measured["desktop"]
+    assert len(DATES) == 90 and date_display(Decimal(0), "yyyy-mm-dd", False) == "1900-01-00"
+    assert len([c for c in measured["checks"] if c["issue"] == 462 and c["success"]]) == 2
+    for mode in ("1900", "1904"):
+        calc = calculator()
+        calc.since1904 = mode == "1904"
+        for formula in DATES:
+            assert equivalent(evaluate(calc, formula), cases["serial" + mode][INPUTS.index(formula)]), formula
+
     assert [from_serial(n, False) for n in (59, 60, 61)] == ["1900-02-28", "1900-02-29", "1900-03-01"]
     assert [from_serial(n, True) for n in (59, 60, 61)] == ["1904-02-29", "1904-03-01", "1904-03-02"]
     assert to_serial(date(1904, 1, 1), True) == 0
@@ -142,6 +159,48 @@ def test_office_463_1_function_index(client, expected_error):
     assert {row["name"] for row in Client(client).run("create", format="xlsx")["functions"]} == rows.keys()
     exercised = {f.split("(")[0] for f in FUNCTIONS} | {"TODAY", "NOW"}
     assert len(rows) >= 500 and len(OLD) == 41 and OLD.keys() <= exercised
+    from packages.model.src.office_functions import EXCEL_2019_ERRORS
+    from packages.model.src.office_workspace import inspect as inspect_book
+    from tests import office_arguments as evidence
+
+    batch = json.loads(Path("tests/office_evidence/arguments.json").read_text())["observations"]
+    machine = batch["desktop"]
+    assert machine["product"] == "HomeBusiness2019Retail" and machine["Excel"]["language"] == 1041
+    assert machine["normalOpen"] == [dict(name="arguments.xlsx", mode="xlNormalLoad", alerts=True, readOnly=False)]
+    assert batch["sdk"]["validations"] == {"arguments.xlsx": {"count": 0, "locations": []}}
+    assert list(evidence.results(machine)) == batch["checks"] and batch["expressions"] == evidence.INPUTS
+    assert set(evidence.EDGE) == {f.split("(")[0] for f in FUNCTIONS} and len(evidence.EDGE) == 58
+    for mode in ("1900", "1904"):
+        measurements = machine["serial" + mode]
+        expected = evidence.expected(mode == "1904")
+        assert machine["app" + mode] == expected and len(measurements) == len(expected) == 280
+        unknown = []
+        for f, actual, wanted in zip(evidence.INPUTS, measurements, expected, strict=True):
+            if not equivalent(actual, wanted):
+                assert actual == "#NAME?", (f, actual, wanted)
+                unknown.append(f.partition("(")[0])
+        assert set(unknown) == EXCEL_2019_ERRORS and len(unknown) == 31
+    message = rows["XLOOKUP"]["note"]
+    assert "Excel 2019" in message and "#NAME?" in message and "#463 AC-01" in message
+    assert "#463 AC-02" in rows["UNIQUE"]["note"] and "#463 AC-03" in rows["LAMBDA"]["note"]
+    assert "揮発性" in rows["NOW"]["note"] and "未検証" in rows["MAXIFS"]["note"]
+    book = opened(workbook({"計算": DATA}), "xlsx")
+    book.put(("計算", "F1"), "=XLOOKUP(2,A1:A3,B1:B3)+XLOOKUP(1,A1:A3,B1:B3)", "formula")
+    book.put(("計算", "F2"), '="FILTER(1)"', "formula")
+    book.put(("計算", "F3"), "=IF(TRUE,_xlfn.LET(x,4,x+1),0)", "formula")
+    book = opened(book.pkg.save(), "xlsx")
+    book.update()
+    payload = book.pkg.save()
+    report = inspect_book(payload, "申請.xlsx")
+    warning = [r for r in report["findings"] if "Excel 2019" in r["remedy"]]
+    assert [r["position"] for r in warning] == ["計算!F1", "計算!F3"]
+    assert [r["reason"] for r in warning] == ["XLOOKUP の旧版での再計算", "LET の旧版での再計算"]
+    assert not report["unknown"] and not report["locked"] and book.report()["counts"] == report["counts"]
+    assert len(book.report()["findings"]) == len(report["findings"])
+    assert load_workbook(BytesIO(payload), data_only=True).active["F1"].value == 30
+    book = book.change_value(("計算", "F1"), "15", "number")
+    assert not any(r["position"] == "計算!F1" for r in book.report()["findings"])
+
     assert rows["SUMPRODUCT"]["arguments"] == [1, 255]
     assert not rows["WEBSERVICE"]["arguments"] and "未検証" in rows["WEBSERVICE"]["note"]
     calc = calculator()
@@ -174,16 +233,16 @@ def test_office_463_1_function_index(client, expected_error):
         'SUBSTITUTE("a","","b")': "a",
         'SUBSTITUTE("a","a","b",3)': "a",
         'FIND("z","abc",1)': "#VALUE!",
-        "EOMONTH(1,1)": 60,
+        "EOMONTH(1,1)": 59,
         "NETWORKDAYS(7,1)": -5,
         "WORKDAY(9,-1)": 6,
         "MEDIAN(1,2)": 1.5,
         "STDEV.S(3)": "#DIV/0!",
-        'MEDIAN("ab")': "#NUM!",
+        'MEDIAN("ab")': "#VALUE!",
         "MAXIFS(A1:A3,B1:B2,1)": "#VALUE!",
         "SUMPRODUCT(A1:A2,A1:A3)": "#VALUE!",
         "PMT(.1,1,100)": -110,
-        "PMT(0,0,10)": "#DIV/0!",
+        "PMT(0,0,10)": "#NUM!",
         "PMT(0,2,20,4,1)": -12,
         "NPV(-1,10)": "#DIV/0!",
         "IRR(B1:B3)": "#NUM!",

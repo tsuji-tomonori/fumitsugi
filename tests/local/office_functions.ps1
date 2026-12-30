@@ -27,3 +27,24 @@ function Test-Calculations($excel, $folder, $proof) {
         $proof.dateDisplays = $dates
     } finally { $book.Close($false) }
 }
+
+
+function Test-Arguments($excel, $folder, $proof) {
+    $book = Open-Synthetic $excel (Join-Path $folder "arguments.xlsx") "Excel"
+    try {
+        $sheet = $book.Worksheets.Item(1)
+        $sheet.Range("F:F").ColumnWidth = 70
+        foreach ($mode in @($false,$true)) {
+            $book.Date1904 = $mode
+            $excel.CalculateFullRebuild()
+            $values = @()
+            for ($i=1; $i -le $sheet.UsedRange.Rows.Count; $i+=4) {
+                $cell = $sheet.Cells.Item($i,6)
+                if ($cell.Text.StartsWith("#")) { $values += @($cell.Text) }
+                else { $values += @($cell.Value2) }
+            }
+            if ($mode) { $proof.serial1904=$values }
+            else { $proof.serial1900=$values }
+        }
+    } finally { $book.Close($false) }
+}

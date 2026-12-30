@@ -4,7 +4,7 @@ const {openSession} = require("./authenticated.cjs");
 
 let stage = "配備版確認";
 let responseStatus = "";
-const stages=["配備版確認","本人確認","閲覧グループ作成","執筆グループ作成","文書作成","下書き作成","公開承認","閲覧申請","閲覧承認","閲覧画面の再読込","文書一覧への移動","文書リンクの選択","文書表示","閲覧権限の失効","失効後の表示","三人のログイン","入口確認","別タブの本人確認","別タブへのログアウト反映"];
+const stages=["配備版確認","本人確認","閲覧グループ作成","執筆グループ作成","文書作成","Officeの取込前検査","下書き作成","公開承認","閲覧申請","閲覧承認","閲覧画面の再読込","文書一覧への移動","文書リンクの選択","文書表示","閲覧権限の失効","失効後の表示","三人のログイン","入口確認","別タブの本人確認","別タブへのログアウト反映"];
 const times = {};
 let since = Date.now();
 const directory = process.env.DIAGNOSTICS;
@@ -43,6 +43,31 @@ async function api(page, path, status, method = "GET", body) {
   }
   return result.body;
 }
+
+async function inspectOffice(owner, path) {
+  const python=process.env.FUMITSUGI_BROWSER_PYTHON||require("node:path").resolve(process.env.VIRTUAL_ENV||".venv","bin/python");
+  const source=[
+    "import base64, json",
+    "from packages.model.src.office_create import document, workbook",
+    'books = {"xlsx": workbook({"旅費": [["数量","金額"],[3,1500]]}), "docx": document([(1,"出張規程"),(0,"3営業日前")])}',
+    'print(json.dumps({k:base64.b64encode(v).decode("ascii") for k,v in books.items()}))',
+  ].join("\n");
+  const files=JSON.parse(require("node:child_process").execFileSync(python,["-c",source],{encoding:"utf8"}));
+  for(const [format,application] of [["xlsx","Excel"],["docx","Word"]]) {
+    const data=files[format];
+    const result=await api(owner,path,200,"POST",{action:"inspect",source:{name:"検体."+format,data}});
+    assert.equal(result.action,"inspect");
+    assert.equal(result.generation,0);
+    assert.equal(result.report.format,format);
+    assert.equal(result.report.application,application);
+    assert.equal(result.report.original,true);
+    assert.equal(result.report.locked,false);
+    assert.equal(result.report.fingerprint,require("node:crypto").createHash("sha256").update(data,"base64").digest("hex"));
+  }
+  const state=await api(owner,path,200,"POST",{action:"open"});
+  assert.equal(state.generation,0);
+}
+
 
 function travelRevision(document, name, quantity=3) {
   const table=document+"/travel",chart=document+"/departments";
@@ -134,6 +159,8 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   const doc = await create("documents", {project:project.id,steps:["project_leader"],
     access_steps:["project_leader"],viewers:[audience.id]});
   const path = "documents/" + doc.id;
+  advance("Officeの取込前検査");
+  await inspectOffice(owner,path+"/office");
   advance("下書き作成");
   const draft = await create(path+"/revisions", {title:name, expected:doc.sequence,
     sections:[{heading:"検証",text:name}],...(native?travelRevision(doc.id,name):localProbe?.revisionData)});
@@ -166,6 +193,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   advance("文書表示");
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
+  await api(viewer,path+"/office",403,"POST",{action:"open"});
   const latest=native && await reviseTravel(owner,approver,viewer,path,name,published);
   const observeRevocation = localProbe && await localProbe.observeReader({
     api, owner, viewer, title:name, document:doc.id, revision:published.published, guideCapture,
@@ -178,6 +206,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
     await observeRevocation();
   }
   await api(viewer,path,404);
+  await api(viewer,path+"/office",404,"POST",{action:"distribution",revision:latest||published.published});
   if(native){
     assert.equal(revoked.status,"取消済み");
     for(const id of [published.published,latest])await api(viewer,path+"?revision="+id,404);

@@ -95,6 +95,11 @@ def run_feature(folder, suite):
         from tests.office_excel_trials import excel
 
         return excel(folder)
+    if suite == "arguments":
+        from tests.office_arguments import arguments
+
+        return arguments(folder)
+
     if suite == "round":
         from tests.office_round_trials import rounds
 

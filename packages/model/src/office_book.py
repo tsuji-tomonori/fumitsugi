@@ -6,11 +6,11 @@ from decimal import Decimal, DecimalException
 from lxml import etree as xml
 
 from packages.model.src import office_sensitivity
-from packages.model.src.office_arrays import enclosing_table, metadata, native_formula
+from packages.model.src.office_arrays import enclosing_table, metadata, native_formula, unavailable
 from packages.model.src.office_create import address, bounds, child, coords, inline, sheet_title
 from packages.model.src.office_filter import load_filters
 from packages.model.src.office_formula import BLANK, Calculator, number, rewrite, string
-from packages.model.src.office_functions import from_serial
+from packages.model.src.office_functions import VERSION_NOTICE, from_serial
 from packages.model.src.office_package import LIMITS, guard, local, q
 from packages.model.src.office_rules import Rules, contains
 from packages.model.src.office_styles import appearance, protection
@@ -576,6 +576,27 @@ class Book:
             if self.manual:
                 mode.set("calcCompleted", "1")
         self.written = True
+
+    def report(self):
+        report = self.pkg.report()
+        findings = list(report["findings"])
+        counts = report["counts"].copy()
+        for key, formula in self.formulas.items():
+            if "(" not in formula or self.hidden_position(key) or protection(self, key)[1]:
+                continue
+            try:
+                names = unavailable(formula)
+            except FormulaLimit:
+                continue
+            for name in names:
+                reason = f"{name} の旧版での再計算"
+                label = "変更せず保持・" + reason
+                counts[label] = counts.get(label, 0) + 1
+                if len(findings) < 150:
+                    findings.append(
+                        dict(position="!".join(key), reason=reason, mode="変更せず保持", remedy=VERSION_NOTICE)
+                    )
+        return report | {"counts": counts, "findings": findings}
 
     def view(self, sheet, region):
         if sheet not in self.sheets:

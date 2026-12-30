@@ -8512,10 +8512,13 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
                 "driver": "python/psycopg/__init__.py",
                 "origin": 403,
                 "anonymous": 401,
-                "routes": 58,
+                "routes": 59,
+                "office": ["post"],
             }
             if mode == "route":
-                record["routes"] = 57
+                record["routes"] = 58
+            if mode == "office":
+                record["office"] = ["get"]
             return subprocess.CompletedProcess(
                 args,
                 int(mode == "missing-code"),
@@ -8556,9 +8559,14 @@ def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, cove
     mode = "normal"
     details, outputs = build.actual(stage, work, inventory)
     assert details == coverage and outputs["layer_members"] == 1 and outputs["modules"] == 4
-    assert outputs["boot"]["anonymous"] == 401
+    assert outputs["boot"]["anonymous"] == 401 and outputs["boot"]["office"] == ["post"]
     assert sum("-I" in cmd for cmd in calls) == 2
-    for defect, reason in [("missing-code", "起動失敗"), ("empty", "起動失敗"), ("route", "起動経路")]:
+    for defect, reason in [
+        ("missing-code", "起動失敗"),
+        ("empty", "起動失敗"),
+        ("route", "起動経路"),
+        ("office", "起動経路"),
+    ]:
         mode = defect
         with expected_error(ValueError, match=reason):
             build.actual(stage, work, inventory)

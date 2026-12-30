@@ -3,7 +3,7 @@
 import components.office_text as office_text
 from components.controls import dom_button
 from components.office_charts import gallery
-from components.ui import browser, office_limits, t
+from components.ui import browser, t
 
 BLOCKS = {
     "ins": "挿入",
@@ -321,7 +321,7 @@ def parameters(op):
     node("value").rows = 8 if value("operation") == "markdown" else 2
 
 
-def limits():
+def limits(office_limits):
     book, office, text, files = [office_limits[k] for k in ("spreadsheet", "office", "markdown", "attachments")]
     with t.details():
         t.summary("取込・編集・公開の上限")

@@ -118,6 +118,7 @@ def inputs():
         for root in ("packages/model/src", "packages/backend/src")
         for path in (ROOT / root).glob("office*.py")
     )
+    paths.append(ROOT / "packages/model/src/fonts/NotoSansMath-Regular.ttf")
     data = {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in paths}
     return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
@@ -270,7 +271,7 @@ def measurements(root):
                 and row.get("standard", "Transitional") == "Transitional"
                 and machine[app].get("language") == 1041
             )
-            proof = dict(
+            proof: dict = dict(
                 id=cid,
                 environment=environment,
                 source=source,
@@ -288,6 +289,19 @@ def measurements(root):
                 complete=row.get("complete") is True,
                 usable=usable,
             )
+            if report["suite"] == "arguments":
+                proof["comparison"] = dict(
+                    dateSystem=row["system"],
+                    total=row["tests"],
+                    differences=[
+                        dict(
+                            expression=observations["expressions"][index - 1],
+                            app=machine["app" + row["system"]][index - 1],
+                            excel=machine["serial" + row["system"]][index - 1],
+                        )
+                        for index in row["mismatches"]
+                    ],
+                )
             records.append(proof)
             for operation in row.get("operations", []):
                 for part in row["parts"]:
@@ -303,6 +317,7 @@ def measurements(root):
                             probe=row["name"],
                         )
                     )
+
     return records, [r | {"grade": grade(r, samples)} for r in samples]
 
 
@@ -473,6 +488,31 @@ def write(out, requirements, root=RECEIPTS):
             " ／ ".join(links),
         ]
         lines.append("| " + " | ".join(md(v) for v in cols) + " |")
+    lines += [
+        "",
+        "## 数式の照合",
+        "",
+        "表示は式を再計算した実機の製品・ビルドに限ります。未測定の引数や別の版は未検証です。動的配列の起点と展開先は別に確認します。",
+        "",
+        "| 実機 | 日付方式 | 条件 | 一致 / 検体数 | 差があった関数 |",
+        "| --- | --- | --- | ---: | --- |",
+    ]
+    for row in data["rows"]:
+        for check in row["observations"]:
+            if not (comparison := check.get("comparison")) or not check["usable"] or check["source"] != "実機":
+                continue
+            differences = comparison["differences"]
+            env = check["environment"]
+            names = "、".join(sorted({item["expression"].partition("(")[0] for item in differences}))
+            total = comparison["total"]
+            fields = [
+                env["edition"] + " " + env["build"],
+                comparison["dateSystem"],
+                row["id"],
+                f"{total - len(differences)} / {total}",
+                names or "なし",
+            ]
+            lines.append("| " + " | ".join(map(md, fields)) + " |")
     lines += ["", *operation_guide(data["commands"])]
     save(out / "office.md", lines)
     return data

@@ -74,7 +74,7 @@ def inspection(raw, name, sheet=None, area=None):
             model.evaluate()
         else:
             model = Document(pkg)
-    result.update(pkg.report())
+    result.update(model.report() if isinstance(model, Book) else pkg.report())
     result.update(inventory(pkg))
     result["fingerprint"] = digest(raw)
     if pkg.locked:
@@ -111,7 +111,7 @@ def status(model, sheet, area, mode="after"):
     else:
         view = model.view(area or "1:" + str(min(60, len(model.lines))), mode)
         view["template"] = office_template.properties(model.pkg)
-    return {"view": view, "report": model.pkg.report()}
+    return {"view": view, "report": model.report() if isinstance(model, Book) else model.pkg.report()}
 
 
 def recalculate(pkg, book=None, *, allow_warning=False, prior=None):

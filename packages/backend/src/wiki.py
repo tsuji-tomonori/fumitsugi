@@ -282,6 +282,11 @@ class Wiki(Governance):
                 )
         return sorted(result, key=lambda r: r["number"], reverse=True)
 
+    def revision_body(self, identifier, revision):
+        if revision.get("spreadsheet_digest") or revision.get("office_stamp"):
+            return spreadsheet.load_body(self.objects, identifier)
+        return self.objects.read(identifier)
+
     def archive(self, key, revision):
         """公開履歴の編集権限を現在の所属・公開範囲で確認し、実際に公開した版だけ読取る。"""
 
@@ -299,11 +304,7 @@ class Wiki(Governance):
             return doc, rev
 
         doc, rev = allowed()
-        body = (
-            spreadsheet.load_body(self.objects, revision)
-            if rev.get("spreadsheet_digest") or rev.get("office_stamp")
-            else self.objects.read(revision)
-        )
+        body = self.revision_body(revision, rev)
         stored_digest = rev.get("spreadsheet_digest")
         native = spreadsheet.read_revision_data(body, key, stored_digest)
         native_review.verify_derivation(native, body, rev)
@@ -672,11 +673,7 @@ class Wiki(Governance):
         doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
         require(revision is None or rev_id == revision, 404, "この版を参照できません。")
-        body = (
-            spreadsheet.load_body(self.objects, rev_id)
-            if rev.get("spreadsheet_digest") or rev.get("office_stamp")
-            else self.objects.read(rev_id)
-        )
+        body = self.revision_body(rev_id, rev)
         native = spreadsheet.read_revision_data(body, key, rev.get("spreadsheet_digest"))
         native_review.verify_derivation(native, body, rev)
         native_stamp = (rev.get("spreadsheet_digest"), rev.get("native_derivation"))

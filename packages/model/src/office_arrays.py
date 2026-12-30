@@ -4,6 +4,7 @@ from lxml import etree as xml
 
 from packages.model.src.office_create import bounds, child, coords
 from packages.model.src.office_formula import tokens
+from packages.model.src.office_functions import EXCEL_2019_ERRORS
 from packages.model.src.office_package import SHEET, q
 
 FUTURE = frozenset(
@@ -21,6 +22,19 @@ def enclosing_table(book, key):
         if key[0] == sheet and top < row <= bottom and left <= col <= right:
             return name
     return ""
+
+
+def unavailable(formula):
+    calls = tokens(formula)
+    return sorted(
+        {
+            name
+            for i, (kind, text, *_) in enumerate(calls[:-1])
+            if kind == "name"
+            and calls[i + 1][1] == "("
+            and (name := text.upper().removeprefix("_XLFN.").removeprefix("_XLWS.")) in EXCEL_2019_ERRORS
+        }
+    )
 
 
 def native_formula(source, table_name=""):

@@ -190,12 +190,14 @@ event = {
     "rawPath": "/api/me", "rawQueryString": "", "isBase64Encoded": False,
     "headers": {"x-fumitsugi-origin": "local"},
 }
+paths = api.app.openapi()["paths"]
 print(json.dumps({
     "module": Path(api.__file__).relative_to(root).as_posix(),
     "driver": Path(psycopg.__file__).relative_to(root).as_posix(),
     "origin": api.handler({}, None)["statusCode"],
     "anonymous": api.handler(event, None)["statusCode"],
-    "routes": sum(len(ops) for ops in api.app.openapi()["paths"].values()),
+    "routes": sum(len(ops) for ops in paths.values()),
+    "office": sorted(paths.get("/api/documents/{key}/office", {})),
 }))
 """
 BOOT = {
@@ -203,7 +205,8 @@ BOOT = {
     "driver": "python/psycopg/__init__.py",
     "origin": 403,
     "anonymous": 401,
-    "routes": 58,
+    "routes": 59,
+    "office": ["post"],
 }
 
 

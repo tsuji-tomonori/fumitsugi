@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 
 from apis.session import ResourceUnavailable, ServiceUnavailable, request, store
 from components.controls import dom_button, edit_button, operation
-from editor_contract import FORM_FIELDS, OFFICE_LIMITS
+from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
 from puepy import Application, t
 from routing.navigation import (
@@ -24,7 +24,6 @@ from runtime.reader_state import clear_reader_chat, prune_reader_chat, public_re
 
 app = Application()
 browser = window
-office_limits = OFFICE_LIMITS
 state = {
     "page": "文書",
     "groups": [],
@@ -86,7 +85,8 @@ def allow_leave():
 
 def exceeded_line_limit(item):
     maximum = item.getAttribute("data-max-lines")
-    return int(maximum) if maximum and len(line_values(str(item.value))) > int(maximum) else None
+    exceeded = maximum and len(line_values(str(item.value))) > int(maximum)
+    return int(maximum) if exceeded else None
 
 
 def exceeded_line_length(item):

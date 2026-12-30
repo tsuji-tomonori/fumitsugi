@@ -1,5 +1,5 @@
 {
-  "code": "7c6f7575c3d709486a3b4e034e2acef18fccddea1d1622f49d28620e532c43c6",
+  "code": "c7203d18d6cf84beac3cf53a2816fb0014f496266fdd56975a9473b53f1568ba",
   "kind": "実機",
   "observations": {
     "Excel": {
@@ -375,7 +375,7 @@
       0.1306623862918075
     ],
     "retries": 0,
-    "utc": "2026-12-30T03:57:49.7701132Z",
+    "utc": "2026-12-30T04:40:40.2175026Z",
     "version": "16.0.19127.21032"
   },
   "suite": "formulas",

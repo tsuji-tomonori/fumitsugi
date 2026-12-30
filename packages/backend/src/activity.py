@@ -195,15 +195,15 @@ def metrics(wiki, key, detail=False, *, start: date | None = None, end: date | N
         "citations": sum(r["kind"] == "回答参照" for r in rows),
     }
     if by_group:
-        counts = {}
+        counts: dict[str, int] = {}
         for row in views:
             actor = row["actor"]
             counts[actor] = counts.get(actor, 0) + 1
-        result["by_group"] = []
+        by_department = []
         for group in wiki.groups():
             if group["kind"] in BUILTINS and "members" in group:
                 readers = counts.keys() & set(group["members"] + group["leaders"])
-                result["by_group"].append(
+                by_department.append(
                     {
                         "name": group["name"],
                         "kind": group["kind"],
@@ -211,4 +211,5 @@ def metrics(wiki, key, detail=False, *, start: date | None = None, end: date | N
                         "views": sum(counts[r] for r in readers),
                     }
                 )
+        return result | {"by_group": by_department}
     return result

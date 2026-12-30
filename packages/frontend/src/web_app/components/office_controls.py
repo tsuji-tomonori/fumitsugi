@@ -42,7 +42,7 @@ def import_controls(self):
             if self.archive:
                 edit_button("確認中の公開履歴から下書きを復元", t, on_click=self.action("restore"))
             view_button("最新の状態を読む", t, on_click=self.action("open"))
-        limits()
+        limits(self.limits)
 
 
 def editor_controls(self):

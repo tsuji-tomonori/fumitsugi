@@ -86,6 +86,14 @@ module.exports = async function officeEditing(browser, origin, guideCapture) {
     await open(excel,"精算書");
     await button("新規作成").click();
     await generation(1);
+    await node("functions").locator("summary").click();
+    await node("function-search").fill("xlookup");
+    assert.match(await node("candidates").innerText(), /XLOOKUP.*引数 3〜6.*Excel 2019.*#NAME.*#463 AC-01/);
+    await node("function-search").fill("TODAY");
+    assert.match(await node("candidates").innerText(), /揮発性.*承認を止めます/);
+    await node("function-search").fill("WEBSERVICE");
+    assert.match(await node("candidates").innerText(), /未検証/);
+    await node("functions").locator("summary").click();
     await node("region").fill("A1:C3");
     await button("範囲を表示").click();
     await node("paper").getByText("Sheet1　A1:C3").waitFor();

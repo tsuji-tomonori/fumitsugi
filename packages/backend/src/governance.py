@@ -17,6 +17,8 @@ ROLES = {
 
 
 class Governance:
+    me: str
+
     def publication_record(self, doc):
         revision = self.db.get("rev", doc["published"])
         require(native_evidence.fixed_publication(doc, revision), 404, "対象の公開版がありません。")

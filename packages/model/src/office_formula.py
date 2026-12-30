@@ -196,6 +196,12 @@ def checked(value):
     return value
 
 
+def matches(ctx, item, wanted):
+    if item[0] == "error" and wanted[0] == "text":
+        return shared.criterion(ctx, ("text", item[1]), wanted)
+    return shared.criterion(ctx, item, wanted)
+
+
 class Calculator:
     problem = staticmethod(fault)
     problem_type = FormulaProblem
@@ -344,7 +350,7 @@ class Calculator:
         self.origins.update(dict.fromkeys(pending, pos))
         self.values.update(pending)
 
-    def range(self, sheet, ref):
+    def range(self, sheet, ref, *, errors=False):
         r1, c1, r2, c2 = bounds(ref)
         self.spend((r2 - r1 + 1) * (c2 - c1 + 1))
         rows = []
@@ -354,7 +360,12 @@ class Calculator:
             row = []
             for c in range(c1, c2 + 1):
                 pos = (sheet, address(r, c))
-                item = self.cell(pos)
+                try:
+                    item = self.cell(pos)
+                except FormulaProblem as exc:
+                    if not errors:
+                        raise
+                    item = ("error", exc.code)
                 row.append(item)
                 if (sheet, r) not in self.filtered and not self.formulas.get(pos, "").upper().startswith(
                     "SUBTOTAL("
@@ -457,23 +468,82 @@ class Calculator:
         finally:
             self.variables = previous
 
+    def argument(self, node, depth):
+        if node[0] == "range":
+            return self.range(self.resolve(node[1]), node[2], errors=True)
+        try:
+            return self.evaluate(node, depth + 1)
+        except FormulaProblem as exc:
+            return ("error", exc.code)
+
     def aggregate(self, name, args, depth):
         values = []
+        tally = name in {"COUNT", "COUNTA", "COUNTBLANK"}
         for node in args:
-            try:
-                item = self.evaluate(node, depth + 1)
-                if item[0] == "range":
-                    values.extend(shared.flatten([item]))
-                elif node[0] not in {"cell", "name", "table"} and item[0] in {"boolean", "text"}:
-                    values.append(number(self.numeric(item)))
-                else:
-                    values.append(item)
-            except FormulaProblem:
-                if name != "COUNT":
-                    raise
+            item = self.argument(node, depth) if tally else self.evaluate(node, depth + 1)
+            if item is None:
+                raise FormulaLimit("集計に使う式の結果を確定できません。")
+            if item[0] == "range":
+                values.extend(shared.flatten([item]))
+                continue
+            if node == ("value", BLANK):
+                item = number(0)
+            if not tally or name == "COUNT":
+                if node[0] not in {"cell", "name", "table"} and item[0] in {"boolean", "text"}:
+                    try:
+                        item = number(self.numeric(item))
+                    except FormulaProblem:
+                        if name != "COUNT":
+                            raise
+            values.append(item)
         if name in {"MIN", "MAX"} and all(item[0] != "number" for item in values):
             return number(0)
+        if name in {"MEDIAN", "STDEV.S"}:
+            return extra(self, name, values)
         return shared.aggregates(self, name, values)
+
+    def conditional(self, name, nodes, depth):
+        args = [self.argument(node, depth) for node in nodes]
+        if name in {"SUMIF", "COUNTIF", "AVERAGEIF"}:
+            target = args[-1] if len(args) == 3 else args[0]
+            pairs = [(args[0], args[1])]
+        else:
+            target = args[0]
+            tests = args if name == "COUNTIFS" else args[1:]
+            if len(tests) % 2:
+                fault("#VALUE!", "比較条件と範囲を対にしてください。")
+            pairs = list(zip(tests[::2], tests[1::2], strict=True))
+        shape = shared.matrix(target)
+        checks = []
+        for item, wanted in pairs:
+            rows = shared.matrix(item)
+            if len(rows) != len(shape) or len(rows[0]) != len(shape[0]) or wanted[0] == "range":
+                fault("#VALUE!", "比較条件と範囲が不一致です。")
+            checks.append((shared.flatten([item]), wanted))
+        values = []
+        for i, item in enumerate(shared.flatten([target])):
+            self.spend(len(checks))
+            if all(matches(self, series[i], wanted) for series, wanted in checks):
+                values.append(item if name.startswith("COUNT") else checked(item))
+        if name.startswith("COUNT"):
+            return number(len(values))
+        if name in {"MAXIFS", "MINIFS"}:
+            fn = max if name == "MAXIFS" else min
+            return number(fn((v for kind, v in values if kind == "number"), default=0))
+        return shared.aggregates(self, "SUM" if name.startswith("SUM") else "AVERAGE", values)
+
+    def indexed(self, name, nodes, depth):
+        values = [self.argument(node, depth) for node in nodes]
+        table = shared.matrix(values[0 if name == "INDEX" else 1])
+        sizes = {1: len(table), 2: len(table[0])} if name == "INDEX" else {2: len(table[0])}
+        for i, maximum in sizes.items():
+            if i >= len(values):
+                continue
+            index = int(self.numeric(values[i]))
+            if index > maximum:
+                fault("#REF!", "指定した行または列が参照範囲を超えています。")
+            values[i] = number(index)
+        return checked(shared.lookup(self, name, values))
 
     def intersection(self, node, depth):
         if node[0] != "range":
@@ -528,7 +598,11 @@ class Calculator:
         low, high = ARITY[name]
         if not low <= len(args) <= high:
             fault("#VALUE!", "関数の引数数が不正です。")
-        if name in {"SUM", "AVERAGE", "MIN", "MAX", "COUNT"}:
+        if name in {"INDEX", "VLOOKUP"}:
+            return self.indexed(name, args, depth)
+        if name in {"SUMIF", "COUNTIF", "AVERAGEIF", "SUMIFS", "COUNTIFS", "AVERAGEIFS", "MINIFS", "MAXIFS"}:
+            return self.conditional(name, args, depth)
+        if name in {"SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "MEDIAN", "STDEV.S"}:
             return self.aggregate(name, args, depth)
         if name in {"XMATCH", "XLOOKUP"}:
             return self.lookup(name, args, depth)
@@ -560,7 +634,8 @@ class Calculator:
             return self.intersection(args[0], depth)
         if name in EXTRA or name in {"DATE", "YEAR", "MONTH", "DAY"}:
             return extra(self, name, [self.evaluate(arg, depth + 1) for arg in args])
-        return shared.evaluate_function(self, name, args, depth)
+        value = shared.evaluate_function(self, name, args, depth)
+        return number(0) if name in {"IF", "IFS"} and value == BLANK else value
 
     def evaluate(self, node, depth=0):
         self.spend()

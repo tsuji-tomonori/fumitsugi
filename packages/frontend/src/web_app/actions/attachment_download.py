@@ -27,10 +27,11 @@ async def transfer_attachment(request, notify, save, key, name, work, revision, 
     notify(f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。")
 
 
-def save_attachment(name, data):
-    from js import document
+def attachment_saver(document):
+    def save_attachment(name, data):
+        anchor = document.createElement("a")
+        anchor.download = name
+        anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
+        anchor.click()
 
-    anchor = document.createElement("a")
-    anchor.download = name
-    anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
-    anchor.click()
+    return save_attachment

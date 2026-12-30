@@ -8,7 +8,7 @@ from packages.model.src.office_clipboard import PASTE
 from packages.model.src.office_drawing import ANCHORS, LAYER, SHAPES
 from packages.model.src.office_fields import SWITCH, YES, operation, option
 from packages.model.src.office_filter import FILTERS
-from packages.model.src.office_functions import CATEGORIES, specifications
+from packages.model.src.office_functions import CATEGORIES, formula_note, specifications
 from packages.model.src.office_local import EXAMPLE
 from packages.model.src.office_notes import NOTES
 from packages.model.src.office_pivot_fields import FILTER_ACTIONS
@@ -409,9 +409,7 @@ def functions():
             name=name,
             group=category.get(name, "式の構文"),
             arguments=list(specs[name]) if name in specs else [],
-            note="文継の計算対象。Excelでの検証範囲は操作ガイドを確認してください。"
-            if name in specs
-            else "未検証の関数です。値に置き換えずExcelで計算してください。",
+            note=formula_note(name, name in specs),
         )
         for name in sorted(specs.keys() | category.keys())
     ]
