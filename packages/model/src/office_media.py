@@ -1,13 +1,12 @@
 """WordのDrawingMLの配置、画像の切り抜きと代替テキスト。"""
 
 import base64
-from io import BytesIO
 
 from lxml import etree as xml
-from PIL import Image
 
+from packages.model.src import office_raster as art
 from packages.model.src.office_create import child
-from packages.model.src.office_drawing import image_data, picture_link, sub
+from packages.model.src.office_drawing import image_header, picture_link, sub
 from packages.model.src.office_elements import choice, dimension, integer, limited, ordered
 from packages.model.src.office_package import STRICT, guard, local, q
 
@@ -254,16 +253,10 @@ def transform(props, a, frame):
 
 
 def aspect(encoded):
-    _, raw = image_data(encoded)
-    try:
-        with Image.open(BytesIO(raw), formats=("PNG", "JPEG")) as image:
-            if image.width * image.height > 16_000_000:
-                raise ValueError("画像の寸法を確認してください。")
-            image.load()
-            scale = 48 / max(image.size)
-            return scale * image.width, scale * image.height
-    except (OSError, Image.DecompressionBombError) as exc:
-        raise ValueError("画像を開けません。") from exc
+    kind, raw, w, h = image_header(encoded)
+    art.thumbnail(kind, raw, w, h, 96)
+    scale = 48 / max(w, h)
+    return scale * w, scale * h
 
 
 def add_picture(doc, target, encoded, opts):
@@ -323,36 +316,14 @@ def picture(doc, target, value, opts):
 
 def pixels(doc, frame, maximum=420):
     raw = doc.pkg.files[image_part(doc, frame)]
-    image_data(base64.b64encode(raw))
-    try:
-        with Image.open(BytesIO(raw), formats=("PNG", "JPEG")) as image:
-            if image.width * image.height > 16_000_000:
-                raise ValueError("画像の寸法を確認してください。")
-            image.thumbnail((maximum, maximum))
-            patch = image.convert("RGBA")
-    except (OSError, Image.DecompressionBombError) as exc:
-        raise ValueError("画像を表示できません。") from exc
+    kind, _, w, h = image_header(base64.b64encode(raw))
     rect = graphic(frame).find(".//{*}srcRect")
-    if rect is not None:
-        x, y, a, b = [int(rect.get(k, "0")) / 100000 for k in "ltrb"]
-        if min(x, y, a, b) < 0 or max(x + a, y + b) >= 1:
-            raise ValueError("トリミングの範囲を確認してください。")
-        patch = patch.crop(
-            (
-                round(x * patch.width),
-                round(y * patch.height),
-                max(round(x * patch.width) + 1, round((1 - a) * patch.width)),
-                max(round(y * patch.height) + 1, round((1 - b) * patch.height)),
-            )
-        )
+    crop = tuple(int(rect.get(k, "0")) / 100000 for k in "ltrb") if rect is not None else (0, 0, 0, 0)
     xfrm = graphic(frame).find(".//{*}xfrm")
-    if xfrm is not None and xfrm.get("rot"):
-        patch = patch.rotate(-int(xfrm.get("rot")) / ROTATION, expand=True)
-    stream = BytesIO()
-    patch.info.clear()
-    patch.save(stream, "PNG")
+    angle = int(xfrm.get("rot", "0")) / ROTATION if xfrm is not None else 0
+    image = art.thumbnail(kind, raw, w, h, maximum, crop, angle)
     guard(doc.pkg.start)
-    return base64.b64encode(stream.getvalue()).decode()
+    return image
 
 
 def indexed(doc, indices):

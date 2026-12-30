@@ -170,5 +170,5 @@ def test_office_468_3_print_pdf(client, expected_error):
     reader = PdfReader(BytesIO(base64.b64decode(public["data"])))
     shown = text_of(reader.pages[0])
     assert "旅費明細01" in shown and "999" in shown and "旅費明細02" not in shown
-    assert "機密情報" not in shown and not reader.metadata.author
+    assert "機密情報" not in shown and reader.metadata is None
     api.run("distribution", 404, revision="b" * 32, change=change)

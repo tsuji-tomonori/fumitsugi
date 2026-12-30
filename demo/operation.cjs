@@ -105,6 +105,12 @@ async function defenses(p,hash){
     },{tag,attr,data});
     try{await refused(name,reason)}finally{await handle.evaluate(el=>el.remove());await handle.dispose()}
   }
+  const sample=p.locator("#office-sample-sheet");
+  await sample.evaluate(el=>{el.value="2"});
+  try{await refused("office-input","input")}finally{await sample.evaluate(el=>{el.value="1"})}
+  const panel=p.locator("#office-panel");
+  await panel.evaluate(el=>{el.dataset.pending="true"});
+  try{await refused("office-pending","panel")}finally{await panel.evaluate(el=>{el.dataset.pending="false"})}
   return tests;
 }
 

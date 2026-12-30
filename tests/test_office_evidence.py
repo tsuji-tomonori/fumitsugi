@@ -13,6 +13,22 @@ MEASURED = Path("tests/office_evidence")
 
 def test_office_459_1_business_journeys(client):
     """旅費台帳と規程を無編集で戻し、部分編集後の承認版と新規作成した版をOfficeで再編集して取り込める。"""
+    from tests.office_release_trials import check_release
+
+    release = json.loads((MEASURED / "release.json").read_text())["observations"]
+    assert list(check_release(release)) == release["checks"]
+    assert len(release["files"]) == 10 and release["sdk"]["validations"].keys() == release["files"].keys()
+    assert len(release["checks"]) == 23 and all(row["success"] for row in release["checks"])
+    assert len(release["desktop"]["normalOpen"]) == 8
+    assert release["desktop"]["detail"] == [6500, 6500, 50, 70, "合成メモ"]
+    for fmt in ("xlsx", "docx"):
+        versions = release[fmt]["versions"]
+        assert versions["initial"] == versions["waiting"] == versions["rejected"]
+        assert versions["latest"]["distribution"] != versions["back"]["distribution"]
+        assert versions["back"]["distribution"] == versions["initial"]["distribution"]
+        assert release[fmt]["revoked"]["denied"]["distribution"] == 404
+        assert release[fmt]["revoked"]["search"] == release[fmt]["revoked"]["citations"] == 0
+
     doc = edit(opened(regulation(), "docx"), "comment", "4", "期限の見直し")
     proposed = edit(doc, "propose", "4", "5営業日", old="3営業日")
     for source, fmt in [(pivot_book().pkg.raw, "xlsx"), (proposed.pkg.raw, "docx")]:
@@ -59,6 +75,20 @@ def test_office_459_2_oracle():
     """式の値化、型・キャッシュ・図・参照先・番号・コメント・改ページの欠損を個別に位置まで判別できる。"""
     from tests.office_excel_checks import check_excel, sdk_differences
     from tests.office_feature_checks import check_word
+    from tests.office_round_trials import check_round
+
+    rounds = json.loads((MEASURED / "round.json").read_text())["observations"]
+    assert list(check_round(rounds)) == rounds["checks"]
+    assert len(rounds["checks"]) == 12 and all(row["success"] for row in rounds["checks"])
+    assert len(rounds["files"]) == 19 and len(rounds["desktop"]["normalOpen"]) == 9
+    before = rounds["sdk"]["validations"]
+    assert (
+        before["large-original.xlsx"] == before["large.xlsx"]
+        and before["baseline.xlsx"] == before["recalculated.xlsx"]
+    )
+    assert list(sdk_differences(before | {"large.xlsx": before["baseline.xlsx"]})) == ["large.xlsx"]
+    assert rounds["returned"]["total"] == 50015000 and rounds["desktop"]["pages"] == 100
+    assert rounds["qualification"]["実機"]["target"] == "未測定"
 
     excel = json.loads((MEASURED / "excel.json").read_text())["observations"]
     assert list(check_excel(excel)) == excel["checks"] and len(excel["files"]) == 42

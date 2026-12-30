@@ -111,7 +111,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("directory", type=Path)
     cli.add_argument("--sdk", type=Path, required=True)
-    cli.add_argument("--suites", nargs="+", default=["journeys", "formulas", "excel", "word"])
+    cli.add_argument("--suites", nargs="+", default=["journeys", "formulas", "excel", "word", "release", "round"])
     args = cli.parse_args()
     if not __debug__ or oracle.fingerprint(args.sdk.read_bytes()) != VALIDATOR:
         raise ValueError("通常の Python と検査用の Open XML SDK 2.20.0 を使ってください。")

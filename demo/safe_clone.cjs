@@ -6,7 +6,7 @@ const path=require("node:path");
 
 const allowed=(
   "文|文継|端末設定|ライト|ダーク|🔔︎|writer|reader|reviewer|ログアウト|文書|AI に質問|編集・承認|承認待ち|お気に入り|最近見た文書|"+
-  "その他の操作|文書を探す|編集・公開|タスク|組織・管理|›|新版の編集|操作ガイド|レビュー|* 文書名|* 本文（各節を「## 見出し」で開始）|整形編集|"+
+  "その他の操作|文書を探す|編集・公開|タスク|組織・管理|›|新版の編集|操作ガイド|レビュー|* 文書名|* 本文（各節を「## 見出し」で開始）|整形編集|Excel ブック・Word 文書を編集|"+
   "文書のメタデータ|保存前のプレビュー|引き継ぐ添付|追加する添付|この版のPNG添付をカバーにできます（250 KB以内）。|カバー画像|指定なし|改訂理由|"+
   "下書きは自分だけに保存され、公開版や承認中の版は変わりません。|下書きを保存入力を中止公開へ|文書の公開条件・閲覧範囲　上位設定を継承|承認経路の試行|"+
   "即時公開の確認|対象：第2版|この文書は承認なしで公開し、閲覧できる人にすぐ反映します。|キャンセル|即時公開する|スペース|総務室|公開しました。|閉じる|"+
@@ -54,7 +54,16 @@ function project({expected,actor,labels,values}){
     const control=el.matches("input,textarea,select");
     if(control){
       guard(!el.matches('[type="password"],[type="email"],[type="hidden"]') && !restricted.test(el.value),"credential");
-      guard((el.id==="step-order"&&el.value==="project_leader")||(el.id==="approval-preview-applicant"&&el.value===({editor:"writer",review:"reviewer"})[actor])||(el.id==="native-book"&&el.value==="null")||!el.value||Object.hasOwn(values,el.value)||el.matches("select")&&[...el.options].some(o=>o.value===el.value),"input");
+      const panel=el.closest("details#office-panel");
+      if(panel){
+        guard(!panel.open&&panel.dataset.active==="false"&&panel.dataset.pending==="false"&&panel.dataset.saving==="false"&&!panel.dataset.receipt,"panel");
+        const preset={"office-sample-sheet":"1","office-body-zoom":"100","office-zoom":"100",
+          "office-replace":"on","office-marks":"on","office-auto":"on","office-consent":"on",
+          "office-format":"xlsx","office-mode":"after","office-layout":"page"};
+        guard(!el.checked&&el.value===(Object.hasOwn(preset,el.id)?preset[el.id]:""),"input");
+      }else{
+        guard((el.id==="step-order"&&el.value==="project_leader")||(el.id==="approval-preview-applicant"&&el.value===({editor:"writer",review:"reviewer"})[actor])||(el.id==="native-book"&&el.value==="null")||!el.value||Object.hasOwn(values,el.value)||el.matches("select")&&[...el.options].some(o=>o.value===el.value),"input");
+      }
     }
     const s=getComputedStyle(el),r=el.getBoundingClientRect();
     guard(!s.backgroundImage.includes("url("),"asset");

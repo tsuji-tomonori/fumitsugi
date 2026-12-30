@@ -1,16 +1,14 @@
 """本文中のグラフとその系列の元になる内部ブックを一緒に更新する。"""
 
-import base64
 import json
 import re
 from decimal import Decimal
-from io import BytesIO
 
 from lxml import etree as xml
-from PIL import Image, ImageDraw
 
 from packages.model.src import office_chart as charts
 from packages.model.src import office_media as media
+from packages.model.src import office_raster as art
 from packages.model.src.office_book import Book
 from packages.model.src.office_create import address, child, workbook
 from packages.model.src.office_elements import choice, part_name
@@ -49,24 +47,30 @@ def preview(doc, target, value, opts):
 
 def static(rows):
     width = max(520, (len(rows) - 1) * 70 + 40)
-    picture = Image.new("RGB", (width, 320), "white")
-    draw = ImageDraw.Draw(picture)
+    picture = art.canvas(width, 320)
+    xml.SubElement(picture, "rect", width=str(width), height="320", fill="#FFFFFF")
     numbers = [float(row[1]) for row in rows[1:]]
     maximum = max(0.0, *numbers)
     minimum = min(0.0, *numbers)
     scale = 225 / (maximum - minimum or 1)
     zero = round(40 + scale * maximum)
-    draw.line((15, zero, width - 15, zero), fill="#647080", width=2)
+    xml.SubElement(picture, "path", {"d": f"M15 {zero} H{width - 15}", "stroke": "#647080", "stroke-width": "2"})
     step = (width - 40) / len(numbers)
     for i, n in enumerate(numbers):
         x = round(20 + (i + 0.5) * step)
         end = round(zero - n * scale)
-        draw.rectangle((x - 19, min(zero, end), x + 19, max(zero, end)), fill="#126E68" if n >= 0 else "#B32A48")
-        draw.text((x, end + (-13 if n >= 0 else 13)), f"{n:.6g}", fill="#182C42", anchor="mm", font_size=12)
-        draw.text((x, 298), str(i + 1), fill="#182C42", anchor="mm", font_size=14)
-    raw = BytesIO()
-    picture.save(raw, "PNG")
-    return base64.b64encode(raw.getvalue()).decode()
+        xml.SubElement(
+            picture,
+            "rect",
+            x=str(x - 19),
+            y=str(min(zero, end)),
+            width="38",
+            height=str(max(1, abs(zero - end))),
+            fill="#126E68" if n >= 0 else "#B32A48",
+        )
+        art.caption(picture, f"{n:.6g}", x, end + (-13 if n >= 0 else 13), 12, "#182C42")
+        art.caption(picture, str(i + 1), x, 298, 14, "#182C42")
+    return art.encoded(picture)
 
 
 def cache(book, tree):

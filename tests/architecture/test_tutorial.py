@@ -182,6 +182,8 @@ def test_tutorial_privacy(tmp_path, expected_error, monkeypatch, capsys):
         "mfa",
         "link",
         "value",
+        "office-input",
+        "office-pending",
         "offline",
     ]
     monkeypatch.setattr(video.secrets, "token_hex", lambda size: "1" * 32)

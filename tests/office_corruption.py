@@ -1,14 +1,10 @@
 """比較対象を1か所ずつ変える。製品側の検査・変換コードは使わない。"""
 
-from io import BytesIO
-
 from docx import Document
 from docx.enum.text import WD_BREAK
 from lxml import etree as xml
-from openpyxl import Workbook
-from openpyxl.drawing.image import Image
 
-from tests.office_fixtures import export, files, pack_document, package, png
+from tests.office_fixtures import files, pack_document, package, png
 
 
 def regulation():
@@ -22,16 +18,30 @@ def regulation():
 
 def image_only(raw):
     pieces = files(raw)
-    book = Workbook()
-    book.active.add_image(Image(BytesIO(png())), "C4")
-    picture = files(export(book))
-    for name in ("xl/drawings/drawing1.xml", "xl/drawings/_rels/drawing1.xml.rels", "xl/media/image1.png"):
-        pieces[name] = picture[name]
+    name = "xl/drawings/drawing1.xml"
+    drawing = xml.fromstring(pieces[name])
+    frame = drawing.find(".//{*}graphicFrame")
+    picture = xml.fromstring(b"""
+      <pic xmlns="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+           xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+           xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+        <nvPicPr><cNvPr id="1" name="Picture"/><cNvPicPr/></nvPicPr>
+        <blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></blipFill>
+        <spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></spPr>
+      </pic>""")
+    frame.getparent().replace(frame, picture)
+    pieces[name] = xml.tostring(drawing)
+    links = "xl/drawings/_rels/drawing1.xml.rels"
+    rels = xml.fromstring(pieces[links])
+    rels[0].set("Target", "/xl/media/image1.png")
+    rels[0].set("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image")
+    pieces[links] = xml.tostring(rels)
+    pieces["xl/media/image1.png"] = png()
     del pieces["xl/charts/chart1.xml"]
     key = "[Content_Types].xml"
     types = xml.fromstring(pieces[key])
     types.remove(next(n for n in types if n.get("PartName") == "/xl/charts/chart1.xml"))
-    types.insert(0, next(n for n in xml.fromstring(picture[key]) if n.get("Extension") == "png"))
+    types.insert(0, xml.Element(types[0].tag, Extension="png", ContentType="image/png"))
     pieces[key] = xml.tostring(types)
     return package(pieces)
 

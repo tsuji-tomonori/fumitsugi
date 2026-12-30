@@ -1,14 +1,12 @@
 """Wordのコンテンツコントロールに型、候補、初期表示と記入条件を残す。"""
 
-import base64
 from datetime import date
-from io import BytesIO
 
 from lxml import etree as xml
-from PIL import Image
 
 from packages.model.src import office_media as media
 from packages.model.src import office_protection as protection
+from packages.model.src import office_raster as art
 from packages.model.src import office_typography as typography
 from packages.model.src import office_word as w
 from packages.model.src.office_create import child, word_child, word_text
@@ -99,13 +97,6 @@ def prompts(doc):
         if parts is not None
         else {}
     )
-
-
-def empty_image():
-    data = BytesIO()
-    with Image.new("RGB", (100, 75), "#E0E8EE") as img:
-        img.save(data, "PNG")
-    return base64.b64encode(data.getvalue()).decode()
 
 
 def available_id(doc):
@@ -318,7 +309,7 @@ def set_image(doc, content, encoded, label):
     frame = content.find(".//{*}inline")
     index = media.figures(doc).index(frame) + 1
     media.picture(
-        doc, index, encoded or empty_image(), {"action": "replace", "alt": label, "name": "記入画像" + str(index)}
+        doc, index, encoded or art.swatch(), {"action": "replace", "alt": label, "name": "記入画像" + str(index)}
     )
     media.graphic(frame).find("{*}pic/{*}nvPicPr/{*}cNvPr").set("name", "記入画像" + str(index))
 
@@ -406,7 +397,7 @@ def add(doc, target, label, opts):
         ordered(props, "showingPlcHdr", PR_ORDER)
     elif kind == "picture":
         child(props, "picture")
-        frame = media.add_picture(doc, target, empty_image(), dict(width="28", alt=label))
+        frame = media.add_picture(doc, target, art.swatch(), dict(width="28", alt=label))
         content.append(frame.getparent().getparent())
     else:
         field = child(props, kind)

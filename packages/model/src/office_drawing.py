@@ -36,7 +36,7 @@ def sub(node, ns, tag, **attrs):
     return item
 
 
-def image_data(text):
+def image_header(text):
     try:
         raw = base64.b64decode(text, validate=True)
     except Error as exc:
@@ -46,7 +46,7 @@ def image_data(text):
     if raw[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" and raw.endswith(b"IEND\xaeB\x60\x82"):
         w, h = unpack_from(">II", raw, 16)
         if w and h and w * h <= 16000000:
-            return "png", raw
+            return "png", raw, w, h
     if raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9"):
         index = 2
         while index + 9 < len(raw) and raw[index] == 255:
@@ -56,10 +56,14 @@ def image_data(text):
             if raw[index + 1] in (192, 193, 194):
                 h, w = unpack_from(">HH", raw, index + 5)
                 if w and h and w * h <= 16000000:
-                    return "jpeg", raw
+                    return "jpeg", raw, w, h
                 break
             index += 2 + length
     raise ValueError("1,600万画素以内のPNGまたはJPEGを指定してください。")
+
+
+def image_data(text):
+    return image_header(text)[:2]
 
 
 def picture_link(pkg, path, value):

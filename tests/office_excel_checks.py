@@ -92,6 +92,8 @@ def sdk_differences(records):
         "charts.xlsx": graph(1) | graph(2) | {fallback(2)},
         "pivot.xlsx": graph(1) | {fallback(2)},
         "openpyxl.xlsx": {font},
+        "large-original.xlsx": {font},
+        "baseline.xlsx": {chain(10002)},
         "source.xltx": {font},
         "xl-native.xlsx": {chain(2)},
         "native-charts-returned.xlsx": {fallback(13)},
@@ -102,6 +104,8 @@ def sdk_differences(records):
         ("source.xlsx", "months groups months-update groups-update"),
         ("charts.xlsx", "charts-edit charts-returned"),
         ("openpyxl.xlsx", "rows named grouped append trim"),
+        ("large-original.xlsx", "large"),
+        ("baseline.xlsx", "recalculated"),
         ("source.xltx", "template"),
         ("xl-native.xlsx", "analysis-returned"),
     ]:

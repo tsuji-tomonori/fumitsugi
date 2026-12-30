@@ -442,9 +442,10 @@ def write(out, requirements, root=RECEIPTS):
         lines.append("| " + title + " | " + " | ".join(str(v) for v in data["totals"][key].values()) + " |")
     lines += [
         "",
+        "承認と権限に関する release.json は、Excel・Wordで合成原本を作成し、隔離した文継のHTTP経路で申請・配布・失効を検査し、各配布物と復元版を実機で開いた記録です。",
         "記録の保存先は tests/office_evidence です。実装と検体の測定時点が異なる場合は集計から外し、旧記録として明記します。",
         "実機試験は警告を有効にして通常モードで開きます。Open XML SDKの指摘は元の検体とExcelで再保存した検体ごとに部品・位置・種類を照合します。",
-        "Windows日本語版の実測を追加するには、WSLで `python -m tests.office_trials 検証先 --sdk 検証用DLL` を実行します。検査にはOpen XML SDK 2.20.0、PDFの比較にはpdftoppmを使います。",
+        "Windows日本語版の実測を追加するには、WSLで `python -m tests.office_trials 検証先 --sdk 検証用DLL` を実行します。検査にはOpen XML SDK 2.20.0、PDFの比較にはpdftoppmとffmpegを使います。",
         "負荷測定では `python -m tests.office_capacity 作業先` で合成検体を準備し、隔離したローカルの試験サーバーのポートを `FUMITSUGI_TEST_PORT` に設定して `node tests/local/office_input.cjs 作業先` を実行します。",
         "製品名は[Microsoftの製品ID一覧](https://learn.microsoft.com/en-us/microsoft-365/troubleshoot/installation/product-ids-supported-office-deployment-click-to-run)と照合します。テンプレートとStrictは通常形式と区別します。",
         "詳細は [操作・入力項目・実装・試験・実機の観測値と互換判定](office.json) を参照してください。",

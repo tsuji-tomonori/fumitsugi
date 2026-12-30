@@ -95,4 +95,12 @@ def run_feature(folder, suite):
         from tests.office_excel_trials import excel
 
         return excel(folder)
+    if suite == "round":
+        from tests.office_round_trials import rounds
+
+        return rounds(folder)
+    if suite == "release":
+        from tests.office_release_trials import release
+
+        return release(folder)
     raise ValueError("実機検査の種類を確認してください。")

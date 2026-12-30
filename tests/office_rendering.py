@@ -2,8 +2,9 @@
 
 import math
 import subprocess
+from functools import lru_cache
+from struct import unpack_from
 
-from PIL import Image
 from pypdf import PdfReader
 
 from packages.model.src.office_pdf import render
@@ -27,10 +28,41 @@ AREAS = {
 }
 
 
+@lru_cache(maxsize=2)
+def decode(path):
+    width, height = unpack_from(">II", path.read_bytes(), 16)
+    raw = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ],
+        capture_output=True,
+        check=True,
+        timeout=30,
+    ).stdout
+    assert len(raw) == width * height * 3
+    return width, raw
+
+
 def ink(image, box):
+    width, pixels = decode(image)
     left, top, right, bottom = box
     points = [
-        (x, y) for x in range(left, right) for y in range(top, bottom) if min(image.getpixel((x, y))[:3]) < 245
+        (x, y)
+        for x in range(left, right)
+        for y in range(top, bottom)
+        if min(pixels[(y * width + x) * 3 : (y * width + x + 1) * 3]) < 245
     ]
     if not points:
         raise ValueError("合成検体の固定位置に文字がありません。")
@@ -40,18 +72,18 @@ def ink(image, box):
 def measure(directory):
     metrics = []
     for stem, targets in AREAS.items():
-        with Image.open(directory / (stem + ".png")) as a, Image.open(directory / ("app-" + stem + ".png")) as b:
-            for tag, box in targets.items():
-                actual, replica = ink(a, box), ink(b, box)
-                metrics.append(
-                    dict(
-                        page=stem,
-                        position=tag,
-                        word=actual,
-                        pdf=replica,
-                        distance_mm=round(math.dist(actual, replica) * 25.4 / DPI, 3),
-                    )
+        a, b = directory / (stem + ".png"), directory / ("app-" + stem + ".png")
+        for tag, box in targets.items():
+            actual, replica = ink(a, box), ink(b, box)
+            metrics.append(
+                dict(
+                    page=stem,
+                    position=tag,
+                    word=actual,
+                    pdf=replica,
+                    distance_mm=round(math.dist(actual, replica) * 25.4 / DPI, 3),
                 )
+            )
     return metrics
 
 
@@ -65,8 +97,8 @@ def cell_positions(directory, doc, proof):
     for i, n, x, y in proof["formPositions"]:
         page, left, top = lookup[doc.paragraphs.index(grid.cells[i - 1][0].find("{*}p")) + 1]
         box = (118, int(2 * y - 15), 289, int(2 * y + 47))
-        with Image.open(directory / f"form-{n}.png") as a, Image.open(directory / f"app-form-{page}.png") as b:
-            pixels = math.dist(ink(a, box), ink(b, box)) * 25.4 / DPI
+        a, b = directory / f"form-{n}.png", directory / f"app-form-{page}.png"
+        pixels = math.dist(ink(a, box), ink(b, box)) * 25.4 / DPI
         rows.append(
             dict(
                 row=i,

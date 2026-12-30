@@ -7,10 +7,10 @@ from io import BytesIO
 from docx import Document
 from lxml import etree as xml
 from openpyxl import load_workbook
-from PIL import Image
 from pypdf import PdfReader
 
 from packages.model.src import office_media as m
+from packages.model.src import office_raster as raster
 from packages.model.src import office_shapes as shapes
 from packages.model.src import office_word_chart as wc
 from packages.model.src.office_create import document
@@ -45,7 +45,19 @@ def test_office_477_1_pictures(client, expected_error):
     frame = m.which(d, "1")
     assert m.graphic(frame).find(".//{*}xfrm").get("rot") == "1800000"
     assert m.graphic(frame).find(".//{*}srcRect").get("t") == "10000"
-    assert Image.open(BytesIO(b64decode(first[0]["image"].split(",")[1]))).mode == "RGBA"
+    preview = b64decode(first[0]["image"].split(",")[1])
+    assert preview[24:26] == bytes([8, 6])
+    w, h, rgb, alpha = raster.channels(preview)
+    assert w * h > 0 and len(rgb) == (3 * w + 1) * h and len(alpha) == (w + 1) * h
+    with expected_error(ValueError, match="画素"):
+        raster.channels(png())
+    with expected_error(ValueError, match="展開"):
+        raster.channels(preview[:33])
+    with expected_error(ValueError, match="空の画像"):
+        m.aspect(b64encode(raster.png(raster.canvas(22, 17))))
+    with expected_error(ValueError, match="トリミング"):
+        raster.thumbnail("png", png(), 8, 8, 420, (1, 0, 0, 0))
+
     after = images_policy(after=True)
     assert [m.position(f) for f in m.figures(d)] == [m.position(f) for f in m.figures(after)]
     assert [m.position(f)[0] for f in m.figures(after)] == [
@@ -68,11 +80,16 @@ def test_office_477_1_pictures(client, expected_error):
     for opts in ({"crop": "81,0,20,2"}, {"width": "560"}, {"fixed": "2"}, {"paragraph": "99"}):
         with expected_error(ValueError):
             edit(reopen(d), "placement", 1, **opts)
-    buf = BytesIO()
-    Image.new("RGB", (99, 33), "red").save(buf, "JPEG")
+    jpeg = (
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcp"
+        "LDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
+        "MjIyMjIyMjIyMjIyMjL/wAARCAAhAGMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAA"
+        "AAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAYH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AiwEy3EAA"
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//2Q=="
+    )
     flow = Client(client)
     flow.load(document([(0, "写真")]), "docx")
-    body = dict(name="領収書.jpg", data=b64encode(buf.getvalue()).decode())
+    body = dict(name="領収書.jpg", data=jpeg)
     result = flow.change("picture", 1, source=body, options={"width": "60"})
     assert "60 × 20" in result["view"]["illustrations"][0]["position"]
     flow.change("picture", 1, source={"name": "bad.jpg", "data": "YWJj"}, code=422)

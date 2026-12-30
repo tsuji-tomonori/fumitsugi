@@ -2,7 +2,7 @@
 name = "fumitsugi"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
-dependencies = ["fastapi", "mangum", "pydantic>=2", "psycopg[binary]", "certifi", "lxml>=6.0.2,<7", "reportlab>=4.4,<5", "regex>=2025.9.1", "pillow>=12,<14"]
+dependencies = ["fastapi", "mangum", "pydantic>=2", "psycopg[binary]", "certifi", "lxml>=6.0.2,<7", "pypdf>=7.4,<8", "regex>=2025.9.1", "resvg-py>=0.6,<0.7"]
 
 [dependency-groups]
 dev = [
@@ -19,8 +19,6 @@ dev = [
     "openpyxl>=3.1.5",
     "python-docx>=1.2.0",
     "types-lxml>=2026.2.16",
-    "pypdf>=6.2,<8",
-    "types-reportlab",
     "types-regex",
 ]
 infra = ["aws-cdk-lib", "constructs", "boto3"]
@@ -59,6 +57,8 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.model.src.office_sources",
     "packages.model.src.office_changes",
     "packages.model.src.office_field_update",
+    "packages.model.src.office_raster",
+    "packages.model.src.office_pdf_page",
     "packages.model.src.office_book",
     "packages.model.src.office_catalog",
     "packages.model.src.office_compatibility",

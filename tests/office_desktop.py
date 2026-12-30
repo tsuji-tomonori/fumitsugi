@@ -13,6 +13,18 @@ $folder = Join-Path ([IO.Path]::GetTempPath()) ("fumitsugi-" + [guid]::NewGuid()
 $null = New-Item -ItemType Directory -Path $folder
 $install = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
 $proof = @{version=$install.VersionToReport; product=$install.ProductReleaseIds; language=$install.ClientCulture; utc=[DateTime]::UtcNow.ToString("o"); normalOpen=@()}
+function Set-SyntheticAlerts($ui,$level) {
+    for ($attempt=0; $attempt -lt 40; $attempt++) {
+        try {
+            $ui.DisplayAlerts=$level
+            return
+        } catch {
+            if ($_.Exception.HResult -ne -2147418111 -and $_.Exception.Message -notmatch "0x80010001") { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    throw "Office did not release the synthetic document"
+}
 function Open-Synthetic($ui, $path, $app) {
     $ui.AutomationSecurity = 3
     $previous = $ui.DisplayAlerts
@@ -20,13 +32,14 @@ function Open-Synthetic($ui, $path, $app) {
         if ($app -eq "Excel") {
             $ui.DisplayAlerts=$true
             $item = $ui.Workbooks.Open($path,0,$false)
+            Start-Sleep -Milliseconds 200
             $mode = "xlNormalLoad"
         } else {
             $ui.DisplayAlerts=-1
             $item = $ui.Documents.Open($path,$false,$false,$false)
             $mode = "OpenAndRepair=False"
         }
-    } finally { $ui.DisplayAlerts=$previous }
+    } finally { Set-SyntheticAlerts $ui $previous }
     if (-not $item) { throw "Normal open failed" }
     if ($app -eq "Word") {
         $proof.wordFont = $item.Paragraphs.Item(1).Range.Characters.Item(1).Font.NameFarEast
@@ -54,6 +67,17 @@ function Update-SyntheticPivot($excel, $pivot) {
     }
     throw "Pivot refresh timed out"
 }
+function Remove-SyntheticFolder($path) {
+    for ($i=0; $i -lt 24; $i++) {
+        try {
+            Remove-Item -LiteralPath $path -Recurse -Force
+            return
+        } catch {
+            if ($i -eq 23) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+}
 function Invoke-Fixtures($task) {
     foreach ($app in @("Excel", "Word")) {
         if ($task[[int]($app -eq "Word")] -eq "") { continue }
@@ -70,6 +94,7 @@ function Invoke-Fixtures($task) {
                 & $task[1] $ui $folder $proof
             }
         } finally {
+            if ($app -eq "Excel") { Set-SyntheticAlerts $ui $false }
             $ui.Quit()
             [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($ui)
         }
@@ -82,6 +107,8 @@ def desktop(directory, script, functions, inputs, outputs):
     if script not in {
         "office_validate.ps1",
         "office_source.ps1",
+        "office_round.ps1",
+        "office_release.ps1",
         "office_review.ps1",
         "office_reverse.ps1",
         "office_functions.ps1",
@@ -112,7 +139,7 @@ def desktop(directory, script, functions, inputs, outputs):
         commands.append(f'Copy-Item -LiteralPath (Join-Path $folder "{name}") -Destination $root')
     commands += [
         "$proof | ConvertTo-Json -Depth 8 -Compress",
-        "} finally { Remove-Item -LiteralPath $folder -Recurse -Force }",
+        "} catch { [Console]::Error.WriteLine($_.Exception.Message + $_.InvocationInfo.PositionMessage); throw } finally { Remove-SyntheticFolder $folder }",
     ]
     for attempt in range(3):
         result = subprocess.run(
