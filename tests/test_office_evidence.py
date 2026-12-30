@@ -340,6 +340,11 @@ def verify_scope(report, baseline, claims, monkeypatch):
             return report.assemble(claims, expected, baseline)
 
     assert trial(dummy)["complete"]
+    figures = [r for r in dummy if r["id"] == report.condition(467, 3)]
+    assert [r["parts"] for r in figures] == [["drawing"], ["image"]]
+    for absent, substitute in ((figures[0], figures[1]), (figures[1], figures[0])):
+        repeated = trial([substitute if row is absent else row for row in dummy])
+        assert not repeated["complete"] and repeated["totals"]["target"]["未測定"] == 1
     for name in ["xltx", "dotx"]:
         partial = trial([row for row in dummy if row["format"] != name])
         assert not partial["complete"] and partial["totals"]["target"]["未測定"] == 1

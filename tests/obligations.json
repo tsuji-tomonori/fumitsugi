@@ -224,7 +224,7 @@
     "PUB-527": ["tests/test_office_sources.py::test_office_479_1_footnotes", 1, 13, 5, "53ca12f3a88e400318a29e898c804ae705ad8311a835b5369e45565c3ee1429d"],
     "PUB-528": ["tests/test_office_sources.py::test_office_479_2_bibliography", 1, 16, 2, "a4ea15a99d34d478072287ab20d89634ddc924c9ea39830f26038d67b5c24f69"],
     "PUB-529": ["tests/test_office_sources.py::test_office_479_3_equations", 1, 11, 7, "dc9b9e408e712d62808343fa6d0cd51e070b2660e7324b62b76cf7dba851c35a"],
-    "PUB-530": ["tests/test_office_editing.py::test_office_480_1_replace", 1, 19, 3, "67a083548d00850c9d298330c384cdc5ef471b28b91b233628b9cf0c7642e3be"],
+    "PUB-530": ["tests/test_office_editing.py::test_office_480_1_replace", 1, 22, 4, "c59b16c38ffd2acd9afa254258fa53cf5978330f1844f6c6228a2de5da6394ca"],
     "PUB-531": ["tests/test_office_editing.py::test_office_480_2_proofread", 1, 9, 3, "7af362f78f4ce710f60916fc088d3727add48867b6b19ba30558fd1d9f85bf63"],
     "PUB-532": ["tests/test_office_editing.py::test_office_480_3_paste_accessibility", 1, 10, 3, "bcf3e467417e53c972264d48e9f0c3cbe61480749b372d515ad47226fdbb7cb0"],
     "PUB-533": ["tests/test_office_form.py::test_office_481_1_template", 1, 22, 7, "4684c734a8e0d0f0ca4195dbaf5c306ce3815ef01f5754494875acd2249977c7"],

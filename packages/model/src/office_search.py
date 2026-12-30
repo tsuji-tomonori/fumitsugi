@@ -35,13 +35,27 @@ def pattern(term, options):
     search = spelling(decode(term), options)
     if not search or len(search) > 500:
         raise ValueError("検索文字列は1〜500文字で指定してください。")
-    source = regex.escape(search)
-    if options.get("wildcard") == "1":
-        if search.count("*") > 1:
-            raise ValueError("繰り返し記号は1個までです。")
-        token = r"(?:(?![\n\v])\X)"
-        source = source.replace(r"\?", token).replace(r"\*", token + "{0,256}")
+    if options.get("wildcard") != "1" or ("?" not in search and "*" not in search):
+        return search
+    if search.count("*") > 1:
+        raise ValueError("繰り返し記号は1個までです。")
+    token = r"(?:(?![\n\v])\X)"
+    source = regex.escape(search).replace(r"\?", token).replace(r"\*", token + "{0,256}")
     return regex.compile(source)
+
+
+def matches(text, rule):
+    if isinstance(rule, str):
+        end = 0
+        while (start := text.find(rule, end)) != -1:
+            end = start + len(rule)
+            yield start, end
+        return
+    try:
+        for hit in rule.finditer(text, timeout=0.4):
+            yield hit.span()
+    except TimeoutError as error:
+        raise ValueError("検索条件または範囲を絞ってください。") from error
 
 
 def spans(text, rule, options):
@@ -53,13 +67,9 @@ def spans(text, rule, options):
         pos += len(value)
         boundaries[pos] = match.end()
         parts.append(value)
-    try:
-        for hit in rule.finditer("".join(parts), timeout=0.4):
-            a, b = hit.span()
-            if a != b and a in boundaries and b in boundaries:
-                yield boundaries[a], boundaries[b]
-    except TimeoutError as error:
-        raise ValueError("検索条件または範囲を絞ってください。") from error
+    for a, b in matches("".join(parts), rule):
+        if a != b and a in boundaries and b in boundaries:
+            yield boundaries[a], boundaries[b]
 
 
 def eligible(doc, i):

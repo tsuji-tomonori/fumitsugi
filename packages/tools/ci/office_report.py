@@ -308,6 +308,7 @@ def measurements(root):
                 name=row["name"],
                 application=app,
                 format=fmt,
+                parts=row.get("parts", []),
                 standard=row.get("standard", "Transitional"),
                 font=machine.get(app.lower() + "Font"),
                 appBuild=machine.get(app, {}).get("build"),
@@ -355,7 +356,13 @@ def check_scope(records):
     attempts: dict[str, list[dict]] = defaultdict(list)
 
     def probe(row):
-        return row["trial"], row["format"], row["standard"], row.get("comparison", {}).get("dateSystem")
+        return (
+            row["trial"],
+            row["format"],
+            row["standard"],
+            tuple(sorted(row["parts"])),
+            row.get("comparison", {}).get("dateSystem"),
+        )
 
     for row in records:
         row["complete"] = False

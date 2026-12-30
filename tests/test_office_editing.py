@@ -42,6 +42,18 @@ def test_office_480_1_replace(client, expected_error):
     for term in ("", "Ａ" * 501, "**"):
         with expected_error(ValueError):
             d.replace("*", term, "", {"wildcard": "1"}, preview=True)
+    assert list(search.spans("?????", search.pattern("??", {}), {})) == [(0, 2), (2, 4)]
+    assert search.pattern("字", {"wildcard": "1"}) == "字"
+    assert list(search.spans("ßs", search.pattern("s", {"case": "1"}), {"case": "1"})) == [(1, 2)]
+
+    class TimedOut:
+        def finditer(self, text, *, timeout):
+            assert timeout == 0.4
+            raise TimeoutError
+
+    with expected_error(ValueError, match="検索条件"):
+        list(search.spans("検査", TimedOut(), {}))
+
     client_flow = Client(client)
     client_flow.load(raw, "docx")
     opts = dict(old="abc がいど^p申請", case="1", width="1", kana="1")
