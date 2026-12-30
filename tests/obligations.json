@@ -75,7 +75,7 @@
     "OPS-009": ["tests/test_storage.py::test_document_listing_query_budget", 1, 3, 0, "e1814ce81f3a13baf2bbdc0326c758fcb331d3d1b3c81456ff1e0a0cfbcb2c6f"],
     "OPS-010": ["tests/architecture/test_infrastructure.py::test_releases_and_errors", 1, 9, 0, "4f979b71eb0f7039e6a47f7ea1534f756559d632df20ded33a053c827d1b9af2"],
     "OPS-011": ["tests/architecture/test_infrastructure.py::test_durable_storage", 1, 7, 0, "d9772980efd83f71cccfb05dd20af88609662f559b2b5d276fb495560256f675"],
-    "OPS-012": ["tests/architecture/test_distribution.py::test_lambda_sources", 1, 12, 1, "249254807ccc6ffd99a646b7cb5e605290f38a8863032bd9fd2eec79d52058d7"],
+    "OPS-012": ["tests/architecture/test_distribution.py::test_lambda_sources", 1, 14, 1, "3e8c20364878e367b21b251e993fb477b9f464225690af0d1e4963d929bb12c6"],
     "OPS-013": ["tests/architecture/test_distribution.py::test_encoder_assets", 1, 4, 0, "4ebfbb0ccf7eebe4cf8202b4613fb85fca6df68fadefff4c4a915d6839d96c2c"],
     "OPS-014": ["tests/test_storage.py::test_store_records", 1, 5, 0, "99a8eda2ef53b750711db9b6a07506ee6908c81382501a0f32195d1e148d3a73"],
     "OPS-015": ["tests/architecture/test_distribution.py::test_dsql_layer", 1, 4, 2, "632bc2eee0ce3bade7052ec555b299459d232fefef2c347b6d7556fe7281f03a"],
