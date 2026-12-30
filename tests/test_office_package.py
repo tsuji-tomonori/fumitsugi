@@ -8,9 +8,10 @@ from docx import Document
 from openpyxl import load_workbook
 
 from packages.model.src import office_package as opc
-from packages.model.src.office_compatibility import MODES, OPERATIONS, TARGET, condition, grade, identity
+from packages.model.src.office_compatibility import MODES, OPERATIONS
 from packages.model.src.office_create import blank, document, workbook
 from packages.model.src.office_workspace import inspect, opened, project, status
+from packages.tools.ci.office_report import TARGET, condition, grade, identity
 from tests.office_fixtures import (
     Client,
     edit,

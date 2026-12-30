@@ -6,11 +6,11 @@ import re
 from decimal import Decimal
 
 from packages.model.src.office_book import as_value, input_value, positions
+from packages.model.src.office_changes import timestamp
 from packages.model.src.office_clipboard import literal, parse_rows
 from packages.model.src.office_create import custom_property
 from packages.model.src.office_formula import BLANK
 from packages.model.src.office_package import digest, guard
-from packages.model.src.office_review import timestamp
 from packages.model.src.office_tables import check_area
 
 COMPARISONS = {

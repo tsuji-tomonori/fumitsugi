@@ -8,9 +8,9 @@ from lxml import etree as xml
 
 from packages.model.src import office_word as w
 from packages.model.src.office_create import word_child
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_elements import choice, color, dimension, integer, limited, ordered
 from packages.model.src.office_package import WORD, guard, local, q
+from packages.model.src.office_word import paragraph_range
 
 ALIGN = {"left": "左", "center": "中央", "right": "右", "both": "両端", "distribute": "均等割付"}
 HIGHLIGHT = {
@@ -354,30 +354,3 @@ def inspect(doc, target, opts):
         k: values[0].get(k) if all(n.get(k) == values[0].get(k) for n in values) else "混在" for k in all_keys
     }
     return {"format": combined, "source": "　".join(f"{k} {v}" for k, v in combined.items()) or "文書の既定書式"}
-
-
-def visible(doc, i, p, mode="after"):
-    from packages.model.src.office_japanese import segments
-
-    if set(doc.blocks.get(i, ())) - {"ruby", "sectPr", "tab", "br", "cr", "rPrChange", "pPrChange", "sdt"}:
-        return {}
-    if {"pPrChange", "rPrChange"} & set(doc.blocks.get(i, ())):
-        from packages.model.src.office_review import decision
-
-        if mode == "markup":
-            return {}
-        p = deepcopy(p)
-        for change in list(p.iter("{*}rPrChange", "{*}pPrChange")):
-            decision(change, mode == "after", doc.ns)
-    data = []
-    for r in segments(doc, p):
-        data.append(r)
-        if len(data) > 200:
-            return {}
-    if "".join(n["text"] for n in data) != doc.lines[i]:
-        return {}
-    return {
-        "segments": data,
-        "layout": describe(w.effective(doc, p)),
-        "vertical": doc.section_index[i] in doc.vertical,
-    }

@@ -187,7 +187,7 @@ class Layout:
             )
 
     def draw(self, page, left, top, start, stop, *, repeat=False):
-        from packages.model.src.office_paper import render_items
+        from packages.model.src.office_pdf import render_items
 
         for _, _, x, y, width, height, (edges, fill), items in self.blocks:
             if y >= stop or y + height <= start:

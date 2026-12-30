@@ -4,8 +4,8 @@ import re
 
 from packages.model.src import office_pdf as pdf
 from packages.model.src.office_book import display, flag
-from packages.model.src.office_chart import absolute
 from packages.model.src.office_create import address, bounds, child, coords, quoted
+from packages.model.src.office_drawing import absolute
 from packages.model.src.office_elements import (
     WORKBOOK,
     WORKSHEET,

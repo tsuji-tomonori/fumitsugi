@@ -12,6 +12,7 @@ from packages.model.src import (
     office_drawing,
     office_equation,
     office_external,
+    office_field_update,
     office_filter,
     office_footnotes,
     office_form,
@@ -93,8 +94,8 @@ def inspection(raw, name, sheet=None, area=None):
     return result, model
 
 
-def inspect(raw, name):
-    return inspection(raw, name)[0]
+def inspect(raw, name, sheet=None, area=None):
+    return inspection(raw, name, sheet, area)[0]
 
 
 def status(model, sheet, area, mode="after"):
@@ -263,7 +264,7 @@ def document_change(doc, change):
     elif kind == "wordChart":
         office_word_chart.create(doc, target, value, opts)
     elif kind == "wordSeries":
-        office_word_chart.update(doc, target, value, opts)
+        office_word_chart.update(doc, target, value, opts, changed)
     elif kind == "wordShape":
         office_shapes.make(doc, target, value, opts)
     elif kind == "shapeText":
@@ -297,7 +298,7 @@ def document_change(doc, change):
     elif kind in {"reference", "caption", "indexEntry", "contents"}:
         office_references.insert(doc, kind, target, value, opts)
     elif kind == "updateFields":
-        office_references.reproduce(doc, target, opts, preview=False)
+        office_field_update.reproduce(doc, target, opts, preview=False)
     elif kind == "lockField":
         office_references.lock(doc, target, opts)
     elif kind == "pageSetup":

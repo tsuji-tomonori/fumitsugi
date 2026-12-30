@@ -8,10 +8,10 @@ from packages.model.src import office_references as ref
 from packages.model.src import office_word as w
 from packages.model.src import office_word_table as tb
 from packages.model.src.office_create import address
-from packages.model.src.office_document import edit_text, paragraph_range
 from packages.model.src.office_elements import choice, integer
 from packages.model.src.office_package import digest, local
 from packages.model.src.office_sections import measure
+from packages.model.src.office_word import edit_text, paragraph_range
 
 CONVERT = {"plain": "表から文字列へ", "grid": "文字列から表へ"}
 NUMERIC = re.compile(

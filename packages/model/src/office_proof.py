@@ -8,8 +8,8 @@ from packages.model.src import office_media as media
 from packages.model.src import office_search as search
 from packages.model.src import office_word as w
 from packages.model.src.office_create import custom_property
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_package import digest, guard
+from packages.model.src.office_word import paragraph_range
 
 IGNORED = "FumitsugiProofIgnored"
 TYPO = {

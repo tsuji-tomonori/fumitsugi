@@ -496,7 +496,7 @@ def section_policy():
 
 def outline_policy(*, refresh=True):
     from packages.model.src.office_create import document
-    from packages.model.src.office_references import reproduce
+    from packages.model.src.office_field_update import reproduce
     from packages.model.src.office_workspace import opened
 
     d = opened(

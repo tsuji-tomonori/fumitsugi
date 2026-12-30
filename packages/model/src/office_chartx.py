@@ -4,9 +4,8 @@ from uuid import uuid4
 
 from lxml import etree as xml
 
-from packages.model.src.office_chart import absolute, reference_values
 from packages.model.src.office_create import child, coords
-from packages.model.src.office_drawing import sub
+from packages.model.src.office_drawing import absolute, reference_values, sub
 from packages.model.src.office_elements import (
     WORKBOOK,
     WORKSHEET,

@@ -12,6 +12,7 @@ from packages.backend.src.schemas import Revision
 from packages.backend.src.spreadsheet import Table, Workbook
 from packages.database.src.objects import Objects
 from packages.database.src.store import Store
+from packages.model.src import office_opc
 from packages.model.src import office_package as opc
 from packages.model.src.office_create import document, workbook
 from packages.model.src.office_workspace import excerpts, opened
@@ -126,10 +127,10 @@ def test_office_458_1_budgets(client, expected_error, monkeypatch):
             with expected_error(ValueError, match="要素数|段落数|シート数|セル数|数式数"):
                 office_boundary.check(limit, 5)
     with monkeypatch.context() as env:
-        env.setattr(opc, "time", SimpleNamespace(monotonic=lambda: 100))
-        assert opc.guard(89) is opc.guard(88) is None
+        env.setattr(office_opc, "time", SimpleNamespace(monotonic=lambda: 100))
+        assert office_opc.guard(89) is office_opc.guard(88) is None
         with expected_error(ValueError, match="処理時間"):
-            opc.guard(87)
+            office_opc.guard(87)
 
 
 def test_office_458_2_performance(tmp_path, expected_error):

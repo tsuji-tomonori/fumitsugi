@@ -11,8 +11,8 @@ from lxml import etree as xml
 
 from packages.model.src import office_word as w
 from packages.model.src.office_create import child, word_text
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_package import LIMITS, digest, guard, local
+from packages.model.src.office_word import paragraph_range
 
 PARA = "\v"
 MARKS = {"^p": PARA, "^l": "\n", "^t": "\t", "^^": "^"}

@@ -9,7 +9,7 @@ from packages.model.src.office_book import positions
 from packages.model.src.office_clipboard import literal, parse_rows, restore, snapshot
 from packages.model.src.office_create import ADDRESS, address, bounds, child, coords
 from packages.model.src.office_elements import WORKSHEET, choice, integer, limited, ordered, part_name
-from packages.model.src.office_formula import BLANK, NAME, qualifier, rewrite, tokens
+from packages.model.src.office_formula import BLANK, NAME, formula_parts, qualifier, rewrite, tokens
 from packages.model.src.office_functions import sort_key
 from packages.model.src.office_package import SHEET, guard, local, q
 
@@ -25,18 +25,6 @@ ACTIONS = {
     "total": "集計行を設定",
     "noTotal": "集計行を解除",
 }
-FORMULAS = tuple(
-    "{*}" + tag
-    for tag in (
-        "f",
-        "formula",
-        "formula1",
-        "formula2",
-        "definedName",
-        "calculatedColumnFormula",
-        "totalsRowFormula",
-    )
-)
 
 
 def check_name(book, name):
@@ -126,14 +114,6 @@ def table_part(book, sheet, name):
         if book.pkg.trees[path].attrib["displayName"] == name:
             return path
     raise ValueError("選択シートのテーブル名を確認してください。")
-
-
-def formula_parts(book):
-    for path, root in book.pkg.trees.items():
-        for node in root.iter(*FORMULAS):
-            if node.text:
-                yield path, node, node.text
-        guard(book.pkg.start)
 
 
 def revise_structure(expr, table, new_name, old_header, new_header, own):

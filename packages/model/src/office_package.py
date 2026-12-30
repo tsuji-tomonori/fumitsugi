@@ -4,53 +4,35 @@ import posixpath
 import re
 import time
 import zlib
-from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from lxml import etree as xml
 
-from packages.model.src import spreadsheet_limits
+from packages.model.src import office_embedded, office_sources, spreadsheet_limits
+from packages.model.src.office_opc import (
+    CT,
+    CX,
+    FORMATS,
+    LIMITS,
+    MARKDOWN,
+    PREFIX,
+    REL,
+    SHEET,
+    STRICT,
+    WORD,
+    A,
+    C,
+    R,
+    W,
+    X,
+    guard,
+    local,
+    q,
+    relation_file,
+)
 
-CT = "http://schemas.openxmlformats.org/package/2006/content-types"
-REL = "http://schemas.openxmlformats.org/package/2006/relationships"
-R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
-CX = "http://schemas.microsoft.com/office/drawing/2014/chartex"
-A = "http://schemas.openxmlformats.org/drawingml/2006/main"
-STRICT = "http://purl.oclc.org/ooxml/"
-PREFIX = "application/vnd.openxmlformats-officedocument."
-SHEET = PREFIX + "spreadsheetml."
-WORD = PREFIX + "wordprocessingml."
-FORMATS = {
-    "xlsx": SHEET + "sheet.main+xml",
-    "xltx": SHEET + "template.main+xml",
-    "docx": WORD + "document.main+xml",
-    "dotx": WORD + "template.main+xml",
-    "xlsm": "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
-    "xltm": "application/vnd.ms-excel.template.macroEnabled.main+xml",
-    "xlsb": "application/vnd.ms-excel.sheet.binary.macroEnabled.main",
-    "docm": "application/vnd.ms-word.document.macroEnabled.main+xml",
-    "dotm": "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
-}
-MARKDOWN = {"section_chars": 8000, "sections": 50, "bytes": 50000}
-LIMITS = {
-    "bytes": 3_000_000,
-    "expanded": 24_000_000,
-    "parts": 768,
-    "ratio": 250,
-    "depth": 80,
-    "nodes": 800_000,
-    "seconds": 12,
-    "sheets": 50,
-    "cells": 250_000,
-    "formulas": 12_000,
-    "paragraphs": 25_000,
-    "output": MARKDOWN["bytes"],
-}
 DECLARATION = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)|<\?(?!xml\s)", re.IGNORECASE)
 UNSAFE = re.compile(
     r"vbaproject|vbadata|macrosheet|intlmacrosheet|dialogsheet|activex|oleobject|/embeddings/|"
@@ -119,14 +101,6 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def q(ns, tag):
-    return "{" + ns + "}" + tag
-
-
-def local(node):
-    return xml.QName(node).localname
-
-
 def serialize(node):
     return xml.tostring(node, encoding="UTF-8", xml_declaration=True, standalone=True)
 
@@ -140,11 +114,6 @@ def archive(files):
     if len(data) > LIMITS["bytes"]:
         raise ValueError("編集後の保存容量が上限を超えます。範囲を分けてください。")
     return data
-
-
-def guard(start):
-    if time.monotonic() - start > LIMITS["seconds"]:
-        raise ValueError("Officeの処理時間を超えました。原本を分割して再試行してください。")
 
 
 def unpack(raw, start):
@@ -242,13 +211,6 @@ def content_types(root, files):
     return result
 
 
-def relation_file(source):
-    if not source:
-        return "_rels/.rels"
-    folder, file = posixpath.split(source)
-    return posixpath.join(folder, "_rels", file + ".rels")
-
-
 def resolve(source, target):
     if not target or re.search(r"[\\%:#?\x00-\x1f]|//", target):
         raise ValueError("関連先の指定が不正です。")
@@ -315,8 +277,6 @@ def identify(raw, name):
 
 class Package:
     def __init__(self, raw, fmt):
-        from packages.model.src import office_bibliography, office_embedded
-
         self.start = time.monotonic()
         self.raw = raw
         self.format = fmt
@@ -348,7 +308,7 @@ class Package:
             if printer_settings(name, kind, self.files[name]):
                 self.warn(name, "プリンターの機種別設定", "変更せず保持", "配布用には含めません。")
                 continue
-            if (UNSAFE.search("/" + name) or UNSAFE.search(kind)) and not office_bibliography.candidate(
+            if (UNSAFE.search("/" + name) or UNSAFE.search(kind)) and not office_sources.candidate(
                 self, name, kind
             ):
                 self.warn(
@@ -394,8 +354,8 @@ class Package:
         if root.tag != (q(self.namespaces["x"], "workbook") if self.xlsx else q(self.namespaces["w"], "document")):
             raise ValueError("主部品の名前空間と形式が一致しません。")
         self.verify_links()
-        office_bibliography.verify(self)
-        office_embedded.verify(self)
+        office_sources.verify(self)
+        office_embedded.verify(self, Package)
 
     def image(self, name, kind):
         if kind == "image/svg+xml":
@@ -495,8 +455,6 @@ class Package:
         )
         for node in tree.iter(*dangerous):
             if local(node) == "externalData":
-                from packages.model.src import office_embedded
-
                 if office_embedded.internal_chart(self, tree, node):
                     continue
             self.warn(name, "外部処理または埋め込み " + local(node), "拒否")
@@ -571,8 +529,6 @@ class Package:
             if kind == "printerSettings" and not printer_settings(part, self.types[part], self.files[part]):
                 raise ValueError("印刷設定の部品型が一致しません。")
             if kind == "package":
-                from packages.model.src import office_embedded
-
                 if not office_embedded.relation(self, source, uri, part):
                     self.warn(name, "未検証の埋め込み関連先", "拒否")
             elif not self.xlsx and uri in {R + "/customXml", R + "/customXmlProps"}:
@@ -729,22 +685,6 @@ class Package:
             raise ValueError("保護・危険な部品・未検証の依存があるため変更を中止しました。")
         self.dirty.add(name)
         return self.trees[name]
-
-    def instantiate(self):
-        if self.format not in {"xltx", "dotx"} or self.locked or self.unknown or self.dirty:
-            raise ValueError("検査済みのひな型を指定してください。")
-        if not self.xlsx:
-            from packages.model.src import office_template
-            from packages.model.src.office_document import Document
-
-            return office_template.prepare(Document(self), "docx")[0], "docx"
-        updated = "xlsx"
-        manifest = deepcopy(self.trees["[Content_Types].xml"])
-        for item in manifest:
-            if item.get("PartName") == "/" + self.main:
-                item.set("ContentType", FORMATS[updated])
-                return archive(self.files | {"[Content_Types].xml": serialize(manifest)}), updated
-        raise ValueError("ひな型の種類を確認してください。")
 
     def save(self):
         if self.locked:

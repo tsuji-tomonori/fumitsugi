@@ -48,7 +48,7 @@ def word_samples(folder):
         }
     )
     template, _ = office_template.prepare(docs["filled"], "dotx", title="出張申請書", version="7.2")
-    docs["instance"] = opened(*opened(template, "dotx").pkg.instantiate())
+    docs["instance"] = opened(*office_template.instantiate(opened(template, "dotx").pkg))
     inputs = {"template.dotx": template}
     for layout in ("letter", "envelope", "label"):
         form, batch = office_forms.letters(layout)

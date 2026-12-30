@@ -7,10 +7,10 @@ from lxml import etree as xml
 from packages.model.src import office_typography as typography
 from packages.model.src import office_word as w
 from packages.model.src import office_word_table as table
+from packages.model.src.office_changes import decision, text_of, timestamp
 from packages.model.src.office_create import word_child
 from packages.model.src.office_elements import choice
 from packages.model.src.office_package import local
-from packages.model.src.office_review import decision, text_of, timestamp
 
 CATEGORIES = {"ins": "挿入", "del": "削除", "move": "移動", "format": "書式", "table": "表"}
 MOVES = {"moveFrom", "moveTo"}
@@ -174,7 +174,7 @@ def moving(review):
 
 
 def selected(doc, target, opts):
-    from packages.model.src.office_document import paragraph_range
+    from packages.model.src.office_word import paragraph_range
 
     positions = {p: i for i, p in enumerate(doc.paragraphs, 1)}
     wanted = set(target.split(","))

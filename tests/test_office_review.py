@@ -81,8 +81,24 @@ def test_office_478_1_comment_threads(client, expected_error):
 
 def test_office_478_2_scope(client, expected_error):
     """挿入・削除・移動・書式・表の履歴を変更前・変更後・見え消しで確認し、作成者・種類と範囲で絞って一部を保留できる。"""
+    from lxml import etree as xml
+
     from packages.model.src import office_tracking as track
+    from packages.model.src.office_changes import change_list, decision
+    from packages.model.src.office_opc import W
     from tests.office_fixtures import tracking_policy
+
+    for sample, error in [
+        ("<rPr><rPrChange/></rPr>", "変更前"),
+        ("<pPr><ins/></pPr>", "段落境界"),
+        ("<tbl><tr><trPr><ins/></trPr></tr></tbl>", "結合"),
+        ("<p><ins><r><commentReference/></r></ins></p>", "コメント"),
+    ]:
+        root = xml.fromstring(f'<document xmlns="{W}">{sample}</document>')
+        before = xml.tostring(root)
+        with expected_error(ValueError, match=error):
+            decision(change_list(root, W)[0], False, W)
+        assert xml.tostring(root) == before
 
     d = tracking_policy()
     assert "reviewInfo" in roundtrip(client, d)["commands"]

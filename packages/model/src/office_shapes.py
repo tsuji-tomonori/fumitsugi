@@ -6,10 +6,10 @@ from packages.model.src import office_media as m
 from packages.model.src import office_typography as ty
 from packages.model.src import office_word as w
 from packages.model.src.office_create import child, word_child, word_text
-from packages.model.src.office_document import edit_text
 from packages.model.src.office_drawing import LAYER, sub
 from packages.model.src.office_elements import choice, color, integer, limited
 from packages.model.src.office_package import local, q
+from packages.model.src.office_word import edit_text
 
 WPC = "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"
 PRESET = {

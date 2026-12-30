@@ -149,13 +149,11 @@ def data(doc, target):
     return {"chart": plot, "source": "\n".join(lines), "digest": digest(doc.pkg.files[path])}
 
 
-def update(doc, target, value, opts):
-    from packages.model.src.office_workspace import changed
-
+def update(doc, target, value, opts, edit_book):
     chart, path, book = source(doc, target)
     doc.pkg.edit(chart)
     sheet = opts.get("sheet") or next(iter(book.sheets))
-    edited = changed(
+    edited = edit_book(
         book,
         sheet,
         {"kind": "cell", "target": opts["cell"], "value": value, "options": {"type": opts.get("type", "number")}},

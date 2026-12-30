@@ -1,5 +1,5 @@
 {
-  "code": "fda35f0e6169b7ed846918b3e12404fdcab18ec6ee9a5407a87fc1894ea0d0fb",
+  "code": "252f86790aa47211ae7159c667d0a2d8ee133b02842dd7c54fb3395838b2298e",
   "kind": "実機",
   "observations": {
     "books": {
@@ -184,7 +184,7 @@
         6500,
         6500
       ],
-      "utc": "2026-12-30T03:18:51.4256197Z",
+      "utc": "2026-12-30T03:29:34.5182282Z",
       "values": [
         2000,
         9,
@@ -877,52 +877,52 @@
       ],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T03:18:30.4489526Z",
+      "utc": "2026-12-30T03:29:23.3328656Z",
       "version": "16.0.19127.21032"
     },
     "files": {
-      "analysis-returned.xlsx": "2965ee32fb8e46ec15528284162bb52b190b0853d4ee6cfd953cb7ed4ba4abd4",
+      "analysis-returned.xlsx": "5e9889ca43955afa58d52be2e5bb7dbce16f6eaacdb154f30579d447a063e0b0",
       "analysis.xlsx": "90b494e08937db757083bd7ec5e72930c5bf25559dd0e804c7742c17580b0ed7",
-      "append.xlsx": "0ec61d5516c2ef808b8a0af1c400b216ed506b91227191c88e6241db6b71a23c",
-      "charts-edit.xlsx": "1450463e78f54862bef825c8c3be1e5794b76f73f2813c5dd27e818436b1154a",
-      "charts-returned.xlsx": "b14eec2bbf0a84e07d0d0ee25282504172f039b8dd076e5f96c7abe143319f63",
-      "charts.xlsx": "a9dcb37b893709b2bd9771962c9936e9abfb72dea1b2a5a93515cbbd7fdf53d4",
-      "dynamic-returned.xlsx": "cbb11b47fc74e1f78de835b4b4f9e601d7c6224c5368c6a69b163d3d450b2ce3",
+      "append.xlsx": "b3badf50efef7fbef5331a84dea8f1425ad57e8a1d6a5966ac7620b2ec284db5",
+      "charts-edit.xlsx": "824d7d05ab8f2b888a409c0bb8a9a4cc3bf79234be243ab14017298076ab4bb8",
+      "charts-returned.xlsx": "b94cf14fdbd796d20c57f17ebcd6f0c20cea25d268e2345a1b9e2c9809c89afc",
+      "charts.xlsx": "ccf8ae8c25971923ca8a1d77511fa5e74798f13d231e06793a91642a80635e01",
+      "dynamic-returned.xlsx": "b079179323520169bb4df5e1593422bee409c1f7fe69d7fb216ec88c0dfea26d",
       "dynamic.xlsx": "634d68c3062713b6d7a25119655de0052e7cad2d46240d7a9d0b6576494b6f4f",
-      "grouped-returned.xlsx": "eaff5ad9844b954518e92410f45172a1442dcd1fbdc19d50c66a826381616492",
-      "grouped.xlsx": "91c74eb719ac38e4ed21f0260814cfbde846ee9a6c834ce6c5b2fc47689ae52f",
-      "groups-update.xlsx": "9397193a962fa6eb5d7c755e84c2af0997253dd743960ace57861e043101d52f",
-      "groups.xlsx": "50b7e676f318e3da8175ce272ded96c8c257e3f0186cb23d44b93fa6326a8bd0",
-      "local-returned.xlsx": "5289eb39ef0465771173fadfb21a6f465235780202c7cd2ee27ac4d315244fe7",
-      "local.xlsx": "388c0f702d2bca2d025e43e57aa54b5954fb65fbacd0abcd31d597e2e1d98280",
-      "manual-returned.xlsx": "c35d2225647eda03844789153c27bab96e797548c37b7b63ac3e0b998148ace9",
+      "grouped-returned.xlsx": "54b7c631c31a7974249acf8b5bafd437c17532bd72f9e1e98b6e1581f9b248aa",
+      "grouped.xlsx": "57328d66a880ad963e62564c551065ab2b2696055f0efc6c6a8563cb28f5a3ea",
+      "groups-update.xlsx": "206bdd22b56bfe00d0340e897a58573492f6188dbda1900e27675e1c4d9e5fa5",
+      "groups.xlsx": "e7e0ab235eeca102902ff9f18ce79bc11c9530b9a18d76ea6e1f7344d60f3cfd",
+      "local-returned.xlsx": "0ceaa7ccce56a40d505147d398277752f621842b61af699f583923d2a1772d70",
+      "local.xlsx": "f9fc47ae62bf5fdabc651e997da620c2a2f139034d4dbe3b3275d5b42018a298",
+      "manual-returned.xlsx": "6d60516a22fcaf22b02ff051d657adf0be8cea5f9da20d94ece55d0032cf5d56",
       "manual.xlsx": "b6e2b2846ba9293eb50e746f38122ee98a9f4b9eb8d47929129b07c93099b5cf",
-      "months-update.xlsx": "506555b38ff962341f2602a5f846d1d4da51654dc34cd35843006219dba6f874",
-      "months.xlsx": "a43cfd9e4871d4985062544c1c4b8115e33a93ca8c23f44060766ada765353b6",
-      "named-returned.xlsx": "2b7543e2347b8c0d0995121e997bf708a10c4a22d7f20e9477025bba60f32a52",
-      "named.xlsx": "4ff6fa47ae55a6e476af6ab46d19c8e6378bf5a0b1f50963b502e5ae7effd0d1",
-      "native-charts-returned.xlsx": "68164834b639a56fb29afed94091578bcf84daeb6281c20af0fd036b2a6cf405",
-      "native-charts.xlsx": "26a49172e7f2986f5afb31d1e8e43de79d671f18c0d1a360011d2b2f2811b0e6",
-      "notes-returned.xlsx": "5b16353161f7876452f58f4eaa5e9ade47db04ba0c7483a425b2e412de8f7941",
-      "notes.xlsx": "aa37d499018cfb0fd07b45ffde8374bf499a5848f7785d522d739ec66b43631e",
-      "openpyxl.xlsx": "c95a441d9fe7bd6aa7dc81466a63ed2e29773db1681d2e8c1aa43c865d89b49f",
-      "pivot-returned.xlsx": "5f1fef6dcdb4269725c59fa56d7367b2f4a670cdd92d845ef250b0818be96f0c",
-      "pivot-update.xlsx": "328ca7ffea9354585e1fcadb26f2f2c85f537698f025bb774be4b01548e04adf",
-      "pivot.xlsx": "9c51d2e48c0b62440307059bc7cfbff5ff151f151dfd16f9c6a6629834b5493a",
+      "months-update.xlsx": "34e385534fb206e7767fc7e21117892bf9ef9af4d0952ed11f708d0648f1a9b6",
+      "months.xlsx": "c6b367b4a9d184c89aec4dae41a781e96b7c05fbf6cf233f7e187a24e480beb5",
+      "named-returned.xlsx": "57cae5b8b7063243807d9f6dff119df9f634e11f4113a26d425d69fefde38b02",
+      "named.xlsx": "130e43943fca25667c3277e11e24c34013f76786f0983cb8917c1a489503b0ed",
+      "native-charts-returned.xlsx": "3c38a36806589d4bc71cd8e4fb12ce1d01bc29ce640614c9ba0717484584c31c",
+      "native-charts.xlsx": "a3f091c7dd208d20f002f2fc0f68d43ea45df1c07d80e64064cf02f96249b4cb",
+      "notes-returned.xlsx": "55c4756795a91eb4215161c35f31335fd9d0fb1b3fa499c4cad194bc13075d65",
+      "notes.xlsx": "71f582e8e7cb1396eceb889d20d7c264b4ddeab6f0499b140f77271a1e5147ce",
+      "openpyxl.xlsx": "b8a0a7f23223de15aa58ea23179f28471c1c9bc0020dd099d2989fedf1a66260",
+      "pivot-returned.xlsx": "0916548a2455e012e5ca84255503cc839babf9546d6ce4c1cbf348de01b6d4d9",
+      "pivot-update.xlsx": "f65c0d04b86e2d63a8999369d765b99b5737dce3f648973888d26ee544c5a783",
+      "pivot.xlsx": "2f3e30696c0fbc26f8494ad8b7f4f37b26a6df1f68c4f1b4acbbc32d266c50b4",
       "print.xlsx": "31d1789f8279d4f0a0bf461eacb5c14e4b57edac199f639130b34aee4fd81080",
-      "rich-returned.xlsx": "30a658e2eb1430845839242148509cd4692fb9ca4ce359d570ad4c5b90ff43c3",
+      "rich-returned.xlsx": "affe7f56baebcb630ab29623faac05518ea0237a5fb553267b2f9b037a62a4ab",
       "rich.xlsx": "69c2ee33da100080c974307482148038b5e676f7b8fb1819623d7926bbd33240",
-      "rows-returned.xlsx": "73e33d8999dbfc53e458b8580c33b3ac5d389409e960105fda62967c8b70f755",
-      "rows.xlsx": "1d4216db28377e702aac2216c4f02dd9062d273e206fa0604f1f60dcdd1821ab",
-      "rules-returned.xlsx": "1ac06660a6fdc9dbb8f0fee490b8f8b81daeeabee841f4561400575ad39ec198",
+      "rows-returned.xlsx": "879d995f9a72d4ed2264e601c3f26a391cb088a4ae2f7cc4d7b532ccd49a523e",
+      "rows.xlsx": "5c46f75e5988931bee23e1de162e459ddb8ebfe9f116b0e6ee7785a0f3df5d9e",
+      "rules-returned.xlsx": "1c9a0cfca516e612ac18e3d307e24203b02ba6430adb3abe915c602354dce187",
       "rules.xlsx": "fdf656726b251dbae6ff65fe88603cbb17823e1bf8bc11aee610ef493d5c8404",
       "selection.xlsx": "7ab8d6640fe6652716c3d1c6c1aff2fc6c1dec2eb26963efd9f10d7a7c53f757",
-      "source.xlsx": "ead876e798e6a463ce72916b37f578a930e9b0114d31b034144fc81f709891d8",
-      "source.xltx": "ee0280f511c6268b211b458f3d9ccbf5f70133000b7d5cf4fdf5a83a66c5eeed",
-      "template-returned.xlsx": "9d51d8c604c848c022994f657494afcac4b93aa4f8ef1ff19720ea9ddf110897",
-      "template.xlsx": "07ad07e99efbc69fc775df85027a284b95329cdf1bb8b13eda506d68cb1d98fb",
-      "trim.xlsx": "ba1671e7c5d985f24641772d6f3ca44a3b35fddeacdac4d391d94ef3fe47097d",
-      "xl-native.xlsx": "282dd6ed45d9f3438842143824ccb5ddad8b5a5cfb15cb08d50fd673cdf0b018"
+      "source.xlsx": "addcf3622799086d0a61d01d20b82090e199c9a7292c02f7ba675db35e0c5a1d",
+      "source.xltx": "a67a522170ab39169de00cf379c7993b19b3e2e34452273e3e40db8c5a3f4eac",
+      "template-returned.xlsx": "f8192f3d7980633d0032a3b9b13e3b59015aec347237f8ce12335fa74658b87c",
+      "template.xlsx": "ba947edcfcc03a9f6f0c3b4a0654bc4ca28128df574e99aaa31e669e614861a6",
+      "trim.xlsx": "d3454729e3109d7e2ce81014d6c752767a48fd5b4b4b8083ab60a4357de863dd",
+      "xl-native.xlsx": "c5fb81ebc58b477a2b3587b574574e028378f867f32bcc47306bbf56cb580c1e"
     },
     "original": {
       "Excel": {
@@ -975,7 +975,7 @@
       ],
       "retries": 0,
       "slicers": 2,
-      "utc": "2026-12-30T03:18:22.3607380Z",
+      "utc": "2026-12-30T03:29:15.7933276Z",
       "version": "16.0.19127.21032"
     },
     "printComparison": {
@@ -1036,7 +1036,7 @@
           ]
         },
         "excel": {
-          "hash": "e87601c7f10e05605233a96584d67ff59404d089dd5316140fee9876f660f4f5",
+          "hash": "b83a72172145157970e841016016587bd9dd31413dea86e4bfff47aeda88ebc2",
           "pages": [
             {
               "details": 40,
@@ -1159,7 +1159,7 @@
           ]
         },
         "excel": {
-          "hash": "e233d07b486862c5319d03a3aa677f22898052562bee8b24ba21aa5dceb0e5b6",
+          "hash": "9842cf3b15b4e7c7959fe414b49acb51dddfc0472a04fcd0d195f6c9406c1db4",
           "pages": [
             {
               "details": 20,
@@ -1303,7 +1303,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T03:19:01.0849764Z",
+      "utc": "2026-12-30T03:29:53.0070248Z",
       "validations": {
         "analysis-returned.xlsx": {
           "count": 1,
@@ -1754,7 +1754,7 @@
       "normalOpen": [],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T03:18:12.7158457Z",
+      "utc": "2026-12-30T03:29:07.6308737Z",
       "version": "16.0.19127.21032"
     }
   },

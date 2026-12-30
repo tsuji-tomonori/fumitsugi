@@ -4,10 +4,12 @@ import re
 
 from lxml import etree as xml
 
-from packages.model.src import office_sections, office_word
-from packages.model.src.office_create import SPACE, child, word_child, word_text
+from packages.model.src import office_japanese, office_sections, office_word
+from packages.model.src.office_changes import CHANGES
+from packages.model.src.office_create import child, word_child, word_text
 from packages.model.src.office_package import LIMITS, guard, local, q
-from packages.model.src.office_review import CHANGES, Review
+from packages.model.src.office_review import Review
+from packages.model.src.office_word import edit_text, paragraph_range
 
 INVISIBLE = {
     "del",
@@ -77,68 +79,6 @@ FIELDS = {
 
 def enabled(node, ns):
     return node is not None and node.get(q(ns, "val"), "1") not in {"false", "off", "0"}
-
-
-def run_text(run):
-    return "".join(n.text or "" for n in run.iterchildren("{*}t"))
-
-
-def edit_text(p, old, new):
-    if len(new) > 32767:
-        raise ValueError("長い段落を分割してください。")
-    if new == old:
-        return
-    start = 0
-    while start < min(len(old), len(new)) and old[start] == new[start]:
-        start += 1
-    end = len(old)
-    right = len(new)
-    while end > start and right > start and old[end - 1] == new[right - 1]:
-        end -= 1
-        right -= 1
-    if not old.isascii() or not new.isascii():
-        before = {n.end() for n in office_word.GRAPHEME.finditer(old)}
-        after = {n.end() for n in office_word.GRAPHEME.finditer(new)}
-        while start and (start not in before or start not in after):
-            start -= 1
-        while end < len(old) and ((end and end not in before) or (right and right not in after)):
-            end += 1
-            right += 1
-    nodes = p.findall("{*}r/{*}t")
-    if "".join(n.text or "" for n in nodes) != old:
-        raise ValueError("単純な文字列だけを選択してください。")
-    value = new[start:right]
-    if not nodes:
-        word_text(child(p, "r"), value)
-        return
-    offset = 0
-    inserted = False
-    for n in nodes:
-        original = n.text or ""
-        last = offset + len(original)
-        if (
-            last > start
-            and offset < end
-            or not inserted
-            and offset <= start <= last
-            and (start == end or start < last)
-        ):
-            prefix = original[: max(0, start - offset)]
-            suffix = original[max(0, end - offset) :]
-            n.text = prefix + ("" if inserted else value) + suffix
-            n.set(SPACE, "preserve")
-            inserted = True
-        offset = last
-
-
-def paragraph_range(region, total):
-    value = region.upper().replace("P", "")
-    start, sep, end = value.partition(":")
-    low = int(start)
-    high = int(end) if sep and end else total if sep else low
-    if not 1 <= low <= high <= total:
-        raise ValueError("実在する段落の範囲を指定してください。")
-    return range(low, high + 1)
 
 
 def field_safety(pkg):
@@ -434,7 +374,6 @@ class Document:
             office_outline,
             office_references,
             office_table_text,
-            office_typography,
         )
 
         indices = paragraph_range(region, len(self.lines))
@@ -449,7 +388,7 @@ class Document:
                 "style": self.val(self.paragraph(i), "{*}pPr/{*}pStyle") or "",
                 "blocks": self.blocks.get(i, []),
                 "number": self.numbers.get(i),
-                **office_typography.visible(self, i, self.paragraph(i), mode),
+                **office_japanese.visible(self, i, self.paragraph(i), mode),
             }
             for i in indices
         ]

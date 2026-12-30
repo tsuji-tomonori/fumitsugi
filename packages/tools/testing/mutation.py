@@ -15,7 +15,7 @@ CASES = [
     *sql_mutations.INJECTIONS,
     (
         "PUB-455",
-        "model/src/office_compatibility.py",
+        "tools/ci/office_report.py",
         'row.get("source") == "実機"',
         'row.get("source") in {"実機", "代替ソフト"}',
         "office_package",

@@ -12,9 +12,10 @@ from packages.model.src import office_recipients as recipients
 from packages.model.src import office_references as ref
 from packages.model.src import office_word as w
 from packages.model.src.office_create import child, document, word_text
-from packages.model.src.office_document import Document, paragraph_range
+from packages.model.src.office_document import Document
 from packages.model.src.office_elements import choice
 from packages.model.src.office_package import LIMITS, Package, archive, digest, guard, local
+from packages.model.src.office_word import paragraph_range
 
 LAYOUTS = {
     "letter": "案内状（A4）",

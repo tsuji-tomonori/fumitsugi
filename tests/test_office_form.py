@@ -30,8 +30,8 @@ def test_office_481_1_template(client, expected_error):
     assert "入力欄 7件" in info["template"] and "コメント 1件" in info["template"]
     assert "申請者甲" not in info["template"]
     d = opened(template, "dotx")
-    a = opened(*d.pkg.instantiate())
-    b = opened(*d.pkg.instantiate())
+    a = opened(*templates.instantiate(d.pkg))
+    b = opened(*templates.instantiate(d.pkg))
     assert a.pkg.raw == b.pkg.raw and d.pkg.raw == template
     assert not a.review.comments and templates.properties(a.pkg) == dict(title="", version="")
     assert a.pkg.files["word/header1.xml"] == source.pkg.files["word/header1.xml"]
@@ -84,7 +84,7 @@ def test_office_481_1_template(client, expected_error):
     unsafe = workbook_variant(tracked.pkg.raw, "dotx")
     assert not inspect(unsafe, "履歴あり.dotx")["original"]
     with expected_error(ValueError, match="履歴"):
-        opened(unsafe, "dotx").pkg.instantiate()
+        templates.instantiate(opened(unsafe, "dotx").pkg)
     basic = opened(document([(0, "規程")]), "docx")
     for unsafe_doc in [
         edit(fresh(basic), "reference", 1, "前回の表示", type="DATE"),

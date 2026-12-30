@@ -1,6 +1,7 @@
 """日本語の組版、ルビと行の折り返し。文字の単位は拡張書記素クラスタ。"""
 
 import re
+from copy import deepcopy
 from unicodedata import east_asian_width
 
 from lxml import etree as xml
@@ -240,3 +241,29 @@ def wrap(segments, options, width, *, step=0.0, vertical=False):
         used += item["advance"]
     if line or ended:
         yield line, "end"
+
+
+def visible(doc, i, p, mode="after"):
+
+    if set(doc.blocks.get(i, ())) - {"ruby", "sectPr", "tab", "br", "cr", "rPrChange", "pPrChange", "sdt"}:
+        return {}
+    if {"pPrChange", "rPrChange"} & set(doc.blocks.get(i, ())):
+        from packages.model.src.office_changes import decision
+
+        if mode == "markup":
+            return {}
+        p = deepcopy(p)
+        for change in list(p.iter("{*}rPrChange", "{*}pPrChange")):
+            decision(change, mode == "after", doc.ns)
+    data = []
+    for r in segments(doc, p):
+        data.append(r)
+        if len(data) > 200:
+            return {}
+    if "".join(n["text"] for n in data) != doc.lines[i]:
+        return {}
+    return {
+        "segments": data,
+        "layout": describe(w.effective(doc, p)),
+        "vertical": doc.section_index[i] in doc.vertical,
+    }

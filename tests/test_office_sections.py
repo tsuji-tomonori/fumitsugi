@@ -9,8 +9,8 @@ from pypdf import PdfReader
 from packages.model.src import office_sections as sections
 from packages.model.src import office_word as w
 from packages.model.src.office_create import document
-from packages.model.src.office_paper import format_number
 from packages.model.src.office_pdf import MM
+from packages.model.src.office_word import format_number
 from packages.model.src.office_workspace import opened
 from tests.office_fixtures import Client, edit, roundtrip, section_policy
 

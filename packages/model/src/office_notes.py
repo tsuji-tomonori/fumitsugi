@@ -5,12 +5,12 @@ from uuid import uuid4
 from lxml import etree as xml
 
 from packages.model.src.office_book import positions
+from packages.model.src.office_changes import AUTHOR, timestamp
 from packages.model.src.office_create import address, child, coords, quoted
 from packages.model.src.office_drawing import sub
 from packages.model.src.office_elements import WORKSHEET, choice, limited, ordered, part_name
 from packages.model.src.office_formula import qualifier, tokens
 from packages.model.src.office_package import PREFIX, SHEET, guard, q
-from packages.model.src.office_review import AUTHOR, timestamp
 from packages.model.src.office_rules import contains
 
 THREAD = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
@@ -303,7 +303,7 @@ def moved_formula(text, sheet, here, mapping):
 
 
 def move(book, sheet, target, value):
-    from packages.model.src.office_tables import formula_parts
+    from packages.model.src.office_formula import formula_parts
 
     grid = positions(target)
     row, col = coords(value)

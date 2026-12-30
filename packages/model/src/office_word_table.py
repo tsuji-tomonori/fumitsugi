@@ -6,10 +6,10 @@ from decimal import Decimal, InvalidOperation
 from lxml import etree as xml
 
 from packages.model.src import office_word as w
+from packages.model.src.office_changes import CHANGES
 from packages.model.src.office_create import bounds, child, word_child, word_text
 from packages.model.src.office_elements import choice, integer
 from packages.model.src.office_package import guard, local, q
-from packages.model.src.office_review import CHANGES
 
 TABLE = "tblStyle tblpPr tblOverlap bidiVisual tblStyleRowBandSize tblStyleColBandSize tblW jc tblCellSpacing tblInd tblBorders shd tblLayout tblCellMar tblLook tblCaption tblDescription tblPrChange".split()
 CELL = "cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark headers cellIns cellDel cellMerge tcPrChange".split()

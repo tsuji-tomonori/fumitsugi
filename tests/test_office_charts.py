@@ -6,8 +6,9 @@ from io import BytesIO
 from lxml import etree as xml
 from openpyxl import load_workbook
 
-from packages.model.src.office_chart import KINDS, chart_at, illustrations, reference_values
+from packages.model.src.office_chart import KINDS, chart_at, illustrations
 from packages.model.src.office_create import child, workbook
+from packages.model.src.office_drawing import reference_values
 from packages.model.src.office_package import local, q
 from packages.model.src.office_workspace import inspect, opened, project, status
 from tests.office_fixtures import chart_book, edit, files, modify, pivot_book, png, roundtrip, travel

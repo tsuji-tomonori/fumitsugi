@@ -6,8 +6,6 @@ from packages.model.src import office_external
 
 OPERATIONS = ("取込", "表示", "作成", "編集", "出力", "再取込")
 MODES = ("編集可能", "変更せず保持", "値・画像などに変換", "拒否", "未検証")
-REQUIRED = frozenset({"取込", "編集", "出力", "再取込"})
-TARGET = {"system": "Windows", "edition": "Microsoft 365", "language": "ja-JP"}
 DEPENDENCIES = {
     "externalLink": ("外部ブック", "参照式・外部リンク"),
     "connections": ("接続", "接続先・資格情報"),
@@ -63,50 +61,6 @@ KNOWN = {
     "webSettings": "表示設定",
 }
 NAME = {"xlsx": "Excel", "xltx": "Excel", "docx": "Word", "dotx": "Word"}
-
-
-def condition(issue, number):
-    if issue not in range(455, 483) or number not in {1, 2, 3}:
-        raise ValueError("Office の受入条件に該当しません。")
-    return f"PUB-{455 + (issue - 455) * 3 + number - 1:03d}"
-
-
-def identity(fmt, standard, part, operation, environment):
-    if operation not in OPERATIONS or standard not in ("Strict", "Transitional"):
-        raise ValueError("試験の操作と規格を指定してください。")
-    return dict(
-        format=fmt,
-        standard=standard,
-        application=NAME[fmt],
-        part=part,
-        operation=operation,
-        **{k: environment.get(k, "") for k in ("system", "edition", "build", "language")},
-    )
-
-
-def grade(key, samples):
-    if key["part"] not in KNOWN or not all(key.values()):
-        return "未検証"
-    rows = [
-        row
-        for row in samples
-        if all(row.get(k) == v for k, v in key.items() if k != "operation")
-        and row.get("source") == "実機"
-        and row.get("evidence")
-    ]
-    candidates = [r for r in rows if r["operation"] == key["operation"]]
-    if not candidates or any(row.get("success") is not True for row in rows):
-        return "未検証"
-    result = candidates[0].get("mode")
-    if result not in MODES or any(row.get("mode") != result for row in rows):
-        return "未検証"
-    trials: dict[tuple, set[str]] = {}
-    for row in rows:
-        trial = row["evidence"], row.get("id"), row.get("probe")
-        trials.setdefault(trial, set()).add(row["operation"])
-    if result == "編集可能" and not any(REQUIRED | {key["operation"]} <= seen for seen in trials.values()):
-        return "未検証"
-    return result
 
 
 def inventory(pkg):

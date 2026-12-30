@@ -6,8 +6,10 @@ from struct import unpack_from
 
 from lxml import etree as xml
 
-from packages.model.src.office_create import address, bounds, child
+from packages.model.src.office_book import positions
+from packages.model.src.office_create import address, bounds, child, quoted
 from packages.model.src.office_elements import WORKSHEET, choice, color, integer, limited, ordered, part_name
+from packages.model.src.office_formula import BLANK, Expression
 from packages.model.src.office_package import PREFIX, STRICT, local, q
 
 XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
@@ -235,3 +237,25 @@ def link_chart(book, root, area, name, identifier, chart_ns, options):
     graphic = sub(sub(frame, a, "graphic"), a, "graphicData", uri=chart_ns)
     sub(graphic, chart_ns, "chart").set(book.rid, identifier)
     child(node, "clientData")
+
+
+def absolute(source, area):
+    a, b, c, d = bounds(area, 20000)
+
+    def ref(i, j):
+        return "$" + address(i, j).rstrip("0123456789") + "$" + str(i)
+
+    return quoted(source) + ref(a, b) + (":" + ref(c, d) if a != c or b != d else "")
+
+
+def resolve(book, expr):
+    expr = book.names.get((None, expr.upper()), expr)
+    node = Expression(expr).parse()
+    if node[0] not in ("cell", "range") or node[1] not in book.sheets:
+        raise ValueError("系列の参照先が不明です。")
+    return node[1], node[2]
+
+
+def reference_values(book, expr):
+    sheet, area = resolve(book, expr)
+    return [book.values.get((sheet, cell), BLANK) for row in positions(area, 20000) for cell in row]

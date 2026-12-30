@@ -11,9 +11,12 @@ from packages.model.src.office_pivot_fields import (
     FILTER_ACTIONS,
     PIVOT_ORDER,
     columns,
+    configure_fields,
     day_value,
     metrics,
     prior_items,
+    read_data,
+    record,
     set_axis,
     timestamp,
 )
@@ -224,20 +227,14 @@ def configure(book, sheet, target, value, opts):
             idx = len(fields)
             extra(fields, tables, label, formula=value.removeprefix("="))
         metrics(book, fields, headers, idx)
-        from packages.model.src.office_pivot_fields import configure_fields
-
         configure_fields(book, pivot, dict(value=str(idx + 1), label="合計 " + label))
         return
     col = integer(opts["column"], 1, len(headers)) - 1
     previous = prior_items(fields, book.since1904)
     if action == "page":
         if not previous.get(col):
-            from packages.model.src.office_pivot import read_data
-
             _, rows = read_data(book, cache.find("{*}cacheSource/{*}worksheetSource"))
             previous[col] = list(dict.fromkeys(r[col] for r in rows))
-            from packages.model.src.office_pivot import record
-
             holder = ordered(fields[col], "sharedItems", ["sharedItems", "fieldGroup", "mpMap", "extLst"])
             for item in previous[col]:
                 record(holder, item)

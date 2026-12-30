@@ -6,7 +6,7 @@ from decimal import Decimal
 import regex
 from lxml import etree as xml
 
-from packages.model.src.office_create import word_text
+from packages.model.src.office_create import SPACE, child, word_text
 from packages.model.src.office_elements import dimension, ordered
 from packages.model.src.office_package import local, q
 
@@ -213,3 +213,96 @@ def selected(doc, p, index, selection, *, split=True, allow=()):
     if not items or offset != len(doc.lines[index]):
         raise ValueError("選択した文字列と元の段落が一致しません。")
     return items
+
+
+def run_text(run):
+    return "".join(n.text or "" for n in run.iterchildren("{*}t"))
+
+
+def edit_text(p, old, new):
+    if len(new) > 32767:
+        raise ValueError("長い段落を分割してください。")
+    if new == old:
+        return
+    start = 0
+    while start < min(len(old), len(new)) and old[start] == new[start]:
+        start += 1
+    end = len(old)
+    right = len(new)
+    while end > start and right > start and old[end - 1] == new[right - 1]:
+        end -= 1
+        right -= 1
+    if not old.isascii() or not new.isascii():
+        before = {n.end() for n in GRAPHEME.finditer(old)}
+        after = {n.end() for n in GRAPHEME.finditer(new)}
+        while start and (start not in before or start not in after):
+            start -= 1
+        while end < len(old) and ((end and end not in before) or (right and right not in after)):
+            end += 1
+            right += 1
+    nodes = p.findall("{*}r/{*}t")
+    if "".join(n.text or "" for n in nodes) != old:
+        raise ValueError("単純な文字列だけを選択してください。")
+    value = new[start:right]
+    if not nodes:
+        word_text(child(p, "r"), value)
+        return
+    offset = 0
+    inserted = False
+    for n in nodes:
+        original = n.text or ""
+        last = offset + len(original)
+        if (
+            last > start
+            and offset < end
+            or not inserted
+            and offset <= start <= last
+            and (start == end or start < last)
+        ):
+            prefix = original[: max(0, start - offset)]
+            suffix = original[max(0, end - offset) :]
+            n.text = prefix + ("" if inserted else value) + suffix
+            n.set(SPACE, "preserve")
+            inserted = True
+        offset = last
+
+
+def paragraph_range(region, total):
+    value = region.upper().replace("P", "")
+    start, sep, end = value.partition(":")
+    low = int(start)
+    high = int(end) if sep and end else total if sep else low
+    if not 1 <= low <= high <= total:
+        raise ValueError("実在する段落の範囲を指定してください。")
+    return range(low, high + 1)
+
+
+def format_number(page, style):
+    if style in {"lowerRoman", "upperRoman"} and 1 <= page < 4000:
+        text = ""
+        for amount, letter in (
+            (1000, "M"),
+            (900, "CM"),
+            (500, "D"),
+            (400, "CD"),
+            (100, "C"),
+            (90, "XC"),
+            (50, "L"),
+            (40, "XL"),
+            (10, "X"),
+            (9, "IX"),
+            (5, "V"),
+            (4, "IV"),
+            (1, "I"),
+        ):
+            text += letter * (page // amount)
+            page %= amount
+        return text if style == "upperRoman" else text.lower()
+    if style == "japaneseCounting" and 1 <= page < 10000:
+        result = ""
+        for value, sign in ((1000, "千"), (100, "百"), (10, "十"), (1, "")):
+            digit, page = divmod(page, value)
+            if digit:
+                result += ("" if digit == 1 and sign else "〇一二三四五六七八九"[digit]) + sign
+        return result
+    return str(page)

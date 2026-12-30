@@ -15,39 +15,8 @@ from packages.model.src import (
 from packages.model.src import (
     office_word as w,
 )
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_package import guard, local
-
-
-def format_number(page, style):
-    if style in {"lowerRoman", "upperRoman"} and 1 <= page < 4000:
-        text = ""
-        for amount, letter in (
-            (1000, "M"),
-            (900, "CM"),
-            (500, "D"),
-            (400, "CD"),
-            (100, "C"),
-            (90, "XC"),
-            (50, "L"),
-            (40, "XL"),
-            (10, "X"),
-            (9, "IX"),
-            (5, "V"),
-            (4, "IV"),
-            (1, "I"),
-        ):
-            text += letter * (page // amount)
-            page %= amount
-        return text if style == "upperRoman" else text.lower()
-    if style == "japaneseCounting" and 1 <= page < 10000:
-        result = ""
-        for value, sign in ((1000, "千"), (100, "百"), (10, "十"), (1, "")):
-            digit, page = divmod(page, value)
-            if digit:
-                result += ("" if digit == 1 and sign else "〇一二三四五六七八九"[digit]) + sign
-        return result
-    return str(page)
+from packages.model.src.office_word import paragraph_range
 
 
 def story_text(doc, p, page, pages, section_pages):
@@ -90,7 +59,7 @@ def finalize(doc, plans):
         for i in pages:
             plan = plans[i]
             pos = "first" if title and i == pages[0] else "even" if even and plan["number"] % 2 == 0 else "default"
-            num = format_number(plan["number"], sections.option(sect, "pgNumType", "fmt", "decimal"))
+            num = w.format_number(plan["number"], sections.option(sect, "pgNumType", "fmt", "decimal"))
             for kind in ("header", "footer"):
                 if (kind, pos) not in stories:
                     stories[kind, pos] = sections.linked(doc, index, kind, pos)
@@ -131,79 +100,6 @@ def line_height(props, glyphs, minimum, vertical):
             return max(1, int(line) / 20)
         height = max(height, int(line) / 20) if props.get("lineRule") == "atLeast" else height * int(line) / 240
     return max(height, minimum)
-
-
-def baseline(plan, x, top, size, text, style, *, limit=None):
-    if not text:
-        return
-    text = text.replace("\t", "　")
-    n = len(plan["lines"])
-    pdf.line(plan, x, top + size, size, text, limit=limit)
-    if style.get("b") or style.get("i") or style.get("color") or style.get("u"):
-        fmt = {k: style[k] for k in ("b", "i", "color", "u") if k in style}
-        plan["appearance"][str(n)] = fmt
-
-
-def render_items(page, glyphs, x, y, vertical, height):
-    if glyphs and "picture" in glyphs[0]:
-        width = glyphs[0]["advance"]
-        page["images"].append([x - width if vertical else x, y, width, height, glyphs[0]["picture"]])
-        return
-    previous = None
-    run = ""
-    start = x
-    end = x
-    for piece in glyphs:
-        style, text, size, advance = piece["style"], piece["text"], piece["size"], piece["advance"]
-        ruby = piece.get("ruby")
-        mark = style.get("em") not in {None, "none"}
-        if not vertical and not ruby and not mark and not style.get("combine") and not page.get("grid"):
-            if style != previous:
-                if previous is not None:
-                    baseline(
-                        page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start
-                    )
-                previous, run, start = style, "", end
-            run += text
-            end += advance
-            continue
-        if previous is not None:
-            baseline(page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start)
-            previous, run = None, ""
-        px = x - height + 2.2 if vertical else end
-        py = y if vertical else y + (height - size if mark or ruby else 3.2)
-        if style.get("combine"):
-            letters = w.characters(text)
-            mid = (len(letters) + 1) // 2
-            for j, half in enumerate((letters[:mid], letters[mid:])):
-                baseline(page, px, py + j * size / 2, max(5, size / 2), "".join(half), style, limit=size)
-        elif vertical and not style.get("vertical"):
-            for j, letter in enumerate(w.characters(text)):
-                baseline(page, px, py + j * size, size, letter, style)
-        else:
-            baseline(page, px, py, size, text, style, limit=advance)
-        if ruby:
-            small = max(5, size / 2)
-            if vertical:
-                for j, letter in enumerate(w.characters(ruby)):
-                    baseline(page, px + size + 0.5, py + j * small, small, letter, {})
-            else:
-                baseline(page, px, py - small - 0.5, small, ruby, {}, limit=advance)
-        if mark:
-            baseline(
-                page,
-                px + size + 0.5 if vertical else px,
-                py if vertical else py - 5,
-                5,
-                "○" if style.get("em") == "circle" else "・",
-                {},
-            )
-        if vertical:
-            y += advance
-        else:
-            end += advance
-    if previous is not None:
-        baseline(page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start)
 
 
 class Flow:
@@ -433,7 +329,7 @@ class Flow:
             self.line_count += 1
             if self.count_by and not self.vertical and not self.line_count % self.count_by:
                 pdf.line(self.page, x - 9, y + 10, 9, str(self.line_count), align="right")
-            render_items(self.page, glyphs, x, y, self.vertical, height)
+            pdf.render_items(self.page, glyphs, x, y, self.vertical, height)
             self.used += height
             if kind in {"page", "column"}:
                 self.next = kind

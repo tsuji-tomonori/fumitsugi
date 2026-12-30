@@ -2,9 +2,17 @@
 
 from lxml import etree as xml
 
-from packages.model.src.office_book import as_value, positions
-from packages.model.src.office_create import address, bounds, child, quoted
-from packages.model.src.office_drawing import current_position, drawing, link_chart, sub
+from packages.model.src.office_book import as_value
+from packages.model.src.office_create import address, bounds, child
+from packages.model.src.office_drawing import (
+    absolute,
+    current_position,
+    drawing,
+    link_chart,
+    reference_values,
+    resolve,
+    sub,
+)
 from packages.model.src.office_elements import (
     choice,
     color,
@@ -15,7 +23,7 @@ from packages.model.src.office_elements import (
     ordered,
     part_name,
 )
-from packages.model.src.office_formula import BLANK, Expression
+from packages.model.src.office_formula import BLANK
 from packages.model.src.office_package import CX, PREFIX, guard, local, q
 
 KINDS = {
@@ -40,15 +48,6 @@ CHARTS = {k + "Chart": k for k in ("bar", "line", "area", "pie", "doughnut", "sc
 STRUCTURE = "title autoTitleDeleted pivotFmts view3D floor sideWall backWall plotArea legend plotVisOnly dispBlanksAs showDLblsOverMax extLst".split()
 SERIES = "idx order tx spPr invertIfNegative pictureOptions marker explosion dPt dLbls trendline errBars cat val xVal yVal smooth bubbleSize bubble3D shape extLst".split()
 AXIS = "axId scaling delete axPos majorGridlines minorGridlines title numFmt majorTickMark minorTickMark tickLblPos spPr txPr crossAx crosses crossesAt crossBetween majorUnit minorUnit dispUnits extLst".split()
-
-
-def absolute(source, area):
-    a, b, c, d = bounds(area, 20000)
-
-    def ref(i, j):
-        return "$" + address(i, j).rstrip("0123456789") + "$" + str(i)
-
-    return quoted(source) + ref(a, b) + (":" + ref(c, d) if a != c or b != d else "")
 
 
 def source_columns(book, sheet, options):
@@ -323,19 +322,6 @@ def modify(book, sheet, target, value, opts):
                 raise ValueError("バブルの系列を指定してください。")
             formula = absolute(opts.get("source", sheet), opts[key])
             data_ref(item, tag, formula, tag == "cat")
-
-
-def resolve(book, expr):
-    expr = book.names.get((None, expr.upper()), expr)
-    node = Expression(expr).parse()
-    if node[0] not in ("cell", "range") or node[1] not in book.sheets:
-        raise ValueError("系列の参照先が不明です。")
-    return node[1], node[2]
-
-
-def reference_values(book, expr):
-    sheet, area = resolve(book, expr)
-    return [book.values.get((sheet, cell), BLANK) for row in positions(area, 20000) for cell in row]
 
 
 def pivot_data(book, tree):

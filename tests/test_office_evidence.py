@@ -140,8 +140,14 @@ def test_office_459_3_scope(tmp_path, expected_error, monkeypatch):
     """全84条件の実装・画面・操作と合否をたどり、対象版の実機検査が足りないときは未検証として完了を止める。"""
     from packages.tools.ci import office_report as report
     from packages.tools.ci.requirements import main as requirements
+    from tests import office_trials
     from tests.office_examples import CASES, OPERATORS, calculator, equivalent, evaluate
 
+    with expected_error(ValueError, match="実機検査の種類"):
+        office_trials.run(tmp_path, "未知の検査")
+    assert office_trials.identifiers(MEASURED, ["excel.json"]) == {
+        "excel.json": oracle.fingerprint((MEASURED / "excel.json").read_bytes())
+    }
     requirements(tmp_path)
     claims = json.loads((tmp_path / "requirements.json").read_text())
     data = report.write(tmp_path, claims)

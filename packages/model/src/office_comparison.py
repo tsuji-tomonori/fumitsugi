@@ -4,10 +4,10 @@ from difflib import SequenceMatcher
 
 from packages.model.src import office_tracking as track
 from packages.model.src import office_word as w
+from packages.model.src.office_changes import timestamp
 from packages.model.src.office_create import child, word_text
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_package import digest, guard, local, q
-from packages.model.src.office_review import timestamp
+from packages.model.src.office_word import paragraph_range
 
 
 def spans(before, after):

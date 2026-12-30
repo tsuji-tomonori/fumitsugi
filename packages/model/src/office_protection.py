@@ -7,10 +7,10 @@ from lxml import etree as xml
 from packages.model.src import office_sections as sections
 from packages.model.src import office_word as w
 from packages.model.src.office_create import word_child
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_elements import choice
 from packages.model.src.office_package import local, q, relation_file
 from packages.model.src.office_review import PARTS
+from packages.model.src.office_word import paragraph_range
 
 MODES = {
     "forms": "入力欄のみ",

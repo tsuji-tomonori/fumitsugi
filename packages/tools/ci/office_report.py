@@ -10,16 +10,19 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from packages.model.src.office_catalog import catalog as operations
-from packages.model.src.office_compatibility import MODES, OPERATIONS, TARGET, condition, grade, identity
+from packages.model.src.office_compatibility import KNOWN, MODES, NAME, OPERATIONS
 from packages.tools.ci.registry import catalog
 from packages.tools.design_docs import save
+
+REQUIRED = frozenset({"取込", "編集", "出力", "再取込"})
+TARGET = {"system": "Windows", "edition": "Microsoft 365", "language": "ja-JP"}
 
 ROOT = Path(__file__).resolve().parents[3]
 RECEIPTS = ROOT / "tests/office_evidence"
 OUTCOMES = ("合格", "不合格", "未測定")
 IMPLEMENTATION = {
     455: "compatibility package workspace",
-    456: "package external embedded",
+    456: "opc package external embedded sources",
     457: "workspace pdf",
     458: "package book document",
     459: "compatibility workspace",
@@ -38,10 +41,10 @@ IMPLEMENTATION = {
     472: "typography word",
     473: "japanese paper",
     474: "sections paper pdf",
-    475: "outline references index",
+    475: "outline references field_update index",
     476: "word_table table_text table_style table_paper",
     477: "media shapes word_chart",
-    478: "review tracking comparison",
+    478: "changes review tracking comparison",
     479: "footnotes bibliography equation math_picture",
     480: "search proof word_paste",
     481: "form protection template",
@@ -63,6 +66,50 @@ SUBSCRIPTIONS = {
     "O365ProPlusEEANoTeamsRetail",
     "O365BusinessEEANoTeamsRetail",
 }
+
+
+def condition(issue, number):
+    if issue not in range(455, 483) or number not in {1, 2, 3}:
+        raise ValueError("Office の受入条件に該当しません。")
+    return f"PUB-{455 + (issue - 455) * 3 + number - 1:03d}"
+
+
+def identity(fmt, standard, part, operation, environment):
+    if operation not in OPERATIONS or standard not in ("Strict", "Transitional"):
+        raise ValueError("試験の操作と規格を指定してください。")
+    return dict(
+        format=fmt,
+        standard=standard,
+        application=NAME[fmt],
+        part=part,
+        operation=operation,
+        **{k: environment.get(k, "") for k in ("system", "edition", "build", "language")},
+    )
+
+
+def grade(key, samples):
+    if key["part"] not in KNOWN or not all(key.values()):
+        return "未検証"
+    rows = [
+        row
+        for row in samples
+        if all(row.get(k) == v for k, v in key.items() if k != "operation")
+        and row.get("source") == "実機"
+        and row.get("evidence")
+    ]
+    candidates = [r for r in rows if r["operation"] == key["operation"]]
+    if not candidates or any(row.get("success") is not True for row in rows):
+        return "未検証"
+    result = candidates[0].get("mode")
+    if result not in MODES or any(row.get("mode") != result for row in rows):
+        return "未検証"
+    trials: dict[tuple, set[str]] = {}
+    for row in rows:
+        trial = row["evidence"], row.get("id"), row.get("probe")
+        trials.setdefault(trial, set()).add(row["operation"])
+    if result == "編集可能" and not any(REQUIRED | {key["operation"]} <= seen for seen in trials.values()):
+        return "未検証"
+    return result
 
 
 def inputs():
@@ -398,6 +445,7 @@ def write(out, requirements, root=RECEIPTS):
         "記録の保存先は tests/office_evidence です。実装と検体の測定時点が異なる場合は集計から外し、旧記録として明記します。",
         "実機試験は警告を有効にして通常モードで開きます。Open XML SDKの指摘は元の検体とExcelで再保存した検体ごとに部品・位置・種類を照合します。",
         "Windows日本語版の実測を追加するには、WSLで `python -m tests.office_trials 検証先 --sdk 検証用DLL` を実行します。検査にはOpen XML SDK 2.20.0、PDFの比較にはpdftoppmを使います。",
+        "負荷測定では `python -m tests.office_capacity 作業先` で合成検体を準備し、隔離したローカルの試験サーバーのポートを `FUMITSUGI_TEST_PORT` に設定して `node tests/local/office_input.cjs 作業先` を実行します。",
         "製品名は[Microsoftの製品ID一覧](https://learn.microsoft.com/en-us/microsoft-365/troubleshoot/installation/product-ids-supported-office-deployment-click-to-run)と照合します。テンプレートとStrictは通常形式と区別します。",
         "詳細は [操作・入力項目・実装・試験・実機の観測値と互換判定](office.json) を参照してください。",
         "",

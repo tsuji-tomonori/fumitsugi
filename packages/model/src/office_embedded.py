@@ -2,7 +2,7 @@
 
 import re
 
-from packages.model.src.office_package import LIMITS, STRICT, C, Package, R, guard, local, q
+from packages.model.src.office_opc import LIMITS, STRICT, C, R, guard, local, q
 
 MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SVG = "image/svg+xml"
@@ -48,7 +48,7 @@ def references(pkg, name, tree):
     return targets
 
 
-def verify(pkg):
+def verify(pkg, package_type):
     seen = set()
     for name, tree in pkg.trees.items():
         for drawing in tree.iter("{*}relIds"):
@@ -76,7 +76,7 @@ def verify(pkg):
         if path not in seen or len(owners) != 1:
             pkg.warn(path, "グラフ以外の埋め込みファイル", "拒否")
             continue
-        nested = Package(pkg.files[path], "xlsx")
+        nested = package_type(pkg.files[path], "xlsx")
         guard(pkg.start)
         size += sum(len(v) for v in nested.files.values())
         parts += len(nested.files)

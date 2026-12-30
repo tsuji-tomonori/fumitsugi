@@ -1,13 +1,16 @@
 """記入値と校閲の情報を持ち越さず、同じ定型部分から独立した申請書を作る。"""
 
+from copy import deepcopy
+
 from packages.model.src import office_form as form
 from packages.model.src import office_protection as protection
 from packages.model.src import office_sections, office_word
+from packages.model.src.office_changes import CHANGES
 from packages.model.src.office_create import custom_property, document
 from packages.model.src.office_document import Document
 from packages.model.src.office_elements import limited
-from packages.model.src.office_package import FORMATS, Package, digest, guard, local, q
-from packages.model.src.office_review import CHANGES, PARTS
+from packages.model.src.office_package import FORMATS, Package, archive, digest, guard, local, q, serialize
+from packages.model.src.office_review import PARTS
 
 TITLE = "FumitsugiTemplateTitle"
 VERSION = "FumitsugiTemplateVersion"
@@ -200,3 +203,17 @@ def inspection(doc, report):
         report.update(mode="拒否", original=False, guidance=str(exc))
     else:
         report.update(template=details["source"])
+
+
+def instantiate(pkg):
+    if pkg.format not in {"xltx", "dotx"} or pkg.locked or pkg.unknown or pkg.dirty:
+        raise ValueError("検査済みのひな型を指定してください。")
+    if not pkg.xlsx:
+        return prepare(Document(pkg), "docx")[0], "docx"
+    updated = "xlsx"
+    manifest = deepcopy(pkg.trees["[Content_Types].xml"])
+    for item in manifest:
+        if item.get("PartName") == "/" + pkg.main:
+            item.set("ContentType", FORMATS[updated])
+            return archive(pkg.files | {"[Content_Types].xml": serialize(manifest)}), updated
+    raise ValueError("ひな型の種類を確認してください。")

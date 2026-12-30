@@ -11,6 +11,7 @@ from packages.model.src.office_create import address, bounds, child, inline
 from packages.model.src.office_elements import WORKBOOK, integer, ordered, part_name
 from packages.model.src.office_formula import BLANK, number, string
 from packages.model.src.office_package import SHEET, guard, local, q
+from packages.model.src.office_pivot_fields import read_data, record
 from packages.model.src.office_styles import format_cells
 
 
@@ -32,36 +33,6 @@ def totals(values, method):
             result *= value
         return number(result)
     return number(sum(nums) if method == "sum" else min(nums) if method == "min" else max(nums))
-
-
-def read_data(book, source):
-    if source is None or source.getparent().get("type") != "worksheet":
-        raise ValueError("ローカルの明細だけで集計できます。")
-    if source.get("name") in book.tables:
-        sheet, area, _, total = book.tables[source.get("name")]
-    else:
-        sheet, area, total = source.get("sheet"), source.get("ref"), 0
-    if sheet not in book.sheets or not area:
-        raise ValueError("ピボットの集計元が見つかりません。")
-    grid = positions(area, 250000)
-    if len(grid) < 2 + total:
-        raise ValueError("集計する明細がありません。")
-    labels = [as_value(book.values.get((sheet, ref), BLANK)) for ref in grid[0]]
-    if not all(labels) or len(set(labels)) != len(labels):
-        raise ValueError("集計列の見出しを確認してください。")
-    rows = [[book.values.get((sheet, ref), BLANK) for ref in row] for row in grid[1 : len(grid) - total]]
-    return labels, rows
-
-
-def record(node, item):
-    kind, value = item
-    if kind == "blank":
-        return child(node, "m")
-    return child(
-        node,
-        {"boolean": "b", "text": "s", "number": "n", "date": "d", "error": "e"}[kind],
-        v=int(value) if kind == "boolean" else as_value(item),
-    )
 
 
 def cache_data(cache, records, headers, rows, group_columns, since1904):

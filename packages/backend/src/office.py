@@ -15,7 +15,7 @@ from packages.backend.src.errors import now, require
 from packages.backend.src.organization_changes import administrators
 from packages.backend.src.responses.common import Output
 from packages.backend.src.schemas import DocumentKey, JsonInteger, Text
-from packages.model.src import office_pdf
+from packages.model.src import office_pdf, office_template
 from packages.model.src import office_workspace as workspace
 from packages.model.src.office_catalog import catalog
 from packages.model.src.office_create import address, base_version, blank, coords
@@ -121,10 +121,14 @@ def compatible(row, generation, target):
     )
 
 
-def source_bytes(source, sheet=None, area=None):
+def decoded(source):
     require(source, 422, "ファイルを選んでください。")
-    raw = base64.b64decode(source.data, validate=True)
-    report, model = workspace.inspection(raw, source.name, sheet, area)
+    return base64.b64decode(source.data, validate=True)
+
+
+def source_bytes(source):
+    raw = decoded(source)
+    report, model = workspace.inspection(raw, source.name)
     return raw, report, model
 
 
@@ -136,7 +140,7 @@ def imported(body):
     require(body.consent and body.source.fingerprint == digest(raw), 409, "取込前の確認をやり直してください。")
     fmt = report["format"]
     if fmt in {"xltx", "dotx"}:
-        model = workspace.opened(*model.pkg.instantiate())
+        model = workspace.opened(*office_template.instantiate(model.pkg))
     return raw, fmt, model
 
 
@@ -247,7 +251,7 @@ def analyze(model, body):
     if change.kind == "convertTable":
         return workspace.office_table_text.dry_run(model, change.target, change.options, preview=True)
     if change.kind == "updateFields":
-        return workspace.office_references.reproduce(model, change.target, change.options, preview=True)
+        return workspace.office_field_update.reproduce(model, change.target, change.options, preview=True)
     if change.kind == "replace" and not model.pkg.xlsx:
         return model.replace(change.target, change.options["old"], change.value, change.options, preview=True)
     if change.kind == "markdown" and not model.pkg.xlsx:
@@ -270,7 +274,7 @@ def view(wiki, doc, row, body, model=None):
         model = versions.current(wiki, doc["id"], row)
     sheet, area = (body.sheet, body.area) if body.action in {"open", "edit"} else (None, None)
     if body.action == "edit" and isinstance(model, workspace.Document) and area:
-        from packages.model.src.office_document import paragraph_range
+        from packages.model.src.office_word import paragraph_range
 
         try:
             paragraph_range(area, len(model.lines))
@@ -432,7 +436,8 @@ def handle(wiki, key, body):
             result = download(wiki, doc, row, body)
         else:
             if action == "inspect":
-                result = {"report": source_bytes(body.source, body.sheet, body.area)[1]}
+                raw = decoded(body.source)
+                result = {"report": workspace.inspect(raw, body.source.name, body.sheet, body.area)}
             elif action == "sync":
                 result = {"history": row["history"][-10:]}
             elif action == "open":

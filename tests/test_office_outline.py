@@ -5,6 +5,7 @@ from io import BytesIO
 
 from docx import Document
 
+from packages.model.src import office_field_update
 from packages.model.src import office_index as index
 from packages.model.src import office_outline as outline
 from packages.model.src import office_references as refs
@@ -18,7 +19,7 @@ def labels(doc):
 
 
 def refresh(d, region="*", **opts):
-    check = refs.reproduce(d, region, opts, preview=True)
+    check = office_field_update.reproduce(d, region, opts, preview=True)
     return edit(d, "updateFields", region, cells=check["cells"], **opts)
 
 
@@ -72,7 +73,10 @@ def test_office_475_2_contents(client, expected_error):
     ]
     assert d.markers["Travel"] == 9 and d.lines[13] == "申請ページ2" and d.lines[14] == "番号第1章"
     assert d.view("15")["links"][0]["target"] == 9 and not d.view("15")["links"][1]["target"]
-    assert all(r["status"] in {"変更なし", "保持"} for r in refs.reproduce(d, "*", {}, preview=True)["fields"])
+    assert all(
+        r["status"] in {"変更なし", "保持"}
+        for r in office_field_update.reproduce(d, "*", {}, preview=True)["fields"]
+    )
     raw, info = project(d, None, "15")
     assert info["sections"][0]["text"] == "関連移動外部"
     assert not any(rel.is_external for rel in Document(BytesIO(raw)).part.rels.values())
@@ -186,7 +190,7 @@ def test_office_475_3_field_preview(client, expected_error):
     d = edit(d, "hyperlink", 6, "移動", url="#Rule")
     before = d.pkg.raw
     opts = {"date": "2026-12-30"}
-    proof = refs.reproduce(d, "*", opts, preview=True)
+    proof = office_field_update.reproduce(d, "*", opts, preview=True)
     assert proof["fields"][0]["locked"] and proof["fields"][0]["before"] == "初版"
     assert proof["fields"][0]["code"].startswith("DATE") and "ロック中" in proof["source"]
     assert d.pkg.save() == before

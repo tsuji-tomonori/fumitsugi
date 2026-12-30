@@ -17,7 +17,7 @@ from packages.model.src import (
 from packages.model.src.office_create import child, word_child, word_text
 from packages.model.src.office_elements import choice, integer, limited, ordered
 from packages.model.src.office_package import WORD, local, q
-from packages.model.src.office_paper import format_number
+from packages.model.src.office_word import format_number
 
 KINDS = {"footnote": "脚注", "endnote": "文末脚注"}
 METHOD = {

@@ -1,5 +1,5 @@
 {
-  "code": "fda35f0e6169b7ed846918b3e12404fdcab18ec6ee9a5407a87fc1894ea0d0fb",
+  "code": "252f86790aa47211ae7159c667d0a2d8ee133b02842dd7c54fb3395838b2298e",
   "kind": "実機",
   "observations": {
     "Excel": {
@@ -375,7 +375,7 @@
       0.1306623862918075
     ],
     "retries": 0,
-    "utc": "2026-12-30T03:15:27.8523154Z",
+    "utc": "2026-12-30T03:28:22.1133748Z",
     "version": "16.0.19127.21032"
   },
   "suite": "formulas",

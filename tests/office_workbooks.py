@@ -10,6 +10,7 @@ from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 
+from packages.model.src import office_template
 from packages.model.src.office_create import workbook
 from packages.model.src.office_package import SHEET, X, q
 from packages.model.src.office_styles import style_sheet
@@ -152,7 +153,7 @@ def secondary():
 
     current = edit(opened(workbook({"台帳": [[12]]}), "xlsx"), "cell", "B1", "=A1*2", type="formula")
     manual = modify(current.pkg.raw, "xl/workbook.xml", b"<calcPr ", b'<calcPr calcMode="manual" ')
-    base = opened(*opened(template(), "xltx").pkg.instantiate())
+    base = opened(*office_template.instantiate(opened(template(), "xltx").pkg))
     renamed = edit(named(), "sheet", "東京 駅", "東京'新 駅", action="rename")
     source = tables()
     target = "H1:I5"

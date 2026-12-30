@@ -609,3 +609,25 @@ class Calculator:
                 return result
         except (OverflowError, DecimalException, ZeroDivisionError) as exc:
             raise FormulaProblem("#NUM!", "数値の範囲を超えました。") from exc
+
+
+FORMULAS = tuple(
+    "{*}" + tag
+    for tag in (
+        "f",
+        "formula",
+        "formula1",
+        "formula2",
+        "definedName",
+        "calculatedColumnFormula",
+        "totalsRowFormula",
+    )
+)
+
+
+def formula_parts(book):
+    for path, root in book.pkg.trees.items():
+        for node in root.iter(*FORMULAS):
+            if node.text:
+                yield path, node, node.text
+        guard(book.pkg.start)

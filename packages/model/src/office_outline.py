@@ -7,9 +7,9 @@ from lxml import etree as xml
 
 from packages.model.src import office_word as w
 from packages.model.src.office_create import child, word_child
-from packages.model.src.office_document import paragraph_range
 from packages.model.src.office_elements import choice, integer, ordered, part_name
 from packages.model.src.office_package import WORD, guard, local, q
+from packages.model.src.office_word import paragraph_range
 
 KANA = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"
 FORMATS = {
@@ -142,7 +142,7 @@ def change(doc, target, opts):
 
 
 def convert(number, fmt):
-    from packages.model.src.office_paper import format_number
+    from packages.model.src.office_word import format_number
 
     if fmt in {"aiueo", "aiueoFullWidth", "upperLetter", "lowerLetter"}:
         letters = KANA if fmt.startswith("aiueo") else "ABCDEFGHIJKLMNOPQRSTUVWXYZ"

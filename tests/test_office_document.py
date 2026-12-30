@@ -64,7 +64,7 @@ def test_office_471_1_document_structure(client):
 def test_office_471_2_markdown(client, expected_error):
     """見出し・太字・斜体・取消線を原文と整形表示で往復し、書き出し時の欠落を位置別に示して、表や画像の参照の移動・削除を拒否する。"""
     from packages.model.src import office_references as refs
-    from packages.model.src.office_document import edit_text
+    from packages.model.src.office_word import edit_text
 
     plain = opened(document([(0, "用語")]), "docx")
     text = plain.paragraph(1)

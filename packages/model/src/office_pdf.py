@@ -9,6 +9,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen.canvas import Canvas
 
+from packages.model.src import office_word
 from packages.model.src.office_package import LIMITS, digest
 
 MM = 72 / 25.4
@@ -193,3 +194,76 @@ def download(preview, confirmed):
         raise ValueError("紙面を確認してから、同じ版のPDFを取得してください。")
     raw = render(preview["pages"])
     return {"file": {"name": "印刷用.pdf", "data": base64.b64encode(raw).decode(), "fingerprint": digest(raw)}}
+
+
+def baseline(plan, x, top, size, text, style, *, limit=None):
+    if not text:
+        return
+    text = text.replace("\t", "　")
+    n = len(plan["lines"])
+    line(plan, x, top + size, size, text, limit=limit)
+    if style.get("b") or style.get("i") or style.get("color") or style.get("u"):
+        fmt = {k: style[k] for k in ("b", "i", "color", "u") if k in style}
+        plan["appearance"][str(n)] = fmt
+
+
+def render_items(page, glyphs, x, y, vertical, height):
+    if glyphs and "picture" in glyphs[0]:
+        width = glyphs[0]["advance"]
+        page["images"].append([x - width if vertical else x, y, width, height, glyphs[0]["picture"]])
+        return
+    previous = None
+    run = ""
+    start = x
+    end = x
+    for piece in glyphs:
+        style, text, size, advance = piece["style"], piece["text"], piece["size"], piece["advance"]
+        ruby = piece.get("ruby")
+        mark = style.get("em") not in {None, "none"}
+        if not vertical and not ruby and not mark and not style.get("combine") and not page.get("grid"):
+            if style != previous:
+                if previous is not None:
+                    baseline(
+                        page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start
+                    )
+                previous, run, start = style, "", end
+            run += text
+            end += advance
+            continue
+        if previous is not None:
+            baseline(page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start)
+            previous, run = None, ""
+        px = x - height + 2.2 if vertical else end
+        py = y if vertical else y + (height - size if mark or ruby else 3.2)
+        if style.get("combine"):
+            letters = office_word.characters(text)
+            mid = (len(letters) + 1) // 2
+            for j, half in enumerate((letters[:mid], letters[mid:])):
+                baseline(page, px, py + j * size / 2, max(5, size / 2), "".join(half), style, limit=size)
+        elif vertical and not style.get("vertical"):
+            for j, letter in enumerate(office_word.characters(text)):
+                baseline(page, px, py + j * size, size, letter, style)
+        else:
+            baseline(page, px, py, size, text, style, limit=advance)
+        if ruby:
+            small = max(5, size / 2)
+            if vertical:
+                for j, letter in enumerate(office_word.characters(ruby)):
+                    baseline(page, px + size + 0.5, py + j * small, small, letter, {})
+            else:
+                baseline(page, px, py - small - 0.5, small, ruby, {}, limit=advance)
+        if mark:
+            baseline(
+                page,
+                px + size + 0.5 if vertical else px,
+                py if vertical else py - 5,
+                5,
+                "○" if style.get("em") == "circle" else "・",
+                {},
+            )
+        if vertical:
+            y += advance
+        else:
+            end += advance
+    if previous is not None:
+        baseline(page, start, y + 2.8, float(previous.get("size", 10.5)), run, previous, limit=end - start)

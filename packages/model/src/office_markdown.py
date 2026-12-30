@@ -4,8 +4,8 @@ import re
 
 from packages.model.src import office_word as word
 from packages.model.src.office_create import child, word_child, word_text
-from packages.model.src.office_document import edit_text, paragraph_range, run_text
 from packages.model.src.office_package import digest, guard, local
+from packages.model.src.office_word import edit_text, paragraph_range, run_text
 
 PARTS = {
     "header": "ヘッダー",
