@@ -587,3 +587,21 @@ class Governance:
         if recorded:
             self.decision(decision_key, row, reason, event)
         return self.db.put("access", row)
+
+    def revision_metadata(self, previous_rev, values):
+        existing = previous_rev.get("metadata", [])
+        metadata = values.get("metadata")
+        if metadata is None:
+            metadata = existing
+        else:
+            allowed = {g["id"] for g in self.groups() if g["kind"] not in BUILTINS}
+            require(set(metadata) <= allowed, 422, "表示できるメタデータの値を選択してください。")
+            metadata = [*metadata, *(key for key in existing if key not in allowed)]
+        return list(dict.fromkeys(metadata))
+
+    def publication_plan(self, doc):
+        names = {group["id"]: group["name"] for group in self.groups()}
+        return [
+            ROLES.get(step) or (step[7:] if step.startswith("person/") else names.get(step, "指定組織のリーダー"))
+            for step in map(graph.assignee, self.steps(doc, applicant=self.me))
+        ]

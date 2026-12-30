@@ -2,7 +2,7 @@
 
 from difflib import SequenceMatcher
 
-from packages.backend.src import native_review, spreadsheet
+from packages.backend.src import native_review, office_versions, spreadsheet
 
 
 def comparison(wiki, doc, revision, body):
@@ -22,6 +22,7 @@ def comparison(wiki, doc, revision, body):
             if old.get("spreadsheet_digest")
             else wiki.objects.read(old_id)
         )
+        office_versions.verify(old_body, old)
         native_before = spreadsheet.read_revision_data(old_body, doc["id"], old.get("spreadsheet_digest"))
         before = lines(old["title"], old_body["sections"])
         native_review.verify_derivation(native_before, old_body, old)

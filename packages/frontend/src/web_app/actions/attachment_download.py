@@ -1,5 +1,6 @@
 """表示中の版に固定した添付の取得と画面への通知。"""
 
+import base64
 from urllib.parse import quote
 
 UNAVAILABLE = "この添付を取得できません。文書一覧から開き直してください。"
@@ -24,3 +25,12 @@ async def transfer_attachment(request, notify, save, key, name, work, revision, 
         ) from exc
     save(name, data)
     notify(f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。")
+
+
+def save_attachment(name, data):
+    from js import document
+
+    anchor = document.createElement("a")
+    anchor.download = name
+    anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
+    anchor.click()

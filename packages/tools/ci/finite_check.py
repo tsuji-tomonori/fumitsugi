@@ -27,7 +27,7 @@ FLOOR = {
     "approval_graph_layers": (None, 10064, 774, 18),
     "decision_race": (None, 7, 3, 2),
     "document_authorization": (None, 7, 5, 4),
-    "publication": (10, 22117, 4400, 11),
+    "publication": (10, 488557, 78656, 11),
     "storage_governance": (5, 91561, 11510, 6),
     "storage_records": (6, 39201, 5783, 7),
     "suspension": (10, 79424, 10523, 11),

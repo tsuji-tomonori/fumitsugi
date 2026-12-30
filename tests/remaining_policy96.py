@@ -259,6 +259,7 @@ def request(actor, op, snapshot=None):
             {"email": "invited@example.test", "name": "新規", "display_name": "新規利用者"},
         ),
         "document_create": ("POST", "/api/documents", SETTINGS | {"expected": 0}),
+        "office_sync": ("POST", path + "/office", {"action": "sync"}),
         "revision": (
             "POST",
             path + "/revisions",
@@ -357,6 +358,8 @@ def observe(actor, op, status, body):
         assert body["id"] == "invited96"
     if op == "document_create":
         assert body["owner"] == actor and body["published"] is None
+    if op == "office_sync":
+        assert body == {"action": "sync", "generation": 0, "history": [], "people": []}
     if op == "revision":
         assert body["published"] == REV and body["draft"] and body["sequence"] == 3
     if op == "withdraw":

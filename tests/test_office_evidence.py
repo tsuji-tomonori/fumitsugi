@@ -1,0 +1,203 @@
+import json
+from datetime import datetime
+from pathlib import Path
+
+from packages.model.src.office_workspace import opened
+from tests import office_journeys as journeys
+from tests import office_oracle as oracle
+from tests.office_corruption import corrupt, regulation
+from tests.office_fixtures import Client, edit, pivot_book
+
+MEASURED = Path("tests/office_evidence")
+
+
+def test_office_459_1_business_journeys(client):
+    """旅費台帳と規程を無編集で戻し、部分編集後の承認版と新規作成した版をOfficeで再編集して取り込める。"""
+    doc = edit(opened(regulation(), "docx"), "comment", "4", "期限の見直し")
+    proposed = edit(doc, "propose", "4", "5営業日", old="3営業日")
+    for source, fmt in [(pivot_book().pkg.raw, "xlsx"), (proposed.pkg.raw, "docx")]:
+        clean, raw, report = journeys.prepare(Client(client, approval=True), source, fmt)
+        assert clean != raw and report["partial"]["fixed"] < report["unmodified"]["fixed"]
+    receipt = json.loads((MEASURED / "journeys.json").read_text())
+    assert receipt["kind"] == "実機" and receipt["system"] == "Windows"
+    data = receipt["observations"]
+    proof = data["review"]
+    for name in ["source", "unmodified", "review", "created"]:
+        row = data[name]
+        assert datetime.fromisoformat(row["utc"]).tzinfo and row["version"] and row["product"]
+        assert row["excelFont"] and row["wordFont"] and row["language"] == "ja-jp"
+        assert row["Word"]["language"] == row["Excel"]["language"] == 1041
+        assert row["Word"]["build"] and row["Excel"]["build"]
+        if name != "source":
+            assert {r["mode"] for r in row["normalOpen"]} == {"xlNormalLoad", "OpenAndRepair=False"}
+            assert not any(r["readOnly"] for r in row["normalOpen"])
+    assert len(set(data["files"].values())) == 12 and all(
+        len(bytes.fromhex(x)) == 32 for x in data["files"].values()
+    )
+    assert data["source"]["initial"] == [6500, 3500, 6500] and data["source"]["changes"] == [2, 1, 1, 1]
+    assert data["unmodified"]["originalBook"] == [6500, 1, 1] and data["unmodified"]["originalPolicy"] == [4, 2, 1]
+    assert proof["beforeRefresh"] == [7000, 7000] and proof["afterRefresh"] == [7000, 4000, 7000, 7000]
+    assert proof["chartFormula"] and proof["chart"] == [4000, 3000] and proof["restored"] == [6500, 6500, 3500]
+    assert (
+        proof["pivotTables"] == 2
+        and proof["pivotCaches"] == 1
+        and data["xlsx"]["reimport"]["pivot"] == [6500, 6500]
+    )
+    assert proof["wordPages"] == proof["finalPages"] == 4 and proof["wordUpdated"] and proof["wordAccepted"]
+    assert (
+        proof["wordComments"] == 2 and proof["wordReplies"] == proof["wordFootnotes"] == proof["wordImages"] == 1
+    )
+    assert proof["wordSections"] == 3 and proof["wordRevisions"] == 0
+    assert data["docx"]["reimport"]["toc"] == {"申請期限": 3, "別表": 4, "補足": 4}
+    assert data["created"]["excelBefore"] == [3, 3000] and data["created"]["excelAfter"] == [4, 4000, 500]
+    assert data["created"]["wordAfter"] == [2, 1, 1] and data["reverse"]["accepted"] == 2
+    assert data["reverse"]["values"] == [4000, 500]
+
+
+def test_office_459_2_oracle():
+    """式の値化、型・キャッシュ・図・参照先・番号・コメント・改ページの欠損を個別に位置まで判別できる。"""
+    from tests.office_feature_checks import check_word
+
+    measured = json.loads((MEASURED / "word.json").read_text())["observations"]
+    assert list(check_word(measured)) == measured["checks"]
+    assert len(measured["checks"]) == 32 and all(row["success"] for row in measured["checks"])
+    assert len(measured["files"]) == 50
+    assert measured["printComparison"]["countsMatch"]
+    assert measured["printComparison"]["pdfPages"] == {"japanese": 2, "section": 4, "form": 3}
+    book = edit(pivot_book(), "cell", "C4", 4, type="number").pkg.raw
+    assert not oracle.book(book, 4)
+    for fault, where in {
+        "value": "式/明細!E4",
+        "cache": "ピボットキャッシュ/明細!C4",
+        "picture": "図/xl/drawings/drawing1.xml#1",
+        "type": "型/明細!E4",
+        "relation": "関連先/xl/drawings/_rels/drawing1.xml.rels#rId1",
+    }.items():
+        assert oracle.book(corrupt(book, fault), 4) == [where]
+    doc = edit(opened(regulation(), "docx"), "numbering", "3", headings="1")
+    doc = edit(doc, "comment", "4", "期限の見直し")
+    doc = edit(doc, "propose", "4", "5営業日", old="3営業日")
+    doc = edit(doc, "reply", "0", "採用")
+    raw = edit(doc, "accept", "*").pkg.raw
+    expected = oracle.policy(raw)
+    assert not oracle.policy_changes(expected, raw)
+    for fault, where in {
+        "number": "段落番号/word/document.xml/P3/ilvl",
+        "comment": "コメント/word/comments.xml#0",
+        "pages": "改ページ/word/document.xml/P2",
+    }.items():
+        assert oracle.policy_changes(expected, corrupt(raw, fault)) == [where]
+    receipt = json.loads((MEASURED / "journeys.json").read_text())["observations"]
+    sdk = receipt["sdk"]["validations"]
+    source = sdk["source.xlsx"]
+    assert sdk.keys() == receipt["files"].keys() and source["count"] == 2
+    assert {r["id"] for r in source["locations"]} == {
+        "Sch_UndeclaredAttribute",
+        "Sch_InvalidElementContentExpectingComplex",
+    }
+    for row in source["locations"]:
+        assert (
+            row["part"] == "/xl/charts/chart1.xml"
+            and row["position"] == "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+        )
+    for name, entry in sdk.items():
+        if name in {"source.xlsx", "unchanged.xlsx", "edited.xlsx", "returned.xlsx"}:
+            assert entry == source
+        else:
+            assert entry["count"] == 0
+
+
+def test_office_459_3_scope(tmp_path, expected_error, monkeypatch):
+    """全84条件の実装・画面・操作と合否をたどり、対象版の実機検査が足りないときは未検証として完了を止める。"""
+    from packages.tools.ci import office_report as report
+    from packages.tools.ci.requirements import main as requirements
+    from tests.office_examples import CASES, OPERATORS, calculator, equivalent, evaluate
+
+    requirements(tmp_path)
+    claims = json.loads((tmp_path / "requirements.json").read_text())
+    data = report.write(tmp_path, claims)
+    assert (tmp_path / "office.json").is_file() and "未検証" in (tmp_path / "office.md").read_text()
+    assert len(data["rows"]) == 84 and not data["complete"]
+    assert data["totals"]["ci"]["未測定"] == data["totals"]["target"]["分母"] == 84
+    assert all(row["guide"] or row["outside"] for row in data["rows"])
+    assert all(row["commands"] for row in data["rows"] if row["issue"] >= 461)
+    assert data["totals"]["target"]["未測定"] == 84
+    for row in data["rows"]:
+        if row["issue"] == 463 and row["ac"] == 1:
+            assert row["desktop"] == ("不合格" if any(r["usable"] for r in row["observations"]) else "未測定")
+    observed = json.loads((MEASURED / "formulas.json").read_text())["observations"]
+    assert observed["expressions"] == list(CASES) and observed["operators"] == len(OPERATORS)
+    calc = calculator()
+    for i, (expr, value) in enumerate(zip(CASES, observed["results"], strict=True), 1):
+        actual = evaluate(calc, expr)
+        if i in observed["matched"]:
+            assert equivalent(value, actual)
+        else:
+            assert dict(index=i, formula=expr, app=actual, excel=value) in observed["different"]
+    assert len(observed["matched"]) == 96 and len(observed["different"]) == 6
+    assert {entry["excel"] for entry in observed["different"]} == {"#NAME?"}
+    assert {entry["formula"].split("(")[0] for entry in observed["different"]} == {
+        "XLOOKUP",
+        "XMATCH",
+        "TEXTSPLIT",
+        "TEXTBEFORE",
+        "TEXTAFTER",
+    }
+    absent = tmp_path / "absent"
+    absent.mkdir()
+    empty = report.assemble(claims, {}, absent)
+    assert empty["totals"]["desktop"]["未測定"] == 84 and not empty["complete"]
+    test = data["rows"][0]["test"]
+
+    def case(node, status):
+        return f'<testcase><properties><property name="nodeid" value="{node}" /></properties>{status}</testcase>'
+
+    path = tmp_path / "tests.xml"
+    path.write_text(
+        "<testsuite><testcase/>"
+        + case(test + "[1]", "<failure/>")
+        + case(test + "[2]", "")
+        + case("a", "<skipped/>")
+        + case("b", "<error/>")
+        + case("c", "")
+        + "</testsuite>"
+    )
+    assert report.junit(path) == {test: "不合格", "a": "未測定", "b": "不合格", "c": "合格"}
+    desktop = dict(
+        product="Microsoft 365",
+        language="ja-JP",
+        version="仮の版",
+        utc="2026-12-01T00:00:00Z",
+        Word=dict(build=1, language=1041),
+        wordFont="游明朝",
+    )
+    probe = dict(
+        issue=471,
+        ac=1,
+        format="docx",
+        standard="Transitional",
+        parts=["officeDocument", "新部品"],
+        operations=["取込", "編集", "出力", "再取込"],
+        name="検体",
+        success=True,
+        mode="編集可能",
+        complete=True,
+    )
+    receipt = dict(
+        kind="実機",
+        system="Windows",
+        suite="fixture",
+        code=report.inputs(),
+        observations=dict(desktop=desktop, checks=[probe], files={"fixture": "識別子"}),
+    )
+    for kind, valid in (("実機", True), ("代替ソフト", False), ("エミュレーション", False)):
+        (absent / "sample.json").write_text(json.dumps(receipt | {"kind": kind}))
+        records, samples = report.measurements(absent)
+        assert records[0]["target"] is valid and samples[1]["grade"] == "未検証"
+        assert (samples[0]["grade"] == "編集可能") is valid
+        assert report.outcome(records, True) == ("合格" if valid else "未測定")
+    (absent / "sample.json").write_text(json.dumps(receipt | {"code": "旧版"}))
+    assert report.outcome(report.measurements(absent)[0], True) == "未測定"
+    monkeypatch.setitem(report.IMPLEMENTATION, 455, "missing")
+    with expected_error(ValueError, match="実装"):
+        report.assemble(claims, {}, absent)

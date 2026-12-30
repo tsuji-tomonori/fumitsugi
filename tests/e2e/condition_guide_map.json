@@ -6301,6 +6301,1766 @@
       "screen_gap": "操作ごとの画面は表計算の専用索引に掲載。",
       "guide_gap": "手順を表計算の専用索引に掲載。",
       "scope": "表計算の画面は専用ブラウザーで検証。配備状態は同じ版の本番確認で照合。"
+    },
+    "PUB-473": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "セルに数式を入力して再計算する"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-456": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "取り込む前に形式と保持できない部品を確認する"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-470": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "競合を解消して手元の値を保存する"
+        ]
+      ],
+      "screens": [
+        "454-office-conflict"
+      ],
+      "guide": [
+        "454-office-conflict"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-conflict]"
+        ]
+      ]
+    },
+    "PUB-524": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "コメントに返信し、変更を確認して採用する"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-462": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "選択範囲の抜粋から申請版と配布物を作る"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-visible-only]"
+        ]
+      ]
+    },
+    "PUB-455": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "形式、規格、部品、操作、実機の製品・ビルド・言語を区別し、合成試験だけや新しい部品は未検証と表示する"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-457": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "未検証の拡張がある部品と計算できないセルを件数・位置付きで検出し、無編集の再取得で原本と関連先を保ち、整合しない編集を止める"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-458": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "部品名と型、関連元と参照先、展開量、件数、深さ、圧縮率と処理期限の検査で壊れた原本や上限超過の確定を防ぐ"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-459": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "実行部品、署名、外部テンプレート、リンク画像、分割した外部フィールドとデータ接続を実行も取得もせずに拒否し、保護された原本を維持する"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-461": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "原本、編集用の出力と公開した配布物を区別し、読者が編集用の直リンクや過去の版を指定しても取得できない"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-published]"
+        ]
+      ]
+    },
+    "PUB-460": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "確定前の検査と再試行でも外部参照や壊れた部品を拒否し、取消や失敗の後も原本と直前の下書きを取得できる"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-463": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "承認待ち・差し戻し中は旧版だけを検索、引用、配布し、承認で申請時の値へ切り替え、失効後の取得を拒否し、旧版を復元できる"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-published]"
+        ]
+      ]
+    },
+    "PUB-471": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "別タブの再送で版を増やさず、他の編集者の確定を取り消せず、手元で再編集したファイルの基準版がずれた場合は再取込を止める"
+        ]
+      ],
+      "screens": [
+        "454-office-conflict"
+      ],
+      "guide": [
+        "454-office-conflict"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-retry-once]"
+        ]
+      ]
+    },
+    "PUB-472": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "申請後に共同下書きを編集しても申請版は変わらず、担当者から外れると再同期、入力、プレビュー、原本と編集用の取得が止まる"
+        ]
+      ],
+      "screens": [
+        "454-office-conflict"
+      ],
+      "guide": [
+        "454-office-conflict"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-conflict]"
+        ]
+      ]
+    },
+    "PUB-476": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Excelの演算順序、空欄と空文字、数値文字列、真偽値、有効桁、比較、丸めとエラーの伝播を同じ入力で照合できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-477": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "1900年と1904年の方式、架空の日付を含む59〜61、時刻、経過時間、和暦と先頭ゼロを含む長い識別子を区別できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-478": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "手動計算・揮発性関数・循環・反復計算と保存値を区別し、古い計算結果の申請を防いで再計算を明示的に確定できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-479": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "既存41関数と追加の積和・条件付き集計・検索・文字・日付・統計・財務関数を引数数や検索方向とともに検査し、未検証の候補を区別できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-480": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "動的配列、配列定数、暗黙の交差、スピル参照と共有式を保持し、展開先の衝突を示して解消後に再展開できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-481": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "名前とLET・LAMBDAを展開し、未知の関数、未確定の外部式や再帰上限をゼロや空欄に置き換えず、編集前の式を残せる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-474": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "移動・改名・複製・削除前に参照元を確認し、空白や引用符を含む名前、内部リンクと、同名のブック定義・シート定義を区別できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-475": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "共有文字列の部分書式・ふりがなと空白・書式だけのセルを残し、全シート取得の権限がない編集者には公開範囲の配布を案内する"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-482": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "正負・ゼロ・文字の書式、通貨、和暦、分数、指数、テーマ色と濃淡、基準書式、斜線、結合、縦書き・折返し・縮小を選択範囲で変更できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-483": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "入力時の案内、拒否・警告を編集し、範囲や名前を使う規則と、相対式・重複・上位・色尺度・バー・アイコンの優先順位と停止条件を再現できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-484": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "保護シートのロックされた合計と非表示の式を守り、許されたセル入力だけを反映し、ブック構造・操作制限と文継の認可を区別できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-485": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "テーブルの作成・改名・列名変更・明細の追記と削除で、集計行、計算列、当該行、見出し、データ、総計と別シートの参照を更新できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-486": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "値・色・年月日・上位下位・空白で絞り、手動非表示との違いを守りながら、複数列の並べ替え、重複削除と区切り位置を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-487": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Excelから文字・式・書式と結合を区別して貼り付け、演算・空白無視・転置・連続入力・候補と可視セル選択を使い、一括操作を取り消して再実行できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-488": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "同じテーブルを参照する二つの集計を一つのキャッシュで更新し、元範囲・行列・小計・総計・集計方法・並びと展開状態を編集できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-489": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "年月と整数でグループ化し、比率・累計・式・表示形式・レポート抽出・スライサー・タイムラインと連動先を変更し、可視明細を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-490": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "明細の追記と削除で共有キャッシュを再構成し、再集計できない保存値を区別して、配布には選んだ集計値だけを残す"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-491": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "縦横棒・積み上げ・折れ線・面・円・散布図・複合と第2軸・ドーナツ・バブル・ヒストグラム・ウォーターフォールを系列付きで作成し、スパークラインを編集できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-492": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "タイトル・系列・色・軸と単位・凡例・空欄・ラベル・近似曲線・誤差範囲を編集し、明細の追記と再集計で参照式とキャッシュを更新してピボットとの接続を維持できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-493": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "画像・図形とテキストボックスの重なり・移動・固定先・文字・代替テキストを保存し、未対応の図は変換前に確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-494": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "シート別に用紙・向き・余白・倍率とページ数・複数範囲・繰り返し見出し・改ページ・中央配置・枠線とページ番号を設定できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-495": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "メモ・スレッド・返信と解決状態を別に保ち、行と列の移動や内部リンクを追跡し、削除前に影響を知らせて外部リンクへの接続を拒否する"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-496": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "A4縦2ページと横1ページのプレビューとPDFで、改ページ・繰り返し見出し・全明細を確認し、権限を再確認して公開部分だけを取得できる"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-497": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "接続を開かずに外部ブック・クエリ・モデルの関係とメジャー・外部集計・アドインの出力先と更新状態を調べ、資格情報を非表示にする"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-498": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "接続付きの原本を保存せずに指定範囲内の可視の数値・真偽値だけを表示し、ローカル表の手動差し替えで式の実行やキャッシュの持ち込みを防ぐ"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-499": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "結合・追加・列選択・型変換・抽出・集計をプレビューして再適用し、更新時刻と影響範囲を照合して外部手順と変更後の古い確認を拒否する"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-500": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "数量4で2,000円を求め、標準と増加のシナリオを往復して1変数・2変数の感度表で入力を維持し、無解・計算回数超過なら保存しない"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-501": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "シートをまたいで数式表示、段階評価、参照元・先とウォッチを切り替え、循環・エラーを検出して解決するまで前の保存値を保つ"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-502": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "同じxltxから2文書に独立したブックを作り、名前・入力規則・保護・式・印刷設定と原本の不変性を照合する"
+        ]
+      ],
+      "screens": [
+        "454-office-book"
+      ],
+      "guide": [
+        "454-office-book"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-calculation]"
+        ]
+      ]
+    },
+    "PUB-503": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "既存Markdownと添付を変更せずにWordを別の下書きで作成・取込し、節・表・画像・スタイル・番号・校閲と部品の関連先を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-504": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "見出し・太字・斜体・取消線を原文と整形表示で往復し、書き出し時の欠落を位置別に示して、表や画像の参照の移動・削除を拒否する"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-505": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "原本と無変更の保存は同一で、単語の編集では本文以外の全部品を保ち、未知の依存や保存失敗の後も直前の版に戻せる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-506": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文字範囲に和欧フォント・サイズ・色・太字・斜体・下線・取り消し線・上下付き・マーカー・間隔・網掛け・罫線を設定し、混在を確認してコピー・解除できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-507": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "段落の配置・左右インデント・字下げとぶら下げ・前後間隔・固定と倍数の行間・タブとリーダーを指定し、本文を変えずに設定を再利用できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-508": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "標準と見出し1〜9を使い、基準と次のスタイル・テーマ・文字と段落の書式を継承して、一括変更・解除・取り消し後も直接指定を保つ"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-509": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "和欧と数字の間隔、禁則・ぶら下げ、英単語の途中の折返し、文字幅と字数・行数のグリッドを指定し、PDF代替書体と改行の差を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-510": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "縦書きと横書き、縦中横・ルビ・圏点・組み文字をWordの部品に保ち、異体字・絵文字・結合文字を文字単位で処理する"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-511": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "再変換で結合文字を置き換え、親文字とルビをまとめて更新し、取り消しと再実行で対応を復元できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-512": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "ページ表示と連続表示に使う節別の用紙・縦横・余白・綴じ代・見開き・段組みと6種類の区切りを指定できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-513": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "奇偶・先頭別のヘッダーとフッターを連動・解除し、番号形式と開始・総数、行番号、透かしと罫線を切り替えられる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-514": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "見出しと次段落、段落の分割禁止、孤立行を紙面に反映し、印刷プレビューと同一の範囲・位置・ページ数でPDFを取得できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-515": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "箇条書き、途中再開・継続と多段階番号を作成し、見出しと階層を変更しても第1章・第1条・(1)・アの対応を保つ"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-516": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "章を移動・複製し、見出し・ブックマーク・内部と外部のリンク、目次・図表番号と索引・相互参照の本文とページを更新できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-517": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "更新前に命令・ロック・参照切れと差分を確認し、同じ版だけに適用する。承認版を開いても日付・ページ・番号と対象段落が変わらない"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-518": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Word表の行列を挿入・移動・削除し、結合と分割、表の連結、入れ子と文字列への変換で失う書式・位置を事前に確かめられる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-519": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表スタイルと回り込み、固定・自動・均等な列幅、行高、セルの配置と余白・文字方向・辺別の線種、色、網掛けを個別に変更できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-520": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "見出し2行と縦横結合を3ページで繰り返し、行の分割可否、入れ子・段落、並べ替えと行追加後の計算フィールドを保持する"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-521": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "行内・四角・外周・上下・背面・前面で画像の差し替えとトリミング、縦横比、回転、説明を編集し、改ページ後のアンカーと固定位置を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-522": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "図形・矢印を整列してグループ化し、接続先と図形内の文字書式、重なり順を変更し、SmartArt・WordArt・静的SVGの保持範囲を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-523": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Wordのグラフと埋め込み元を同じ版で更新し、内部ブックの権限を確認して静止画と編集用を選び、外部自動更新と配布先への流出を防ぐ"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-525": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "挿入・削除・移動・書式・表の履歴を変更前・変更後・見え消しで確認し、作成者・種類と範囲で絞って一部を保留できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-526": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "複数人から受け取った版の差分を照合し、重なる提案と認証者を区別して統合し、未処理の指摘と変更を申請前に確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-527": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "節ごとの脚注と文末脚注を移動・変換して番号と相互参照を更新し、連番、区切り線、注の本文と削除対象を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-528": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文書内の引用タグごとに著者・題名・出版年・引用ページを管理し、出典の更新・重複と解除を各引用と文献一覧に反映できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-529": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "分数・上下付き・根号・総和・積分・行列・ギリシャ文字の数式を部品のまま編集し、画像化で失う再編集性と変換後の画像を事前に確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-530": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "本文・段落範囲で全半角、かな、英字大小、ワイルドカード、書式、タブや行と段落の区切りを指定し、一致件数を確認して一括置換と取り消しができる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-531": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文字数・語数・ページ数と編集記号を確認し、本文を外部に送らず誤字・重複・表記ゆれ・用語辞書の候補を無視、個別修正、再確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-532": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Wordの貼り付けを元書式・貼付先書式・文字のみから選び、キーとタッチで操作し、拡大・読み上げと見出し階層、代替テキスト、表見出しの点検ができる"
+        ]
+      ],
+      "screens": [
+        "454-office-review"
+      ],
+      "guide": [
+        "454-office-review"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-accepted]"
+        ]
+      ]
+    },
+    "PUB-533": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文継の申請書やDOTXの表紙、定型文、ヘッダー、スタイル、文書情報と版番号を引き継ぎ、記入値・画像・作成者・履歴を残さず新規文書を別々に作れる"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-534": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "テキスト、リッチテキスト、チェック、日付、選択、画像、繰り返しの入力欄を作成して、識別子、初期表示、候補、ロック、必須とエラーを確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-535": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "記入・校閲・読み取りの制限と例外範囲を維持し、不明な制限の解除を拒み、記入後の差し戻しと再提出でも原本と旧公開版を再現できる"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-536": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文継の表とExcelの公開版、手元のExcel・CSVから見える列を対応付け、抽出・整列・重複・空欄と郵便番号の先頭ゼロ、日付・金額の表示を確認できる"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-published]"
+        ]
+      ]
+    },
+    "PUB-537": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "案内状・封筒・ラベルの配置、宛名・敬称・条件分岐を指定して、ひな形にはWordフィールドを残し、完成版から接続先・別の宛先・不要な列を除外できる"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-published]"
+        ]
+      ]
+    },
+    "PUB-538": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "選択した3件の対象とページを確認し、DOCX・PDFを一括または個別に取得でき、再実行は重複せず、権限取消・途中失敗時は未完成の成果物を取得できない"
+        ]
+      ],
+      "screens": [
+        "454-office-preview"
+      ],
+      "guide": [
+        "454-office-preview"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-published]"
+        ]
+      ]
+    },
+    "PUB-464": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Officeの取込・展開・保存、本文内の表、公開本文と添付の異なる上限を画面とAPIで確認し、上限ちょうどまで保存できる"
+        ]
+      ],
+      "screens": [
+        "454-office-import"
+      ],
+      "guide": [
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-inspection]"
+        ]
+      ]
+    },
+    "PUB-466": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "容量不足・時間切れ・保存中断・競合に遭っても原本と直前の下書きを失わず、読取専用への切替と再試行を挟んで同じ変更を一度だけ確定できる"
+        ]
+      ],
+      "screens": [
+        "454-office-conflict"
+      ],
+      "guide": [
+        "454-office-conflict"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-conflict]"
+        ]
+      ]
     }
   },
   "outside": {
@@ -6802,7 +8562,11 @@
     "QA-250": "表計算の選択・キー・寸法・本文位置の専用隔離ブラウザー観測と独立単体の開発検査。利用者操作はUI-191・UI-192に対応し。",
     "QA-260": "罫線の辺・色・線幅・連続描画・実承認・印刷の専用隔離ブラウザー観測と独立単体。利用者操作はUI-195・UI-196に対応し。",
     "QA-280": "管理数式の結合・解除・取消・参照再計算、分断拒否と専用隔離ブラウザー観測の開発検査。利用者操作は結合の受入条件に対応し。",
-    "QA-411": "数値変更時の計算・履歴・保護と全件再計算の同値性を確認する品質検査。操作案内は大きな表の条件に置く。"
+    "QA-411": "数値変更時の計算・履歴・保護と全件再計算の同値性を確認する品質検査。操作案内は大きな表の条件に置く。",
+    "PUB-465": "実機または性能測定の環境と、合成検体ごとの試験結果を検査する。",
+    "PUB-467": "実機または性能測定の環境と、合成検体ごとの試験結果を検査する。",
+    "PUB-468": "実機または性能測定の環境と、合成検体ごとの試験結果を検査する。",
+    "PUB-469": "実機または性能測定の環境と、合成検体ごとの試験結果を検査する。"
   },
   "legacy_screens": {
     "145-reader-desktop": [
@@ -7013,7 +8777,12 @@
     "100-inquiry-reader-notice": "「公開通知」で問い合わせ回答を確認します。既読にしても要対応は残ります。「対応する」を押して自分のタスクを開きます。",
     "100-inquiry-reader-complete": "自分の問い合わせの回答内容を確認し、問題がなければ「回答を確認して完了」を押します。完了すると要対応の通知から消えます。",
     "100-share-publication-task": "「公開承認の件名とリンクをコピー」して共有します。担当者はURLから指定された申請版と担当状況を確認します。閲覧権や承認資格を持たない人は承認できません。",
-    "100-share-access-task": "「閲覧承認の件名とリンクをコピー」して共有します。担当者はURLから指定された閲覧申請、申請者と承認状況を確認します。許可されていない人はタスクを開けません。"
+    "100-share-access-task": "「閲覧承認の件名とリンクをコピー」して共有します。担当者はURLから指定された閲覧申請、申請者と承認状況を確認します。許可されていない人はタスクを開けません。",
+    "454-office-book": "「新規作成」を押し、セルを選んで入力します。",
+    "454-office-import": "「形式と差分を確認」を押し、除外内容を確認します。",
+    "454-office-conflict": "双方の値を比較してから「変更を保存」を押します。",
+    "454-office-review": "返信と変更前後を確認し、採用する番号を選びます。",
+    "454-office-preview": "「配布内容を確認」を押し、公開範囲を確認します。"
   },
   "guide_aliases": {
     "100-rich-ime-cancel": [
@@ -7046,6 +8815,91 @@
     ],
     "196-formatted-link-reader-mobile": [
       "UI-055"
+    ],
+    "454-office-import": [
+      "PUB-455",
+      "PUB-457",
+      "PUB-458",
+      "PUB-459",
+      "PUB-460",
+      "PUB-497",
+      "PUB-498",
+      "PUB-499",
+      "PUB-533",
+      "PUB-534",
+      "PUB-535",
+      "PUB-464"
+    ],
+    "454-office-preview": [
+      "PUB-461",
+      "PUB-463",
+      "PUB-536",
+      "PUB-537",
+      "PUB-538"
+    ],
+    "454-office-conflict": [
+      "PUB-471",
+      "PUB-472",
+      "PUB-466"
+    ],
+    "454-office-book": [
+      "PUB-476",
+      "PUB-477",
+      "PUB-478",
+      "PUB-479",
+      "PUB-480",
+      "PUB-481",
+      "PUB-474",
+      "PUB-475",
+      "PUB-482",
+      "PUB-483",
+      "PUB-484",
+      "PUB-485",
+      "PUB-486",
+      "PUB-487",
+      "PUB-488",
+      "PUB-489",
+      "PUB-490",
+      "PUB-491",
+      "PUB-492",
+      "PUB-493",
+      "PUB-494",
+      "PUB-495",
+      "PUB-496",
+      "PUB-500",
+      "PUB-501",
+      "PUB-502"
+    ],
+    "454-office-review": [
+      "PUB-503",
+      "PUB-504",
+      "PUB-505",
+      "PUB-506",
+      "PUB-507",
+      "PUB-508",
+      "PUB-509",
+      "PUB-510",
+      "PUB-511",
+      "PUB-512",
+      "PUB-513",
+      "PUB-514",
+      "PUB-515",
+      "PUB-516",
+      "PUB-517",
+      "PUB-518",
+      "PUB-519",
+      "PUB-520",
+      "PUB-521",
+      "PUB-522",
+      "PUB-523",
+      "PUB-525",
+      "PUB-526",
+      "PUB-527",
+      "PUB-528",
+      "PUB-529",
+      "PUB-530",
+      "PUB-531",
+      "PUB-532"
     ]
   }
 }

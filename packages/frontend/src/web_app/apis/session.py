@@ -10,6 +10,7 @@ from pyodide.ffi import JsException
 from pyodide.http import pyfetch
 from routing.navigation import decode, valid_detail
 
+CLIENT_ERRORS = (JsException, OSError, ValueError)
 store = window.localStorage
 login_state = window.sessionStorage
 bound_access = None
@@ -84,7 +85,7 @@ async def request(path, method="GET", data=None, *, binary=False, answer_proof=N
         raise ValueError(str(message))
     try:
         result = await response.bytes() if binary else await response.json()
-    except (JsException, OSError, ValueError) as exc:
+    except CLIENT_ERRORS as exc:
         raise ServiceUnavailable("応答内容を確認できませんでした。再試行してください。") from exc
     current_access()
     return result

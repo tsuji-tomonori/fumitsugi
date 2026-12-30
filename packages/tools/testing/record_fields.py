@@ -6,6 +6,9 @@ TYPES = {str: "s", dict: "o", bool: "b", int: "i", float: "f", bytes: "x", list:
 TICKET = "author document epoch:i generation:i id rejected_by? status steps:a time votes:a"
 MARK = "document id owner time"
 FIELDS = {
+    "office-draft": "current format generation:i history:a id original owner paragraphs:i redo:a sheets:a source_format undo:a",
+    "office-operation": "id request",
+    "office-presence": "id people:a",
     "access": TICKET,
     "access-history": TICKET,
     "audit": "actor applicant? decision_key? document id kind reason_recorded?:b revision section?:i status? step? time trace",
@@ -31,7 +34,7 @@ FIELDS = {
     "policy": "access_steps:a auto_values?:a generation:i id steps:a",
     "profile": "disabled?:b display_name generation?:i id name",
     "read-receipt": "id owner",
-    "rev": "author comparison_base:ns created document id metadata:a native_derivation?:o number:i rejected_by? spreadsheet_digest? status steps:a title vote_stages?:a votes:a",
+    "rev": "author comparison_base:ns created document id metadata:a native_derivation?:o number:i office_stamp? rejected_by? spreadsheet_digest? status steps:a title vote_stages?:a votes:a",
     "review": "id project reviewer rule time trace:a verdict",
     "rule": "approved_by:ns author checks:a id project title",
 }
@@ -53,6 +56,10 @@ KEYS = {*REFERENCES, "id", "access", "source", "original", "inquiry"}
 def validate(kind, key, row, records):
     allowed = {}
     fields = FIELDS[kind]
+    if kind == "audit" and row.get("kind") in {"Office下書き保存", "Office原本取得", "Office編集用取得"}:
+        fields = fields.replace(" revision ", " revision:ns ")
+        if row["kind"] == "Office下書き保存":
+            fields += " generation:i"
     if kind == "personal-draft-file":
         parent = records["personal-draft", key.rsplit("/", 1)[0]][1]
         if key not in parent["attachment_slots"]:

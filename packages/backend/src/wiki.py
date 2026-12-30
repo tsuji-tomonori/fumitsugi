@@ -6,8 +6,15 @@ from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
 from packages.backend.src import approval_graph as graph
-from packages.backend.src import cover_image, native_evidence, native_review, publication_review_data, spreadsheet
-from packages.backend.src.activity import organizational
+from packages.backend.src import (
+    cover_image,
+    native_evidence,
+    native_review,
+    office_versions,
+    publication_review_data,
+    spreadsheet,
+)
+from packages.backend.src.activity import metrics, organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
@@ -168,13 +175,6 @@ class Wiki(Governance):
         doc["sequence"] += 1
         return self.db.put("doc", doc)
 
-    def publication_plan(self, doc):
-        names = {group["id"]: group["name"] for group in self.groups()}
-        return [
-            ROLES.get(step) or (step[7:] if step.startswith("person/") else names.get(step, "指定組織のリーダー"))
-            for step in map(graph.assignee, self.steps(doc, applicant=self.me))
-        ]
-
     def event(self, kind, doc, rev, **data):
         from uuid import uuid4
 
@@ -210,6 +210,7 @@ class Wiki(Governance):
             "直前版の所属が一致しません。公開版を保持したまま再取得してください。",
         )
         body = spreadsheet.load_body(self.objects, identifier)
+        office_versions.verify(body, revision)
         native = spreadsheet.read_revision_data(body, key, revision.get("spreadsheet_digest"))
         try:
             native_review.verify_derivation(native, body, revision)
@@ -219,8 +220,8 @@ class Wiki(Governance):
 
     def check_submission(self, doc, rev):
         require(rev.get("document") == doc["id"], 409, "申請版を再取得してください。")
-        # 版行の表計算証跡が欠けていても、原本を読んで表なしの旧形式と区別する。
         body = spreadsheet.load_body(self.objects, rev["id"])
+        office_versions.confirm(self, body, rev)
         native = spreadsheet.read_revision_data(body, doc["id"], rev.get("spreadsheet_digest"))
         if native is None:
             try:
@@ -300,7 +301,7 @@ class Wiki(Governance):
         doc, rev = allowed()
         body = (
             spreadsheet.load_body(self.objects, revision)
-            if rev.get("spreadsheet_digest")
+            if rev.get("spreadsheet_digest") or rev.get("office_stamp")
             else self.objects.read(revision)
         )
         stored_digest = rev.get("spreadsheet_digest")
@@ -324,6 +325,7 @@ class Wiki(Governance):
             "created": rev["created"],
             "number": rev["number"],
             "sections": body["sections"],
+            **office_versions.describe(body, rev),
             **({"spreadsheet": native} if native is not None else {}),
         }
 
@@ -475,22 +477,15 @@ class Wiki(Governance):
             revision["native_derivation"] = body["native_derivation"]
         if values.get("reason"):
             revision["reason"] = values["reason"]
-        existing = previous_rev.get("metadata", [])
-        metadata = values.get("metadata")
-        if metadata is None:
-            metadata = existing
-        else:
-            allowed = {g["id"] for g in self.groups() if g["kind"] not in BUILTINS}
-            require(set(metadata) <= allowed, 422, "表示できるメタデータの値を選択してください。")
-            metadata = [*metadata, *(key for key in existing if key not in allowed)]
-        revision["metadata"] = list(dict.fromkeys(metadata))
+        revision["metadata"] = self.revision_metadata(previous_rev, values)
+        office_versions.bind(self, doc, previous_rev, body, revision, values.get("office"))
         revision["status"] = "承認待ち" if revision["steps"] else "公開済み"
         self.objects.save(revision["id"], body)
         self.db.put("rev", revision)
         doc["draft"] = doc["latest"] = revision["id"]
         self.event("保存", doc, revision["id"])
         if not revision["steps"]:
-            if native is not None:
+            if native is not None or revision.get("office_stamp"):
                 self.check_submission(doc, revision)
             self.publish(doc, revision)
         return self.db.put("doc", doc)
@@ -679,7 +674,7 @@ class Wiki(Governance):
         require(revision is None or rev_id == revision, 404, "この版を参照できません。")
         body = (
             spreadsheet.load_body(self.objects, rev_id)
-            if rev.get("spreadsheet_digest")
+            if rev.get("spreadsheet_digest") or rev.get("office_stamp")
             else self.objects.read(rev_id)
         )
         native = spreadsheet.read_revision_data(body, key, rev.get("spreadsheet_digest"))
@@ -703,6 +698,7 @@ class Wiki(Governance):
                 and not publication_review_data.still_visible(self, doc, review)
             ):
                 review = None
+        office = office_versions.describe(body, rev)
         if attachment is not None:
             cover = purpose == "cover"
             if cover:
@@ -737,6 +733,8 @@ class Wiki(Governance):
                 for item in body.get("attachments", [])
             ],
         }
+        result.pop("office_stamp", None)
+        result.update(office)
         result.pop("comparison_base", None)
         result.pop("spreadsheet_digest", None)
         result.pop("native_derivation", None)
@@ -790,9 +788,14 @@ class Wiki(Governance):
             native = None
             indexed_text = False
             indexed_native = index and ("native_source" in index or "native_projection" in index)
-            if rev.get("spreadsheet_digest") or rev.get("native_derivation") or indexed_native:
+            if (
+                rev.get("spreadsheet_digest")
+                or rev.get("native_derivation")
+                or rev.get("office_stamp")
+                or indexed_native
+            ):
                 body, native = native_evidence.available(self.objects, rev)
-                if body is None:
+                if body is None or not office_versions.available(body, rev):
                     continue
                 sections = native_evidence.public_text(body["sections"])
                 # 旧索引のベクトルに内部markerが混ざる可能性があるため、現方式と一致したものだけを使用。
@@ -843,42 +846,4 @@ class Wiki(Governance):
                 yield {**base, "heading": sections[item["section"] - 1]["heading"], **item}
 
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
-        doc = self.row("doc", key)
-        require(organizational(self, doc) if detail else organizational(self, doc) or self.me == doc["owner"])
-        rows = self.db.document_audit(key)
-        require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
-        if start or end:
-            local = timezone(timedelta(hours=9))
-
-            def in_period(row):
-                day = datetime.fromisoformat(row["time"]).astimezone(local).date()
-                return (start is None or start <= day) and (end is None or day <= end)
-
-            rows = [r for r in rows if in_period(r)]
-        if detail:
-            return sorted(rows, key=lambda r: (r["time"], r["id"]), reverse=True)
-        rows = list(rows)
-        views = [r for r in rows if r["kind"] == "閲覧"]
-        result = {
-            "views": len(views),
-            "readers": len({r["actor"] for r in views}),
-            "citations": sum(r["kind"] == "回答参照" for r in rows),
-        }
-        if by_group:
-            counts = {}
-            for row in views:
-                actor = row["actor"]
-                counts[actor] = counts.get(actor, 0) + 1
-            result["by_group"] = []
-            for group in self.groups():
-                if group["kind"] in BUILTINS and "members" in group:
-                    readers = counts.keys() & set(group["members"] + group["leaders"])
-                    result["by_group"].append(
-                        {
-                            "name": group["name"],
-                            "kind": group["kind"],
-                            "readers": len(readers),
-                            "views": sum(counts[r] for r in readers),
-                        }
-                    )
-        return result
+        return metrics(self, key, detail, start=start, end=end, by_group=by_group)

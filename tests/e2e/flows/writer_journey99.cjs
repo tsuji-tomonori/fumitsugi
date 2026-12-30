@@ -123,6 +123,22 @@ module.exports=async function writerJourney99(browser,origin){
       assert.equal(await page.locator("#body").inputValue(),personalText);assert.equal(await page.locator("#revision-reason").inputValue(),revisionReason);
       assert.deepEqual(await page.locator("#doc-metadata").evaluate(el=>Array.from(el.selectedOptions,x=>x.value)),[tag.id]);
     },unchanged);
+    const travel=execFileSync(python,["-c","import sys; from tests.office_fixtures import travel; sys.stdout.buffer.write(travel())"]);
+    const office=page.getByText("Excel ブック・Word 文書を編集",{exact:true});
+    await office.click();
+    await page.locator("#office-file").setInputFiles({name:"旅費.xlsx",mimeType:"application/octet-stream",buffer:travel});
+    await action("writer-office-inspect",page,async()=>{
+      const inspected=response(page,"/office");
+      await button("形式と差分を確認").click();
+      const reply=await inspected;
+      assert.equal(reply.status(),200);
+      assert.equal(reply.request().postDataJSON().action,"inspect");
+      const {report}=await reply.json();
+      assert.deepEqual([report.format,report.standard,report.original],["xlsx","Transitional",true]);
+      await page.waitForFunction(()=>!document.querySelector("#office-import").disabled);
+      assert.match(await page.locator("#office-report").innerText(),/XLSX.*Transitional/);
+    },unchanged);
+    await office.click();
     const submitted=await action("writer-metadata-submit",page,async()=>{
       await button("公開申請へ").click();const got=response(page,"/revisions");await button("申請する").click();const reply=await got;assert.equal(reply.status(),201);
       const sent=reply.request().postDataJSON();assert.deepEqual([sent.title,sent.reason,sent.metadata],[personalTitle,revisionReason,[tag.id]]);assert.deepEqual(sent.sections,[{heading:"概要",text:"個人下書きの合成本文。"}]);

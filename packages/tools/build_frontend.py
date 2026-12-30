@@ -72,6 +72,7 @@ def editor_contract():
         Rule,
         Vote,
     )
+    from packages.model.src.office_package import budgets
 
     fields = {}
     for model, bindings in (
@@ -225,6 +226,7 @@ def editor_contract():
     section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {
         "FORM_FIELDS": fields,
+        "OFFICE_LIMITS": budgets(),
         "TITLE_MAX": schema["properties"]["title"]["maxLength"],
         "TITLE_REQUIRED": "title" in schema["required"],
         "BODY_REQUIRED": "sections" in schema["required"],

@@ -3,10 +3,11 @@
 import hashlib
 import hmac
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from packages.backend.src.errors import now, require
+from packages.backend.src.governance import BUILTINS
 
 
 def organizational(wiki, doc):
@@ -169,3 +170,45 @@ def bookmark(wiki, key, command):
     elif kind == "hidden-view" or not old:
         wiki.db.put(kind, {"id": identifier, "owner": wiki.me, "document": key, "time": now()})
     return {"favorite": bool(wiki.db.get("favorite", identifier))}
+
+
+def metrics(wiki, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
+    doc = wiki.row("doc", key)
+    require(organizational(wiki, doc) if detail else organizational(wiki, doc) or wiki.me == doc["owner"])
+    rows = wiki.db.document_audit(key)
+    require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
+    if start or end:
+        local = timezone(timedelta(hours=9))
+
+        def in_period(row):
+            day = datetime.fromisoformat(row["time"]).astimezone(local).date()
+            return (start is None or start <= day) and (end is None or day <= end)
+
+        rows = [r for r in rows if in_period(r)]
+    if detail:
+        return sorted(rows, key=lambda r: (r["time"], r["id"]), reverse=True)
+    rows = list(rows)
+    views = [r for r in rows if r["kind"] == "閲覧"]
+    result = {
+        "views": len(views),
+        "readers": len({r["actor"] for r in views}),
+        "citations": sum(r["kind"] == "回答参照" for r in rows),
+    }
+    if by_group:
+        counts = {}
+        for row in views:
+            actor = row["actor"]
+            counts[actor] = counts.get(actor, 0) + 1
+        result["by_group"] = []
+        for group in wiki.groups():
+            if group["kind"] in BUILTINS and "members" in group:
+                readers = counts.keys() & set(group["members"] + group["leaders"])
+                result["by_group"].append(
+                    {
+                        "name": group["name"],
+                        "kind": group["kind"],
+                        "readers": len(readers),
+                        "views": sum(counts[r] for r in readers),
+                    }
+                )
+    return result

@@ -181,9 +181,9 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
     declared = guide.load(screen.MANUAL_MAP)
     checked = screen.validate_manual_operations(rows)
     assert checked == declared
-    assert len(rows) == 81 and len(declared) == 71
+    assert len(rows) == 82 and len(declared) == 72
     assert Counter(entry["status"] for entry in declared.values()) == {
-        "dedicated": 8,
+        "dedicated": 9,
         "shared": 3,
         "support": 3,
         "segment": 38,
@@ -192,9 +192,10 @@ def _check_manual_operation_inventory(spec, rows, root, tmp_path, expected_error
         "automatic": 17,
     }
     assert sum(len(row["calls"]) for row in declared.values()) == len(rows)
-    assert len(screen.MANUAL_BASELINE) == 54
+    assert len(screen.MANUAL_BASELINE) == 55
     report = "\n".join(screen.manual_report_rows(rows))
-    assert "手動操作に伴う通信起点：54種類" in report
+    assert "手動操作に伴う通信起点：55種類" in report
+    assert "454-office-import" in report and "[office-inspection]" in report
     assert "未確認 0" in report and "無通信操作" in report
     assert "区間別案内 38" in report and "隔離版の案内" in report and "保存前の確認" in report
     assert "独立手順対象外（補助通信）" in report and "独立手順対象外（自動読込）" in report

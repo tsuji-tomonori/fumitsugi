@@ -31,9 +31,11 @@ def generate(require_infra=False, out=Path("build/evidence")):
     from packages.backend.src.api import app
     from packages.tools.ci.developer_guide import materialize
     from packages.tools.ci.entrypoints import check_generated
+    from packages.tools.ci.office_report import write as office_report
     from packages.tools.ci.requirements import main as requirements
 
     requirements(out)
+    office_report(out, json.loads((out / "requirements.json").read_text(encoding="utf-8")))
     out.mkdir(parents=True, exist_ok=True)
     plan = out / "test-plan.json"
     trace(
@@ -109,6 +111,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("形式仕様の検証条件", "formal.md"),
         ("要求と受入条件", "objectives.md"),
         ("受入条件", "requirements.json"),
+        ("Officeの操作と実測範囲", "office.md"),
+        ("Officeの互換判定と検体", "office.json"),
         ("完成の定義", "completion.md"),
     ]
     if require_infra or template.exists():

@@ -453,6 +453,13 @@ def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected
         write("requirements.json", requirements)
 
     monkeypatch.setattr("packages.tools.ci.requirements.main", make_requirements)
+
+    def office_fixture(path, actual):
+        assert path == out and actual == requirements
+        write("office.json", {"complete": False})
+        (path / "office.md").write_text("未検証")
+
+    monkeypatch.setattr("packages.tools.ci.office_report.write", office_fixture)
     monkeypatch.setattr("packages.tools.ci.provenance.identity", lambda: source)
     monkeypatch.setattr(generator, "GUIDES", {"fixture役割": [("操作名", "fixture", "確認して進む")]})
 

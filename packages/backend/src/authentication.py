@@ -65,7 +65,7 @@ def session(request: Request, actor=PRINCIPAL):
     }
     handoff = (
         paged_read
-        or pattern in {"/api/search", "/api/answers"}
+        or pattern in {"/api/search", "/api/answers", "/api/documents/{key}/office"}
         or (
             request.method == "GET"
             and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}

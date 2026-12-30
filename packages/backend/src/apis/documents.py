@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from packages.backend.src import (
     activity,
     catalog,
+    office,
 )
 from packages.backend.src.authentication import W
 from packages.backend.src.responses import documents as docs_out
@@ -21,7 +22,6 @@ from packages.backend.src.schemas import (
     ApprovalPreview,
     Document,
     DocumentKey,
-    Revision,
     ShelfChange,
     Vote,
 )
@@ -114,8 +114,13 @@ def download(
     )
 
 
-def revision(key: str, body: Revision, w: Wiki = W):
+def revision(key: str, body: office.Revision, w: Wiki = W):
     return w.revise(key, body.model_dump())
+
+
+def office_file(key: str, body: office.OfficeCommand, response: Response, w: Wiki = W):
+    response.headers["Cache-Control"] = "private, no-store"
+    return office.handle(w, key, body)
 
 
 def vote(key: str, body: Vote, w: Wiki = W):
@@ -185,6 +190,13 @@ def register(app: FastAPI):
             200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
             **CONFLICT,
         },
+    )
+    app.add_api_route(
+        "/api/documents/{key}/office",
+        office_file,
+        methods=["POST"],
+        response_model=office.OfficeResult,
+        responses=CONFLICT,
     )
     app.add_api_route(
         "/api/documents/{key}/revisions",

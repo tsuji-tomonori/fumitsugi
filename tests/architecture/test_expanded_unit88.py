@@ -1363,9 +1363,9 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     routes = request_contract.route_inventory(specification)
     cases = body_contract.body_inventory(specification)
     schemas = specification["components"]["schemas"]
-    assert len(routes) == 58
+    assert len(routes) == 59
     assert routes["GET", "/api/documents/{key}/versions/{revision}"] is None
-    assert len(body_contract.SAMPLES) == 22
+    assert len(body_contract.SAMPLES) == 23
     # OpenAPIのrequestBodyを独立に走査して、固定の到達スキーマ母集団と照合する。
     # body_inventoryの固定指紋と到達母集団の同時削除を見逃さない。
     expected_schemas = {
@@ -1412,7 +1412,8 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     expected_schemas.update({"PivotAxis", "PivotDestination", "PivotValue", "PivotView"})  # #197
     expected_schemas.update({"ChartPlacement", "ChartSeries", "ChartView"})  # #198
     expected_schemas.update({"Protection", "ValidationRule", "ConditionalRule"})  # #201
-    assert len(expected_schemas) == 50
+    expected_schemas.update({"OfficeBinding", "OfficeCommand", "OfficeSource", "OfficeChange"})
+    assert len(expected_schemas) == 54
 
     def direct_references(value):
         if isinstance(value, dict):
@@ -1433,7 +1434,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
         if isinstance(operation, dict) and "requestBody" in operation
     ]
     roots = {root for request in requests for root in direct_references(request)}
-    assert len(requests) == 26 and len(roots) == 22
+    assert len(requests) == 27 and len(roots) == 23
     assert roots == body_contract.SAMPLES.keys()
     reached = set(roots)
     pending = list(roots)
@@ -1445,7 +1446,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     assert reached == expected_schemas
     assert body_contract.reachable_schemas(schemas) == expected_schemas
     assert body_contract.SCHEMA_DIGESTS.keys() == expected_schemas
-    assert len(cases) == len({case.key for case in cases}) == 519
+    assert len(cases) == len({case.key for case in cases}) == 572
     assert routes["POST", "/api/documents/{key}/revisions"] == "Revision"
     assert routes["PUT", "/api/documents/{key}/personal-draft"] == "PersonalDraft"
     assert routes["GET", "/api/profile"] is None

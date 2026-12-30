@@ -1,0 +1,170 @@
+"""Windows OfficeとWSLで合成検体だけを両方向に往復する。"""
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+FIXTURES = Path(__file__).parent / "local"
+BOOTSTRAP = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = "Stop"
+$folder = Join-Path ([IO.Path]::GetTempPath()) ("fumitsugi-" + [guid]::NewGuid().ToString("N"))
+$null = New-Item -ItemType Directory -Path $folder
+$install = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
+$proof = @{version=$install.VersionToReport; product=$install.ProductReleaseIds; language=$install.ClientCulture; utc=[DateTime]::UtcNow.ToString("o"); normalOpen=@()}
+function Open-Synthetic($ui, $path, $app) {
+    $ui.AutomationSecurity = 3
+    if ($app -eq "Excel") {
+        $item = $ui.Workbooks.Open($path,0,$false)
+        $mode = "xlNormalLoad"
+    } else {
+        $item = $ui.Documents.Open($path,$false,$false,$false)
+        $mode = "OpenAndRepair=False"
+    }
+    if (-not $item) { throw "Normal open failed" }
+    if ($app -eq "Word") {
+        $proof.wordFont = $item.Paragraphs.Item(1).Range.Characters.Item(1).Font.NameFarEast
+    } else {
+        $proof.excelFont = $item.Worksheets.Item(1).Range("A1").Font.Name
+    }
+    $proof.normalOpen += @{name=[IO.Path]::GetFileName($path); mode=$mode; readOnly=[bool]$item.ReadOnly}
+    $item
+}
+function Invoke-Fixtures($task) {
+    foreach ($app in @("Excel", "Word")) {
+        if ($task[[int]($app -eq "Word")] -eq "") { continue }
+        $ui = New-Object -ComObject "$app.Application"
+        try {
+            $ui.Visible = $false
+            $ui.AutomationSecurity = 3
+            $ui.DisplayAlerts = 0
+            $proof[$app] = @{build=$ui.Build; language=$ui.LanguageSettings.LanguageID(2)}
+            if ($app -eq "Excel") {
+                $ui.EnableEvents = $false
+                & $task[0] $ui $folder $proof
+            } else {
+                & $task[1] $ui $folder $proof
+            }
+        } finally {
+            $ui.Quit()
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($ui)
+        }
+    }
+}
+"""
+
+
+def desktop(directory, script, functions, inputs, outputs):
+    if script not in {
+        "office_validate.ps1",
+        "office_source.ps1",
+        "office_review.ps1",
+        "office_reverse.ps1",
+        "office_functions.ps1",
+        "office_pages.ps1",
+        "office_word.ps1",
+    }:
+        raise ValueError("合成検体の検査だけを選んでください。")
+    if any(
+        not re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:xlsx|docx|xltx|dotx|flat|pdf|png)", name)
+        for name in [*inputs, *outputs]
+    ) or any(not re.fullmatch(r"[a-zA-Z-]*", name) for name in functions):
+        raise ValueError("合成検体のファイルと検査名を確認してください。")
+    location = subprocess.check_output(["wslpath", "-w", str(directory.resolve())], text=True).strip()
+    commands = [
+        BOOTSTRAP,
+        (FIXTURES / script).read_text(),
+        "$root = '" + location.replace("'", "''") + "'",
+        "try {",
+    ]
+    for name in inputs:
+        commands.append(f'Copy-Item -LiteralPath (Join-Path $root "{name}") -Destination $folder')
+    if functions:
+        commands.append('$null = Invoke-Fixtures @("' + '","'.join(functions) + '")')
+    else:
+        commands.append("Test-OfficePackages $folder $proof")
+    for name in outputs:
+        commands.append(f'Copy-Item -LiteralPath (Join-Path $folder "{name}") -Destination $root')
+    commands += [
+        "$proof | ConvertTo-Json -Depth 8 -Compress",
+        "} finally { Remove-Item -LiteralPath $folder -Recurse -Force }",
+    ]
+    value = subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "\n".join(commands)],
+        timeout=360,
+        encoding="utf-8",
+    )
+    return json.loads(value)
+
+
+def source(directory):
+    result = desktop(
+        directory,
+        "office_source.ps1",
+        ["New-TravelWorkbook", "New-TravelPolicy"],
+        [],
+        ["source.xlsx", "source.flat"],
+    )
+    from_word(directory, "source")
+    return result
+
+
+def from_word(directory, stem):
+    from base64 import b64decode
+    from zipfile import ZIP_DEFLATED, ZipFile
+
+    from lxml import etree as xml
+
+    pkg = "{http://schemas.microsoft.com/office/2006/xmlPackage}"
+    ct = "http://schemas.openxmlformats.org/package/2006/content-types"
+    manifest = xml.Element("{" + ct + "}Types", nsmap={None: ct})
+    parser = xml.XMLParser(resolve_entities=False, no_network=True)
+    parts = xml.fromstring((directory / (stem + ".flat")).read_bytes(), parser)
+    with ZipFile(directory / (stem + ".docx"), "w", ZIP_DEFLATED) as out:
+        for part in parts:
+            name, content_type = part.attrib[pkg + "name"], part.attrib[pkg + "contentType"]
+            xml.SubElement(manifest, "{" + ct + "}Override", PartName=name, ContentType=content_type)
+            node = part[0]
+            data = (
+                b64decode(node.text or "")
+                if node.tag == pkg + "binaryData"
+                else xml.tostring(node[0], encoding="UTF-8")
+            )
+            out.writestr(str(name)[1:], data)
+        out.writestr("[Content_Types].xml", xml.tostring(manifest))
+
+
+def reverse(directory):
+    from packages.model.src.office_create import document, workbook
+    from packages.model.src.office_workspace import opened
+    from tests.office_fixtures import edit
+
+    new = opened(workbook({"旅費": [["部署", "数量", "単価", "金額"], ["営業", 3, 1000]]}), "xlsx")
+    book = edit(new, "cell", "D2", "=B2*C2", type="formula")
+    word = opened(document([(1, "出張規程"), (0, "出張の3営業日前に届け出てください。")]), "docx")
+    (directory / "created.xlsx").write_bytes(book.pkg.raw)
+    (directory / "created.docx").write_bytes(word.pkg.raw)
+    info = desktop(
+        directory,
+        "office_reverse.ps1",
+        ["Edit-NewWorkbook", "Edit-NewPolicy"],
+        ["created.xlsx", "created.docx"],
+        ["reverse.xlsx", "reverse.flat"],
+    )
+    from_word(directory, "reverse")
+    return info
+
+
+def calculations(directory):
+    from packages.model.src.office_book import Book
+    from packages.model.src.office_create import workbook
+    from packages.model.src.office_workspace import opened
+    from tests.office_examples import CASES, DATA
+
+    model = opened(workbook({"計算": DATA}), "xlsx")
+    assert isinstance(model, Book)
+    for index, formula in enumerate(CASES, 1):
+        model.put(("計算", f"F{index}"), "=" + formula, "formula")
+    (directory / "formulas.xlsx").write_bytes(model.pkg.save())
+    return desktop(directory, "office_functions.ps1", ["Test-Calculations", ""], ["formulas.xlsx"], [])

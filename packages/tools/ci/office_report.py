@@ -1,0 +1,371 @@
+"""Officeの受入条件に対応する実装、操作、回帰試験、実機の観測範囲を集める。"""
+
+import json
+from collections import Counter
+from collections.abc import Iterator
+from hashlib import sha256
+from pathlib import Path
+from xml.etree import ElementTree
+
+from packages.model.src.office_catalog import catalog as operations
+from packages.model.src.office_compatibility import MODES, OPERATIONS, TARGET, condition, grade, identity
+from packages.tools.ci.registry import catalog
+from packages.tools.design_docs import save
+
+ROOT = Path(__file__).resolve().parents[3]
+RECEIPTS = ROOT / "tests/office_evidence"
+OUTCOMES = ("合格", "不合格", "未測定")
+IMPLEMENTATION = {
+    455: "compatibility package workspace",
+    456: "package external embedded",
+    457: "workspace pdf",
+    458: "package book document",
+    459: "compatibility workspace",
+    460: "workspace comparison",
+    461: "book sheet elements",
+    462: "formula functions styles",
+    463: "functions arrays formula",
+    464: "styles rules",
+    465: "tables filter clipboard paste",
+    466: "pivot pivot_fields slicer",
+    467: "chart chartx drawing",
+    468: "print notes",
+    469: "external local",
+    470: "analysis sensitivity template",
+    471: "document markdown word",
+    472: "typography word",
+    473: "japanese paper",
+    474: "sections paper pdf",
+    475: "outline references index",
+    476: "word_table table_text table_style table_paper",
+    477: "media shapes word_chart",
+    478: "review tracking comparison",
+    479: "footnotes bibliography equation math_picture",
+    480: "search proof word_paste",
+    481: "form protection template",
+    482: "merge recipients",
+}
+ACTIONS = {
+    455: "inspect import",
+    456: "inspect import original",
+    457: "preview original editable distribution",
+    458: "inspect sync restore",
+    459: "create import editable",
+    460: "sync edit undo redo restore",
+}
+ENDPOINT = "POST /api/documents/{key}/office"
+
+
+def inputs():
+    paths = sorted(
+        path
+        for root in ("packages/model/src", "packages/backend/src")
+        for path in (ROOT / root).glob("office*.py")
+    )
+    data = {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in paths}
+    return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def junit(path):
+    results: dict[str, int] = {}
+    if path.is_file():
+        for case in ElementTree.parse(path).iter("testcase"):
+            props = case.findall('./properties/property[@name="nodeid"]')
+            if props:
+                test = props[0].attrib["value"].partition("[")[0]
+                status = 0
+                if case.find("failure") is not None or case.find("error") is not None:
+                    status = 2
+                elif case.find("skipped") is not None:
+                    status = 1
+                results[test] = max(status, results.get(test, 0))
+    return {key: ("合格", "未測定", "不合格")[value] for key, value in results.items()}
+
+
+def probes(record) -> Iterator[tuple[dict, dict]]:
+    suite = record["suite"]
+    data = record["observations"]
+    if suite == "journeys":
+        details = data["review"]
+        yield (
+            details,
+            dict(
+                issue=459,
+                ac=1,
+                name="無編集・部分編集・双方向の再編集",
+                success=(
+                    details["afterRefresh"] == [7000, 4000, 7000, 7000]
+                    and details["restored"] == [6500, 6500, 3500]
+                    and details["wordUpdated"]
+                    and data["reverse"]["values"] == [4000, 500]
+                ),
+            ),
+        )
+        checks = data["sdk"]["validations"]
+        yield (
+            details,
+            dict(
+                issue=459,
+                ac=2,
+                name="原本との比較とOpen XML SDKの追加指摘",
+                success=all(
+                    finding == checks["source.xlsx"]
+                    if key in {"unchanged.xlsx", "edited.xlsx", "returned.xlsx"}
+                    else key == "source.xlsx" or not finding["count"]
+                    for key, finding in checks.items()
+                ),
+            ),
+        )
+    elif suite == "formulas":
+        for issue, ac, key in [(462, 1, "演算子と型"), (463, 1, "関数")]:
+            start = data["operators"]
+            selected = [i for i in range(1, data["formulaRows"] + 1) if (i <= start) == (issue == 462)]
+            count = len(set(selected) & set(data["matched"]))
+            yield (
+                data,
+                dict(
+                    issue=issue,
+                    ac=ac,
+                    name=f"{key} {count}/{len(selected)}式が一致",
+                    success=count == len(selected),
+                ),
+            )
+        yield (
+            data,
+            dict(
+                issue=462,
+                ac=2,
+                name="1900・1904日付方式の59〜61",
+                success=data["dateDisplays"]
+                == ["1900-02-28", "1900-02-29", "1900-03-01", "1904-02-29", "1904-03-01", "1904-03-02"],
+            ),
+        )
+    else:
+        for row in data["checks"]:
+            yield data["desktop"], row
+
+
+def measurements(root):
+    records = []
+    samples = []
+    code = inputs()
+    for path in sorted(root.glob("*.json")):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if "suite" not in report:
+            continue
+        observations = report["observations"]
+        source = report["kind"]
+        current = report["code"] == code
+        for machine, row in probes(report):
+            language = machine["language"]
+            environment = dict(
+                system=report["system"],
+                edition=machine["product"],
+                build=machine["version"],
+                language="ja-JP" if language.lower() == "ja-jp" else language,
+            )
+            cid = condition(row["issue"], row["ac"])
+            fmt = row.get("format", "xlsx")
+            app = "Excel" if fmt in {"xlsx", "xltx"} else "Word"
+            usable = bool(
+                current
+                and observations["files"]
+                and machine.get("utc")
+                and machine.get(app, {}).get("build")
+                and machine.get(app.lower() + "Font")
+                and all(environment.values())
+            )
+            target = (
+                usable
+                and source == "実機"
+                and all(environment[k] == v for k, v in TARGET.items())
+                and machine[app].get("language") == 1041
+            )
+            proof = dict(
+                id=cid,
+                environment=environment,
+                source=source,
+                evidence=path.name,
+                utc=machine["utc"],
+                current=current,
+                name=row["name"],
+                success=row["success"],
+                target=target,
+                complete=row.get("complete") is True,
+                usable=usable,
+            )
+            records.append(proof)
+            for operation in row.get("operations", []):
+                for part in row["parts"]:
+                    key = identity(fmt, row["standard"], part, operation, environment)
+                    samples.append(
+                        key
+                        | dict(
+                            mode=row["mode"],
+                            source=source,
+                            evidence=path.name if usable else None,
+                            success=row["success"],
+                            id=cid,
+                        )
+                    )
+    return records, [r | {"grade": grade(r, samples)} for r in samples]
+
+
+def outcome(rows, target):
+    selected = [r for r in rows if r["usable"] and (r["target"] if target else r["source"] == "実機")]
+    if any(r["success"] is not True for r in selected):
+        return "不合格"
+    if not selected or target and not any(r["complete"] for r in selected):
+        return "未測定"
+    return "合格"
+
+
+def counts(rows, field):
+    totals = Counter(r[field] for r in rows)
+    return {"分母": len(rows), **{k: totals[k] for k in OUTCOMES}}
+
+
+def assemble(requirements, results, root) -> dict:
+    registry = catalog()["PUB"]
+    assert ENDPOINT in registry["operations"]
+    sites = {s.partition("::")[2]: s for s in requirements if "::test_office_" in s}
+    screens = json.loads((ROOT / "tests/e2e/condition_guide_map.json").read_text(encoding="utf-8"))
+    measurements_by_test, samples = measurements(root)
+    rows = []
+    commands = {fmt: operations(fmt == "xlsx")["commands"] for fmt in ("xlsx", "docx")}
+    for issue, modules in IMPLEMENTATION.items():
+        sources = ["packages/model/src/office_" + module + ".py" for module in modules.split()]
+        sources.append("packages/backend/src/office.py")
+        if issue in (457, 458, 460):
+            sources.append("packages/backend/src/office_versions.py")
+        if issue == 482:
+            sources.append("packages/backend/src/office_letters.py")
+        if not all((ROOT / source).is_file() for source in sources):
+            raise ValueError(f"#{issue} の実装がありません。")
+        names = [
+            f"{fmt}.{key}"
+            for fmt, items in commands.items()
+            for key, spec in items.items()
+            if spec["issue"] == issue or issue == 463 and key in {"cell", "define", "recalculate"}
+        ]
+        for ac in (1, 2, 3):
+            cid = condition(issue, ac)
+            test = sites[registry["conditions"][cid]]
+            evidence = [item for item in measurements_by_test if item["id"] == cid]
+            links = [r["evidence"] for r in evidence]
+            if issue == 458 and ac in (1, 2):
+                links.append("boundary.json" if ac == 1 else "capacity.json")
+            guide = screens["user"].get(cid, {})
+            rows.append(
+                dict(
+                    id=cid,
+                    issue=issue,
+                    ac=ac,
+                    requirement=requirements[test],
+                    test=test,
+                    source=sources,
+                    contract=ENDPOINT,
+                    actions=ACTIONS.get(issue, "open analyze edit editable").split(),
+                    commands=names,
+                    screens=guide.get("screens", []),
+                    guide=guide.get("guide", []),
+                    outside=screens["outside"].get(cid),
+                    evidence=sorted(set(links)),
+                    observations=evidence,
+                    ci=results.get(test, "未測定"),
+                    desktop=outcome(evidence, False),
+                    target=outcome(evidence, True),
+                )
+            )
+    totals = {field: counts(rows, field) for field in ("ci", "desktop", "target")}
+    builds = {r["environment"]["build"] for r in measurements_by_test if r["target"] and r["complete"]}
+    ready = len(builds) == 1 and all(totals[k]["合格"] == len(rows) == 84 for k in ("ci", "target"))
+    return dict(
+        target=TARGET,
+        totals=totals,
+        complete=ready,
+        rows=rows,
+        commands=commands,
+        samples=samples,
+        modes=list(MODES),
+        operations=list(OPERATIONS),
+    )
+
+
+def md(value):
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def operation_guide(commands):
+    yield "## 編集の手順"
+    yield ""
+    yield "文書の執筆画面で Office ファイルを選び、取込前の形式・保持・拒否の一覧を確認して確定します。新規作成も同じ画面で選べます。"
+    yield "対象のシート・段落を開き、操作、対象、値、必要な詳細項目を選びます。変更後は同期済みを確認します。"
+    yield "申請する範囲をプレビューし、配布から除く項目を確認して申請します。承認後の配布用には公開範囲の内容だけを含めます。"
+    yield "Officeで編集を続ける場合は編集用を取得し、変更後に同じ文書へ取り込みます。競合を表示した場合は両方の内容を確認してから再試行します。"
+    for fmt, specs in commands.items():
+        yield ""
+        yield "### " + fmt
+        yield ""
+        yield "| 操作 | 対象 | 値 | 詳細・選択肢 |"
+        yield "| --- | --- | --- | --- |"
+        for key, spec in specs.items():
+            options = []
+            for option in spec["options"]:
+                choices = "、".join(option["choices"].values()) or option["sample"]
+                options.append(option["label"] + ("（" + choices + "）" if choices else ""))
+            name = f"#{spec['issue']} {spec['group']} › {spec['label']}（{key}）"
+            yield (
+                "| "
+                + " | ".join(md(v) for v in (name, spec["target"], spec["value"], " ／ ".join(options)))
+                + " |"
+            )
+
+
+def write(out, requirements, root=RECEIPTS):
+    path = out / "tests.xml"
+    if not path.exists() and out == Path("build/evidence"):
+        path = out.parent / "tests.xml"
+    data = assemble(requirements, junit(path), root)
+    (out / "office.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    lines = [
+        "# Officeの操作と検証範囲",
+        "",
+        "対象は Windows 日本語版 Microsoft 365 の xlsx・docx です。"
+        "実機欄は下記の検体で観測した範囲に限ります。対象版の記録がない条件は未検証です。",
+        "",
+        "互換性の完了判定　" + ("完了" if data["complete"] else "未完了"),
+        "",
+        "| 検査 | 分母 | 合格 | 不合格 | 未測定 |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for key, title in (("ci", "自動回帰"), ("desktop", "実機の個別検体"), ("target", "対象版での全条件の検証")):
+        lines.append("| " + title + " | " + " | ".join(str(v) for v in data["totals"][key].values()) + " |")
+    lines += [
+        "",
+        "記録の保存先は tests/office_evidence です。実装と検体の測定時点が異なる場合は集計から外し、旧記録として明記します。",
+        "原本に含まれるExcelのグラフ拡張2件はSDKの指摘位置を照合しています。Officeの通常読込と再編集を検査し、警告ダイアログの有無は未検証です。",
+        "詳細は [操作・入力項目・実装・試験・実機の観測値と互換判定](office.json) を参照してください。",
+        "",
+        "| 条件 | 受入条件 | 回帰 | 実機の検体 | 対象版 | 画面・検査結果 |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in data["rows"]:
+        links = row["screens"] + row["evidence"]
+        for check in row["observations"]:
+            env = check["environment"]
+            links.append(
+                f"{env['edition']} {env['build']} {check['name']}" + ("" if check["current"] else "（旧記録）")
+            )
+        cols = [
+            f"#{row['issue']} AC-{row['ac']:02d} {row['id']}",
+            row["requirement"],
+            row["ci"],
+            row["desktop"],
+            row["target"],
+            " ／ ".join(links),
+        ]
+        lines.append("| " + " | ".join(md(v) for v in cols) + " |")
+    lines += ["", *operation_guide(data["commands"])]
+    save(out / "office.md", lines)
+    return data

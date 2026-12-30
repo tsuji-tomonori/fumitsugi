@@ -1696,7 +1696,7 @@ def test_catalog_view_compatibility_contract(expected_error, monkeypatch):
     spec = app.openapi()
     catalog_view_compatibility(spec)
     routes = route_inventory(spec)
-    assert len(routes) == 58 and routes["GET", "/api/catalog"] is None
+    assert len(routes) == 59 and routes["GET", "/api/catalog"] is None
     assert routes["GET", "/api/me"] is None
     assert len(CATALOG_VIEW_RECEIPTS) == 23
     negative_operations(spec)

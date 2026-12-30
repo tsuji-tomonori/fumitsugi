@@ -849,6 +849,21 @@
       ]
     ]
   },
+  "pages.office_ui.call POST /api/documents/{key}/office": {
+    "status": "dedicated",
+    "calls": [
+      [
+        "編集・承認・文書",
+        "Officeの取込、共同編集、公開範囲の確認と版別の出力",
+        "office_file_api_documents__key__office_post",
+        "配布は現在の公開版の読者、下書きは編集者、原本は管理者、編集用取得は管理者または取込者。応答直前に再確認",
+        "return",
+        "—",
+        [["'documents/' + key + '/office'","'POST'","payload","False","None","True"],[],[]],
+        []
+      ]
+    ]
+  },
   "pages.workspace.change_publication POST /api/documents/{key}/publication": {
     "status": "segment",
     "calls": [
@@ -994,7 +1009,7 @@
         "文書の編集担当",
         "式／戻り値不使用",
         "—",
-        [["'documents/' + doc['id'] + '/revisions'","'POST'","{'expected': doc['sequence'], 'title': validate_title(value('title'), TITLE_MAX), 'reason': value('revision-reason') or None, 'sections': draft, **({'spreadsheet': native[1]} if native else {}), 'expected_route': view.get('publication_route'), 'attachments': attachments, 'cover_attachment': str(document.getElementById('cover-attachment').value) or None, 'metadata': selected('doc-metadata')}","False","None","False"],[],["view = state['view']","doc = view['settings']","native = submission_data(value('body'), doc['id'])","draft = native[0] if native else sections(value('body'))","attachments = await collect_attachments(submitting=True)"]],
+        [["'documents/' + doc['id'] + '/revisions'","'POST'","{'expected': doc['sequence'], 'title': validate_title(value('title'), TITLE_MAX), 'reason': value('revision-reason') or None, 'sections': draft, **office_ui.publication(view), **({'spreadsheet': native[1]} if native else {}), 'expected_route': view.get('publication_route'), 'attachments': attachments, 'cover_attachment': str(document.getElementById('cover-attachment').value) or None, 'metadata': selected('doc-metadata')}","False","None","False"],[],["view = state['view']","doc = view['settings']","native = submission_data(value('body'), doc['id'])","draft = native[0] if native else sections(value('body'))","attachments = await collect_attachments(submitting=True)"]],
         []
       ]
     ]

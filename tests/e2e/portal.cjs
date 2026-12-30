@@ -1284,6 +1284,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/question_example113.cjs")(browser, portal);
     await require("./flows/activity119.cjs")(browser, portal,undefined,captureOn);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
+    await require("./flows/office454.cjs")(browser, portal, captureOn);
     await require("./flows/review_diff145.cjs")(browser, portal, captureOn);
     const boardScreens = await require("./flows/task_board_return108.cjs")(browser, portal, "build/evidence/screenshots");
     for (const id of boardScreens) {

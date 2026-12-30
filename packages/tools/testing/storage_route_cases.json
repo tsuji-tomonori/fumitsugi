@@ -1,5 +1,12 @@
 {
   "audit-trace": {
+    "office-distribution": {"changed": 2, "commit": true, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}, "route": ["POST", "/api/documents/{key}/office", 200]},
+    "office-document": {"changed": 3, "commit": true, "mutations": {"INSERT doc": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents", 201]},
+    "office-import": {"changed": 6, "commit": true, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1, "INSERT office-draft": 1, "INSERT office-operation": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents/{key}/office", 200]},
+    "office-location": {"changed": 1, "commit": true, "mutations": {"INSERT office-presence": 1}, "route": ["POST", "/api/documents/{key}/office", 200]},
+    "office-original": {"changed": 2, "commit": true, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}, "route": ["POST", "/api/documents/{key}/office", 200]},
+    "office-preview": {"changed": 0, "commit": true, "mutations": {}, "route": ["POST", "/api/documents/{key}/office", 200]},
+    "office-release": {"changed": 10, "commit": true, "mutations": {"INSERT audit": 2, "INSERT audit-trace": 2, "INSERT outbox": 1, "INSERT rev": 1, "UPDATE doc": 1, "UPDATE group": 1, "UPDATE office-draft": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents/{key}/revisions", 201]},
     "access-apply": {"changed": 6, "commit": true, "mutations": {"INSERT access": 1, "INSERT audit": 1, "INSERT audit-trace": 1, "UPDATE doc": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents/{key}/access-requests", 201]},
     "access-apply-again": {"changed": 7, "commit": true, "mutations": {"INSERT access-history": 1, "INSERT audit": 1, "INSERT audit-trace": 1, "UPDATE access": 1, "UPDATE doc": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents/{key}/access-requests", 201]},
     "access-approve": {"changed": 6, "commit": true, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1, "UPDATE access": 1, "UPDATE doc": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/access-requests/{key}/votes", 200]},

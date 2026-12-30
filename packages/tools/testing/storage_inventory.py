@@ -11,6 +11,9 @@ from packages.database.src.store import SCHEMA
 
 # 各論理レコードの守るべき条件。DBの制約と業務条件の証明範囲は区別する。
 INVARIANTS = {
+    "office-draft": "共同下書きの保存世代と申請済みのOffice版を分離する",
+    "office-operation": "同一操作の再送で新しい保存世代を作らない",
+    "office-presence": "現在の世代の作業位置を編集者にだけ共有する",
     "access": "申請の世代と現在の閲覧承認経路を照合する",
     "access-history": "同じ申請の再申請前の履歴を残す",
     "audit": "文書・版・操作主体の対応を失わない",
@@ -286,7 +289,16 @@ STORE_SQL = {
     ("put", "UPDATE entries SET version=version+1,payload=? WHERE kind=? AND id=? AND version=?"),
     ("remove", "DELETE FROM entries WHERE kind=? AND id=?"),
 }
+
+
+def office_case(run, test):
+    return "publication.qnt", "safe", run, "tests/test_office_versions.py", test
+
+
 FORMAL = {
+    "office-draft": office_case("officeSnapshotTest", "test_office_457_3_publication"),
+    "office-operation": office_case("officeRetryTest", "test_office_460_2_resend"),
+    "office-presence": office_case("officePresenceTest", "test_office_460_3_revoked"),
     "doc": (
         "publication.qnt",
         "safe",
@@ -461,6 +473,9 @@ FORMAL = {
     ),
 }
 FORMAL_SCOPE = {
+    "office-draft": "一文書の保存世代と申請時点の固定、差し戻し後の旧版表示",
+    "office-operation": "同じ基準世代・同じ位置の再送と申請後編集の独立",
+    "office-presence": "共同編集者一人の世代変更・失効後の位置共有と再送停止",
     "doc": "有限の公開・中断と公開済み版の保持",
     "rev": "有限の二段承認と版公開",
     "outbox": "公開確定と再配送",
