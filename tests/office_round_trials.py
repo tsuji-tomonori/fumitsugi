@@ -4,13 +4,15 @@ import json
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from openpyxl import load_workbook
+
 from packages.model.src.office_create import document
 from packages.model.src.office_workspace import inspect, opened
 from packages.tools.ci import office_report
 from tests import office_desktop as native
 from tests import office_fixtures as samples
 from tests import office_workbooks
-from tests.office_excel_checks import sdk_differences
+from tests.office_excel_checks import ledger_positions, sdk_differences
 from tests.office_fixtures import Client, edit
 from tests.office_journeys import download, isolated
 from tests.office_oracle import fingerprint
@@ -120,6 +122,24 @@ def replay(folder):
     return native.desktop(folder, "office_round.ps1", ["Test-LongBook", "Test-LongDocuments"], inputs, outputs)
 
 
+def ledger_cells(path, cache):
+    book = load_workbook(path, read_only=True, data_only=cache, keep_links=False)
+    try:
+        if book.sheetnames != ["明細", "集計", "提出用"]:
+            return False
+        column = book["明細"].iter_rows(min_col=20, max_col=20, values_only=True)
+        values = [cell for (cell,) in column]
+        summaries = [book[name]["B1"].value for name in ("集計", "提出用")]
+        if cache:
+            return values == list(range(2, 10002)) and summaries == [50015000, 50015000]
+        return values == [f"=A{i}+1" for i in range(1, 10001)] and summaries == [
+            "=SUM(明細!T1:T10000)",
+            "=集計!B1",
+        ]
+    finally:
+        book.close()
+
+
 def order(path):
     with ZipFile(path) as source:
         cells = ElementTree.fromstring(source.read("xl/calcChain.xml"))
@@ -127,6 +147,8 @@ def order(path):
     expected = [("1", "T" + str(row)) for row in range(1, 10001)] + [("2", "B1"), ("3", "B1")]
     return dict(
         cells=len(cells),
+        formulas=ledger_cells(path, False),
+        cache=ledger_cells(path, True),
         references=sorted(references) == sorted(expected),
         totals=[dict(node.attrib) for node in cells[-2:]],
     )
@@ -168,8 +190,7 @@ def probes(data):
         and p["ledger"] == [3, 10000, 20, 10000, 1, 50015003]
         and data["total"] == 50015003
         and p["control"] == p["after"] == r["total"] == 50015000
-        and r["order"]["baseline"] == r["order"]["recalculated"]
-        and r["order"]["baseline"]["references"],
+        and all(ledger_positions(r["order"].get(name)) is not None for name in ("baseline", "recalculated")),
     )
     yield dict(
         issue=458,
@@ -283,7 +304,7 @@ def check_round(data):
             success=len(opens) == expected
             and all(r["mode"] == mode and r["alerts"] and not r["readOnly"] for r in opens)
             and set(target) == {n for n in data["files"] if n.endswith("." + fmt)}
-            and not list(sdk_differences(target)),
+            and not list(sdk_differences(target, data["returned"]["order"])),
         )
     observed = data["qualification"]
     yield dict(

@@ -1,9 +1,11 @@
 """Excelで通常・境界・エラーを区別して照合する引数の組合せ。"""
 
+from packages.model.src.office_book import as_value
 from packages.model.src.office_create import workbook
 from packages.model.src.office_workspace import opened
+from tests import office_argument_variants as variants
 from tests import office_desktop as native
-from tests.office_examples import DATA, calculator, equivalent, evaluate
+from tests.office_examples import DATA, equivalent
 from tests.office_oracle import fingerprint
 
 EDGE = {
@@ -247,15 +249,38 @@ DYNAMIC = [
 ]
 
 
-INPUTS = list(dict.fromkeys([value for pair in EDGE.values() for value in pair] + RANGES + DATES + DYNAMIC))
+DATES = list(dict.fromkeys(DATES + variants.DATES))
+INPUTS = list(
+    dict.fromkeys(
+        [value for pair in EDGE.values() for value in pair] + RANGES + DATES + DYNAMIC + variants.ADDITIONAL
+    )
+)
 ERROR_CELLS = {"E10": "1/0", "E11": "#N/A", "E12": "5"}
 
 
-def expected(since1904):
-    calc = calculator()
-    calc.since1904 = since1904
-    calc.formulas.update({("計算", k): v for k, v in ERROR_CELLS.items()})
-    return [evaluate(calc, formula) for formula in INPUTS]
+def fixture():
+    model = opened(workbook({"計算": DATA}), "xlsx")
+    for ref, value in ERROR_CELLS.items():
+        model.put(("計算", ref), "=" + value, "formula")
+    for i, formula in enumerate(INPUTS):
+        model.put(("計算", f"F{4 * i + 1}"), "=" + formula, "formula")
+    return model.pkg.save()
+
+
+def expected(since1904, raw=None):
+    book = opened(raw if raw is not None else fixture(), "xlsx")
+    book.calc.since1904 = since1904
+    book.evaluate(explicit=True)
+    results = []
+    for i in range(len(INPUTS)):
+        item = book.calc.cache[("計算", f"F{4 * i + 1}")]
+        if item[0] == "number":
+            results.append(float(item[1]))
+        elif item[0] == "boolean":
+            results.append(item[1])
+        else:
+            results.append(as_value(item))
+    return results
 
 
 def ac(formula):
@@ -289,16 +314,12 @@ def results(desktop):
 
 
 def arguments(folder):
-    model = opened(workbook({"計算": DATA}), "xlsx")
-    for ref, value in ERROR_CELLS.items():
-        model.put(("計算", ref), "=" + value, "formula")
-    for i, formula in enumerate(INPUTS):
-        model.put(("計算", f"F{4 * i + 1}"), "=" + formula, "formula")
     path = folder / "arguments.xlsx"
-    path.write_bytes(model.pkg.save())
+    raw = fixture()
+    path.write_bytes(raw)
     p = native.desktop(folder, "office_functions.ps1", ["Test-Arguments", ""], [path.name], [])
     assert len(p["serial1900"]) == len(p["serial1904"]) == len(INPUTS)
-    p.update(app1900=expected(False), app1904=expected(True))
+    p.update(app1900=expected(False, raw), app1904=expected(True, raw))
     sdk = native.desktop(folder, "office_validate.ps1", [], [path.name], [])
     return dict(
         desktop=p,

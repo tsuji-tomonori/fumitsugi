@@ -16,6 +16,8 @@ from packages.model.src.office_functions import (
     specifications,
     string,
 )
+from packages.model.src.office_lookup import checked, implicit, lookup, matches
+from packages.model.src.office_lookup import target as sum_range
 from packages.model.src.office_package import external_formula, guard
 from packages.model.src.spreadsheet_formula import PRECEDENCE, FormulaLimit, FormulaProblem, fault
 
@@ -188,18 +190,6 @@ def comparison(left, right):
         right = {"text": ("text", ""), "boolean": ("boolean", False)}.get(left[0], number(0))
     a, b = sort_key(left), sort_key(right)
     return (a > b) - (a < b)
-
-
-def checked(value):
-    if value[0] == "error":
-        fault(value[1], "入力値にエラーがあります。")
-    return value
-
-
-def matches(ctx, item, wanted):
-    if item[0] == "error" and wanted[0] == "text":
-        return shared.criterion(ctx, ("text", item[1]), wanted)
-    return shared.criterion(ctx, item, wanted)
 
 
 class Calculator:
@@ -484,7 +474,11 @@ class Calculator:
             if item is None:
                 raise FormulaLimit("集計に使う式の結果を確定できません。")
             if item[0] == "range":
-                values.extend(shared.flatten([item]))
+                parts = shared.flatten([item])
+                if not tally:
+                    for entry in parts:
+                        checked(entry)
+                values.extend(parts)
                 continue
             if node == ("value", BLANK):
                 item = number(0)
@@ -503,11 +497,12 @@ class Calculator:
         return shared.aggregates(self, name, values)
 
     def conditional(self, name, nodes, depth):
-        args = [self.argument(node, depth) for node in nodes]
         if name in {"SUMIF", "COUNTIF", "AVERAGEIF"}:
-            target = args[-1] if len(args) == 3 else args[0]
-            pairs = [(args[0], args[1])]
+            criteria, wanted = (self.argument(node, depth) for node in nodes[:2])
+            target = sum_range(self, nodes[2], criteria, depth) if len(nodes) == 3 else criteria
+            pairs = [(criteria, wanted)]
         else:
+            args = [self.argument(node, depth) for node in nodes]
             target = args[0]
             tests = args if name == "COUNTIFS" else args[1:]
             if len(tests) % 2:
@@ -531,19 +526,6 @@ class Calculator:
             fn = max if name == "MAXIFS" else min
             return number(fn((v for kind, v in values if kind == "number"), default=0))
         return shared.aggregates(self, "SUM" if name.startswith("SUM") else "AVERAGE", values)
-
-    def indexed(self, name, nodes, depth):
-        values = [self.argument(node, depth) for node in nodes]
-        table = shared.matrix(values[0 if name == "INDEX" else 1])
-        sizes = {1: len(table), 2: len(table[0])} if name == "INDEX" else {2: len(table[0])}
-        for i, maximum in sizes.items():
-            if i >= len(values):
-                continue
-            index = int(self.numeric(values[i]))
-            if index > maximum:
-                fault("#REF!", "指定した行または列が参照範囲を超えています。")
-            values[i] = number(index)
-        return checked(shared.lookup(self, name, values))
 
     def intersection(self, node, depth):
         if node[0] != "range":
@@ -598,8 +580,11 @@ class Calculator:
         low, high = ARITY[name]
         if not low <= len(args) <= high:
             fault("#VALUE!", "関数の引数数が不正です。")
-        if name in {"INDEX", "VLOOKUP"}:
-            return self.indexed(name, args, depth)
+        if name in {"INDEX", "VLOOKUP", "MATCH"}:
+            return lookup(self, name, args, depth)
+        if name == "SUBTOTAL":
+            code = int(self.numeric(self.evaluate(args[0], depth + 1)))
+            args = [("value", number(code)), *args[1:]]
         if name in {"SUMIF", "COUNTIF", "AVERAGEIF", "SUMIFS", "COUNTIFS", "AVERAGEIFS", "MINIFS", "MAXIFS"}:
             return self.conditional(name, args, depth)
         if name in {"SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "MEDIAN", "STDEV.S"}:
@@ -632,10 +617,22 @@ class Calculator:
             return self.evaluate(("postfix", "#", args[0]), depth + 1)
         if name == "SINGLE":
             return self.intersection(args[0], depth)
-        if name in EXTRA or name in {"DATE", "YEAR", "MONTH", "DAY"}:
+        if name in EXTRA or name in {
+            "DATE",
+            "YEAR",
+            "MONTH",
+            "DAY",
+            "LEFT",
+            "RIGHT",
+            "MID",
+            "TRIM",
+            "TEXT",
+            "ROUND",
+            "ROUNDUP",
+            "ROUNDDOWN",
+        }:
             return extra(self, name, [self.evaluate(arg, depth + 1) for arg in args])
-        value = shared.evaluate_function(self, name, args, depth)
-        return number(0) if name in {"IF", "IFS"} and value == BLANK else value
+        return shared.evaluate_function(self, name, args, depth)
 
     def evaluate(self, node, depth=0):
         self.spend()
@@ -681,7 +678,7 @@ class Calculator:
                 result = self.evaluate(Expression(text).parse())
                 if result is None:
                     raise FormulaLimit("数式の結果を確定できません。")
-                return result
+                return implicit(self, result)
         except (OverflowError, DecimalException, ZeroDivisionError) as exc:
             raise FormulaProblem("#NUM!", "数値の範囲を超えました。") from exc
 

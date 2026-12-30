@@ -83,6 +83,23 @@ def array_positions(order):
     return {i for i, c in enumerate(cells, 1) if c.get("s") == "1"}
 
 
+def ledger_positions(order):
+    """同じ台帳でも Excel が集計の B1 に l と s のいずれを付けるかは保存ごとに変わる。"""
+    if (
+        not order
+        or order.get("cells") != 10002
+        or not all(order.get(k) for k in ("formulas", "cache", "references"))
+    ):
+        return None
+    first = {"i": "2", "r": "B1"}
+    last = {"i": "3", "r": "B1", "s": "1"}
+    if order.get("totals") == [first | {"l": "1"}, last]:
+        return {10002}
+    if order.get("totals") == [first | {"s": "1"}, last]:
+        return {10001, 10002}
+    return None
+
+
 def sdk_differences(records, order=None):
     font = (
         "Sch_UnexpectedElementContentExpectingComplex",
@@ -112,7 +129,6 @@ def sdk_differences(records, order=None):
         "pivot.xlsx": graph(1) | {fallback(2)},
         "openpyxl.xlsx": {font},
         "large-original.xlsx": {font},
-        "baseline.xlsx": {chain(10002)},
         "source.xltx": {font},
         "xl-native.xlsx": {chain(2)},
         "native-charts-returned.xlsx": {fallback(13)},
@@ -123,15 +139,17 @@ def sdk_differences(records, order=None):
         ("charts.xlsx", "charts-edit charts-returned"),
         ("openpyxl.xlsx", "rows named grouped append trim"),
         ("large-original.xlsx", "large"),
-        ("baseline.xlsx", "recalculated"),
         ("source.xltx", "template"),
         ("xl-native.xlsx", "analysis-returned"),
     ]:
         for stem in names.split():
             prior[stem + ".xlsx"] = prior[original]
     for file, report in records.items():
-        if file in {"array-control.xlsx", "dynamic-returned.xlsx"}:
-            positions = array_positions((order or {}).get(file))
+        if file in {"array-control.xlsx", "dynamic-returned.xlsx", "baseline.xlsx", "recalculated.xlsx"}:
+            if file in {"baseline.xlsx", "recalculated.xlsx"}:
+                positions = ledger_positions((order or {}).get(file.removesuffix(".xlsx")))
+            else:
+                positions = array_positions((order or {}).get(file))
             if positions is None:
                 yield file
                 continue

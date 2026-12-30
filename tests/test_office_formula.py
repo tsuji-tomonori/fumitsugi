@@ -75,7 +75,7 @@ def test_office_462_2_dates(client, expected_error):
 
     measured = json.loads(Path("tests/office_evidence/arguments.json").read_text())["observations"]
     cases = measured["desktop"]
-    assert len(DATES) == 90 and date_display(Decimal(0), "yyyy-mm-dd", False) == "1900-01-00"
+    assert len(DATES) == 166 and date_display(Decimal(0), "yyyy-mm-dd", False) == "1900-01-00"
     assert len([c for c in measured["checks"] if c["issue"] == 462 and c["success"]]) == 2
     for mode in ("1900", "1904"):
         calc = calculator()
@@ -153,8 +153,56 @@ def test_office_462_3_calculation_lock(client, expected_error):
         edit(book, "unknown", "A1")
 
 
+def verify_excel_references(expected_error):
+    raw = workbook({"計算": DATA})
+    book = opened(raw, "xlsx")
+    expressions = [
+        "VLOOKUP(2,{1,100;2,150;2,180;3,200},2)",
+        "INDEX(A1:B3,,2)",
+        "SUM(INDEX(A1:B3,,2))",
+        'SUMIF(C1:C3,"営業",B1)',
+        'AVERAGEIF(A1:A3,">1",B1:B2)',
+        "COUNTIF(D1:D3,123)",
+        'TEXT(5,"00000")',
+        'TEXT(60,"yyyy/mm/dd")',
+        "ROUND(-25.45,-1.5)",
+        "IFERROR(A4,1)",
+        'IFERROR(A4,1)=""',
+    ]
+    for i, formula in enumerate(expressions, 1):
+        book.put(("計算", f"F{i}"), "=" + formula, "formula")
+    book = opened(book.pkg.save(), "xlsx")
+    book.update()
+    for cost, amount, total, average in [(30, 40, 60, 25), (50, 60, 80, 35)]:
+        if cost != 30:
+            book = edit(book, "cell", "B3", cost, type="number")
+        cached = load_workbook(BytesIO(book.pkg.save()), data_only=True).active
+        assert [cached[f"F{i}"].value for i in range(1, len(expressions) + 1)] == [
+            180,
+            20,
+            total,
+            amount,
+            average,
+            1,
+            "00005",
+            "1900/02/29",
+            -30,
+            0,
+            True,
+        ]
+    calc = calculator()
+    assert evaluate(calc, 'SUMIF(C1:C3,"営業",B1048576)') == "#REF!"
+    calc.definitions[(None, "金額")] = "B1:B3"
+    assert evaluate(calc, 'SUMIF(C1:C3,"営業",金額)') == 40
+    assert evaluate(calc, "ROUNDUP(10,-309)") == "#NUM!"
+    assert evaluate(calc, "ROUNDDOWN(10,-309)") == 0
+    with expected_error(FormulaLimit, match="並び順"):
+        calc.compute("VLOOKUP(3,{1,20;3,80;2,40},2)")
+
+
 def test_office_463_1_function_index(client, expected_error):
-    """既存41関数と追加の積和・条件付き集計・検索・文字・日付・統計・財務関数を引数数や検索方向とともに検査し、未検証の候補を区別できる。"""
+    """既存41関数と追加の積和・条件付き集計・検索・文字・日付・統計・財務関数を引数の省略・検索方向・重複・集計先の範囲とともに検査し、未検証の候補を区別できる。"""
+    verify_excel_references(expected_error)
     rows = {row["name"]: row for row in functions()}
     assert {row["name"] for row in Client(client).run("create", format="xlsx")["functions"]} == rows.keys()
     exercised = {f.split("(")[0] for f in FUNCTIONS} | {"TODAY", "NOW"}
@@ -173,7 +221,7 @@ def test_office_463_1_function_index(client, expected_error):
     for mode in ("1900", "1904"):
         measurements = machine["serial" + mode]
         expected = evidence.expected(mode == "1904")
-        assert machine["app" + mode] == expected and len(measurements) == len(expected) == 280
+        assert machine["app" + mode] == expected and len(measurements) == len(expected) == 854
         unknown = []
         for f, actual, wanted in zip(evidence.INPUTS, measurements, expected, strict=True):
             if not equivalent(actual, wanted):

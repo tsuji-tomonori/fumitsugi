@@ -1,5 +1,5 @@
 {
-  "code": "c7203d18d6cf84beac3cf53a2816fb0014f496266fdd56975a9473b53f1568ba",
+  "code": "0345e5770c81747caf34000aec4f9b043199a030ea99608295385c1be59b6463",
   "kind": "実機",
   "observations": {
     "checks": [
@@ -226,7 +226,7 @@
         "文系",
         "ぶんけい"
       ],
-      "utc": "2026-12-30T05:05:13.4857954Z",
+      "utc": "2026-12-30T06:18:17.9181491Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝",
       "wordSaved": [
@@ -239,25 +239,25 @@
       ]
     },
     "files": {
-      "baseline.xlsx": "18c18873b90efbf382afa2591cc5cd7d30425ae541cd2411ac1d441b84313749",
-      "large-original.xlsx": "f4db6651a3be4e0f36a7e32c91e44f405b661e22e8d8fc95489ef29200db1636",
-      "large.xlsx": "c6cf92dbbdc243ea01930ad5e96eff7c1855cf65c4cba317dfbef13505262c7e",
-      "linked.xlsx": "2eaa46dc0ec773b76fbcc6e618b9b63676de6055b2b7136029dfb53d5de53c69",
+      "baseline.xlsx": "12f0bd9140ac5cdeffcdd5b2a709fe331129cb10c709917f52c15f0f4927fd7a",
+      "large-original.xlsx": "c009f79c4a3de4b00d3d3e373e3a1a7b083b561edd23b8f286cdf17ee2885a21",
+      "large.xlsx": "bf7f0bc3192ee34613ad2e9a0cfb62a624781482d6f9e7fd475362a0045e36ac",
+      "linked.xlsx": "cc80351b9a1a13b02544f9f876bcde29db236a60f5abee6349639833fdb7d360",
       "literal.xlsx": "0e824d9b823b4d88445984cea1d19a301c16b479feea9a4f556106ce20bcca3c",
-      "long-original.docx": "072e9f8b92e0b318c34b1d4beddd63041956a946ff66fa22e7dc85e70401ff05",
-      "long-return.docx": "455440a50b14c66bc1bb7c9f48df10ea115d6c1d41a33c3f5a237a3eef127be7",
+      "long-original.docx": "deccabb65f61ca245a6f33059c20931dc1ff3edcd8b399cd9411498d23565271",
+      "long-return.docx": "a4b44102ef4002ecac1c67bf831c0f8d77072f8b3a07c817242903af227cef23",
       "long.docx": "1a525b76f4432c6386723cea31d39b3e62005d293d6e64504cdd102acbfcc6b9",
-      "markup-return.docx": "f9eb35c9d4126dc48c507c0deac497d480e3462f959dddeef94297e79997c00a",
-      "markup.docx": "5efb916ad20ded33235da47523ab139c3f83db36663873b53e1b4c6bc3e34477",
-      "merged-return.docx": "e9f801c202382f26ba5e1365a0782c2c54cac90be967d36944c6409c0e025a2c",
-      "merged.docx": "644ae4af8d9f18b2a47cb1cc66bea80f33e1b8de6a6845ca4be2d08b5226328d",
-      "proofread-return.docx": "2efa806677b6bd3776fdda07dc73a5489f77a5c6bc51466852cfa1f2fd065a04",
-      "proofread.docx": "a5289a3b6e82e50b8cfde0c688982b14ca419db6e5ab8161bb5a496cb5d3983e",
-      "recalculated.xlsx": "c818fb7e7a4306d199a09a221bbe9487c57b70a034061a9d82f89e1b098eba9b",
-      "replaced-return.docx": "a613eeeb8225164684b87143b667233f877363675f04bbe962685f7f4abcae6c",
-      "replaced.docx": "c986f30cd507339052ce055fb4a54df620008d88d015bbbeb854d30f01d8f892",
-      "ruby-edit-return.docx": "6149944dd5d5be5b90da83d21ea18f25ff5ec72a7ae6e1c7456d74f9749cfd27",
-      "ruby-edit.docx": "634766fe51f163cd6a44d0dc37adb36972a7dbd176fd9626dce5199d72a8048e"
+      "markup-return.docx": "b4abc4cf6ac7ce5df67966a42b503028cee8591e0e356f54dc2bca41fd887a46",
+      "markup.docx": "4c19a096db50c34a961807d2a64be6b10488d393c11d4149f233612b062634e9",
+      "merged-return.docx": "92af8a26c4691e09bc36c1037516ea043ce347e5af3bf32b8f5d9d7153baa6a4",
+      "merged.docx": "32cba7905280598630267a6bf0e8af9af800d2d3c9daf261dd34808e98e17433",
+      "proofread-return.docx": "531a2499702f46ba8ae3f6ea7047d9ea2cb345bee642ff4355953f9bc78b43dc",
+      "proofread.docx": "70f24bd34b4a9fe7e74d35b6d6c6fc3050ee5cb77aae95aa211c5bfa38fe225d",
+      "recalculated.xlsx": "8e7388f1306505c38f6273666b8e81b67dbc31c0dd1af7085ec459cc00e07294",
+      "replaced-return.docx": "850331489e6aa9036a91f3fb3e07628d41001d5c9b8f96c0929366ae297099ba",
+      "replaced.docx": "ea74dd7a5abfad205521ba0a35b87b7cae580444cd3466f38448bac532ad35d1",
+      "ruby-edit-return.docx": "3305a2ebcd4c57d4144415d81d0f7fdbb702d438aa06a82a2f8be5875de5bca8",
+      "ruby-edit.docx": "25e5cbc013a9cb87763105a2a90602bd44ffe82bf873fc590a12de88dec9b91c"
     },
     "markdown": "## 出張規程\n\n経費は**7日**_以内_~~原則~~に清算します。\n\n［構造を保持 P3］\n\n［構造を保持 P4］\n\n［構造を保持 P5］\n\n［構造を保持 P6］",
     "pages": 100,
@@ -312,7 +312,9 @@
       "merged": "5営業日前。証憑は利用明細。",
       "order": {
         "baseline": {
+          "cache": true,
           "cells": 10002,
+          "formulas": true,
           "references": true,
           "totals": [
             {
@@ -328,7 +330,9 @@
           ]
         },
         "recalculated": {
+          "cache": true,
           "cells": 10002,
+          "formulas": true,
           "references": true,
           "totals": [
             {
@@ -383,7 +387,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T05:05:28.8228899Z",
+      "utc": "2026-12-30T06:18:45.8207764Z",
       "validations": {
         "baseline.xlsx": {
           "count": 1,

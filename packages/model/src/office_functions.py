@@ -1,8 +1,9 @@
 """Excelブック内で評価する関数とシリアル日付。既存の文継式の仕様とは分ける。"""
 
 import calendar
+import re
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
 from math import floor
 from statistics import median, stdev
 
@@ -163,6 +164,78 @@ def calendar_function(ctx, name, args):
     return number({"YEAR": year, "MONTH": month, "DAY": day}[name])
 
 
+def rounded(value, places, method):
+    quant = int(places)
+    if quant >= -value.as_tuple().exponent:
+        return value
+    if quant < -308:
+        if value and method == "ROUNDUP":
+            fault("#NUM!", "丸め結果が数値の範囲を超えます。")
+        return Decimal(0)
+    mode = {"ROUND": ROUND_HALF_UP, "ROUNDUP": ROUND_UP, "ROUNDDOWN": ROUND_DOWN}[method]
+    return value.quantize(Decimal(1).scaleb(-quant), rounding=mode)
+
+
+def formatted(ctx, item, spec):
+    fmt = ctx.string(spec).lower()
+    padded = re.fullmatch(r"(0{1,30})(?:\.(0{1,30}))?(%)?", fmt)
+    if padded:
+        amount = ctx.numeric(item)
+        suffix = padded[3] or ""
+        places = len(padded[2] or "")
+        value = rounded(amount * (100 if suffix else 1), places, "ROUND")
+        text = format(abs(value), f".{places}f")
+        sign = "-" if value < 0 else ""
+        return string(sign + text.zfill(len(padded[1]) + places + int(places > 0)) + suffix)
+    date_spec = re.fullmatch(r"yyyy([/年-]?)(mm?)([/月-]?)(dd?)(日?)", fmt)
+    time_spec = re.fullmatch(r"(\[h\]|hh?):mm(:ss)?", fmt)
+    if not date_spec and not time_spec:
+        return shared.text_format(ctx, item, spec)
+    serial = ctx.numeric(item)
+    if serial < 0 and not ctx.since1904 or abs(serial) >= (2957004 if ctx.since1904 else 2958466):
+        fault("#VALUE!", "指定された値を日付・時刻にできません。")
+    sign = "-" if serial < 0 else ""
+    value = abs(serial)
+    if date_spec:
+        year, month, day = map(int, from_serial(value, ctx.since1904).split("-"))
+        return string(
+            sign
+            + f"{year:04}"
+            + date_spec[1]
+            + str(month).zfill(len(date_spec[2]))
+            + date_spec[3]
+            + str(day).zfill(len(date_spec[4]))
+            + date_spec[5]
+        )
+    return string(sign + time_text(value, time_spec))
+
+
+def time_text(value, time_spec):
+    total = int((value * 86400).to_integral_value(rounding=ROUND_HALF_UP))
+    hours = total // 3600
+    hour = str(hours) if time_spec[1] == "[h]" else str(hours % 24).zfill(len(time_spec[1]))
+    seconds = f":{total % 60:02}" if time_spec[2] else ""
+    return hour + f":{total // 60 % 60:02}" + seconds
+
+
+def offset(ctx, item, minimum):
+    raw = ctx.numeric(item)
+    if raw < minimum:
+        fault("#VALUE!", "文字の位置・長さを確認してください。")
+    return min(MAX_TEXT + 1, int(raw))
+
+
+def substring(ctx, name, args):
+    text = ctx.string(args[0])
+    if name == "TRIM":
+        return string(re.sub("[ 　]+", lambda m: m[0][0], text.strip(" 　")))
+    if name == "MID":
+        start = offset(ctx, args[1], 1) - 1
+        return string(text[start : start + offset(ctx, args[2], 0)])
+    count = offset(ctx, args[1], 0) if len(args) > 1 else 1
+    return string(text[:count] if name == "LEFT" else text[-count:] if count else "")
+
+
 def text_function(ctx, name, args):
     source, delimiter = map(ctx.string, args[:2])
     if name == "TEXTJOIN":
@@ -178,7 +251,7 @@ def text_function(ctx, name, args):
                 pieces.append(s)
         return string(source.join(pieces))
     if name == "FIND":
-        start = shared.integer(ctx, args[2], 1, len(delimiter) + 1) if len(args) > 2 else 1
+        start = offset(ctx, args[2], 1) if len(args) > 2 else 1
         index = delimiter.find(source, start - 1)
         if index < 0:
             fault("#VALUE!", "対象文字がありません。")
@@ -188,7 +261,7 @@ def text_function(ctx, name, args):
         if not delimiter:
             return string(source)
         if len(args) == 4:
-            index = shared.integer(ctx, args[3], 1, MAX_TEXT)
+            index = offset(ctx, args[3], 1)
             parts = source.split(delimiter, index)
             return string(delimiter.join(parts[:-1]) + target + parts[-1] if len(parts) > index else source)
         if len(source) + source.count(delimiter) * (len(target) - len(delimiter)) > MAX_TEXT:
@@ -231,7 +304,7 @@ def finance(ctx, name, args):
     if name == "PMT":
         rate, nper, pv = map(ctx.numeric, args[:3])
         fv = ctx.numeric(args[3]) if len(args) > 3 else Decimal(0)
-        due = shared.integer(ctx, args[4], 0, 1) if len(args) > 4 else 0
+        due = int(len(args) > 4 and ctx.numeric(args[4]) != 0)
         if nper == 0:
             fault("#NUM!", "期間が0です。")
         if rate == 0:
@@ -334,6 +407,12 @@ def dynamic(ctx, name, args):
 
 
 def extra(ctx, name, args):
+    if name in {"ROUND", "ROUNDUP", "ROUNDDOWN"}:
+        return number(rounded(ctx.numeric(args[0]), ctx.numeric(args[1]), name))
+    if name == "TEXT":
+        return formatted(ctx, args[0], args[1])
+    if name in {"LEFT", "RIGHT", "MID", "TRIM"}:
+        return substring(ctx, name, args)
     if name in {"SEQUENCE", "TRANSPOSE", "FILTER", "SORT", "SORTBY", "UNIQUE"}:
         return dynamic(ctx, name, args)
     if name in {"DATE", "YEAR", "MONTH", "DAY", "EOMONTH", "WORKDAY", "NETWORKDAYS"}:

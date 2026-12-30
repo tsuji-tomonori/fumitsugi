@@ -489,6 +489,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/model/src/office_index.py",
         "packages/model/src/office_japanese.py",
         "packages/model/src/office_local.py",
+        "packages/model/src/office_lookup.py",
         "packages/model/src/office_markdown.py",
         "packages/model/src/office_math_picture.py",
         "packages/model/src/office_media.py",

@@ -90,6 +90,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.model.src.office_print",
     "packages.model.src.office_external",
     "packages.model.src.office_local",
+    "packages.model.src.office_lookup",
     "packages.model.src.office_analysis",
     "packages.model.src.office_sensitivity",
     "packages.model.src.office_markdown",

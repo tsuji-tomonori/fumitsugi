@@ -29,7 +29,7 @@ IMPLEMENTATION = {
     460: "workspace comparison",
     461: "book sheet elements",
     462: "formula functions styles",
-    463: "functions arrays formula",
+    463: "functions arrays formula lookup",
     464: "styles rules",
     465: "tables filter clipboard paste",
     466: "pivot pivot_fields slicer",

@@ -88,6 +88,49 @@ def test_office_459_1_business_journeys(client):
     assert data["reverse"]["values"] == [4000, 500]
 
 
+def check_ledger(rounds):
+    from tests.office_excel_checks import sdk_differences
+    from tests.office_round_trials import check_round
+
+    def finding(*indices):
+        return dict(
+            count=len(indices),
+            locations=[
+                dict(
+                    id="Sem_MissingIndexedElement", part="/xl/calcChain.xml", position=f"/x:calcChain[1]/x:c[{n}]"
+                )
+                for n in indices
+            ],
+        )
+
+    returned = rounds["returned"]
+    for name, trace in returned["order"].items():
+        filename = name + ".xlsx"
+        first = {"i": "2", "r": "B1"}
+        last = {"i": "3", "r": "B1", "s": "1"}
+        one = {name: trace | {"totals": [first | {"l": "1"}, last]}}
+        two = {name: trace | {"totals": [first | {"s": "1"}, last]}}
+        for order, expected, other in [
+            (one, finding(10002), finding(10001, 10002)),
+            (two, finding(10001, 10002), finding(10002)),
+        ]:
+            assert not list(sdk_differences({filename: expected}, order))
+            for result in [other, finding(10000), finding(), finding(10002, 10002)]:
+                assert list(sdk_differences({filename: result}, order)) == [filename]
+        for broken in [
+            dict(cells=10001),
+            dict(references=False),
+            dict(cache=False),
+            dict(formulas=False),
+            dict(totals=[first | {"s": "1"}, last | {"r": "B2"}]),
+            dict(totals=[last, first]),
+            dict(totals=[first | {"s": "1"}, last | {"i": "2"}]),
+        ]:
+            damaged = returned["order"] | {name: trace | broken}
+            assert not next(check_round(rounds | {"returned": returned | {"order": damaged}}))["success"]
+            assert list(sdk_differences(rounds["sdk"]["validations"], damaged)) == [filename]
+
+
 def test_office_459_2_oracle():
     """式の値化、型・キャッシュ・図・参照先・番号・コメント・改ページの欠損を個別に位置まで判別できる。"""
     from tests.office_excel_checks import check_excel, sdk_differences
@@ -100,19 +143,14 @@ def test_office_459_2_oracle():
     assert len(rounds["files"]) == 19 and len(rounds["desktop"]["normalOpen"]) == 9
     assert rounds["desktop"]["wordSaved"] == [name + "-return.docx" for name in DOCUMENTS]
     before = rounds["sdk"]["validations"]
-    assert (
-        before["large-original.xlsx"] == before["large.xlsx"]
-        and before["baseline.xlsx"] == before["recalculated.xlsx"]
-    )
-    assert list(sdk_differences(before | {"large.xlsx": before["baseline.xlsx"]})) == ["large.xlsx"]
+    assert before["large-original.xlsx"] == before["large.xlsx"]
     assert rounds["returned"]["total"] == rounds["desktop"]["control"] == 50015000
     assert rounds["desktop"]["pages"] == 100
     order = rounds["returned"]["order"]
-    assert order["baseline"] == order["recalculated"]
-    assert order["baseline"]["cells"] == 10002 and order["baseline"]["references"]
-    assert [(item["i"], item["r"]) for item in order["baseline"]["totals"]] == [("2", "B1"), ("3", "B1")]
-    changed = rounds["returned"] | {"order": order | {"recalculated": {"cells": 10001}}}
-    assert not next(check_round(rounds | {"returned": changed}))["success"]
+    assert not list(sdk_differences(before, order))
+    assert set(sdk_differences(before)) == {"baseline.xlsx", "recalculated.xlsx"}
+    assert list(sdk_differences(before | {"large.xlsx": before["baseline.xlsx"]}, order)) == ["large.xlsx"]
+    check_ledger(rounds)
     assert rounds["qualification"]["実機"]["target"] == "未測定"
 
     excel = json.loads((MEASURED / "excel.json").read_text())["observations"]

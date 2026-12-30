@@ -1,5 +1,5 @@
 {
-  "code": "ff5cca9baf4d247a069765d80135ba7957ebe6a6c4985cc5a78ded7452f7e566",
+  "code": "4df701d9f70fa444a53c76c8bace4660189bf7424c2753913f9fba1d9faf68ae",
   "kind": "実機",
   "observations": {
     "checks": [
@@ -77,7 +77,7 @@
         3500
       ],
       "retries": 0,
-      "utc": "2026-12-30T05:13:13.0606913Z",
+      "utc": "2026-12-30T06:20:43.2202033Z",
       "validation": [
         "1",
         "99"
@@ -100,16 +100,16 @@
       "wordUpdated": true
     },
     "files": {
-      "edited.docx": "a68e721a91eaf8fbbba2410c4a3867eefca6834b33712bc1f24daadec381c5e9",
-      "edited.xlsx": "b0bb6b7d9f2986ececb922f11fc1463103e52ae24013e332af84e93a0e62401d",
+      "edited.docx": "7d051b9c85442390e3cee557ed613a2f35fb9825c5a148a02fc08502db1c83da",
+      "edited.xlsx": "64a29cfb8e818aeea911c22dd116928b3fd554c721d86dd37abd5d78bd6c89cb",
       "published.docx": "d888ba4ff61113f4fcdf03d8367ee7152396f79e7916736c1eb83fed4d23ffa1",
       "published.xlsx": "be466db64dcfea71fd97d2156b5f3cfefd8f2b3b4e79a0197b90816adbeeacc3",
-      "returned.docx": "813be770d71b97aadd87e9bc0ef77ee3162cd3e16a22e430a30730ebaa17251d",
-      "returned.xlsx": "0d2fa109be078d6124439440198058867fcffa8198a11bb4623ceb602de1c2aa",
-      "source.docx": "cd23a2feb7bb405e65015fa47df163ca00075c3f3f3b7c3cfadfc450cbb0c709",
-      "source.xlsx": "d5f1eaf493234527865fb4b94a08688d05fa83b1f7a402b2b5affe791daa6693",
-      "untouched.docx": "cd23a2feb7bb405e65015fa47df163ca00075c3f3f3b7c3cfadfc450cbb0c709",
-      "untouched.xlsx": "d5f1eaf493234527865fb4b94a08688d05fa83b1f7a402b2b5affe791daa6693"
+      "returned.docx": "fb79d3d5c1a314e380732b1fdd934d34bd2253339245af45d5d5302eed4f60a7",
+      "returned.xlsx": "3595746550681ed0ea377939a3d57d6afc509884978fd3115298a8ee20114852",
+      "source.docx": "40f2c614f3a1f9fa4d05527ab22cf6b6b835f43f5335ca39e98630890e0d9e1f",
+      "source.xlsx": "83d9ecd26448c4a0a6bdf49a9a9157aeb08faa841a756940b8157f6aa78b16f9",
+      "untouched.docx": "40f2c614f3a1f9fa4d05527ab22cf6b6b835f43f5335ca39e98630890e0d9e1f",
+      "untouched.xlsx": "83d9ecd26448c4a0a6bdf49a9a9157aeb08faa841a756940b8157f6aa78b16f9"
     },
     "policy": {
       "comments": 2,
@@ -151,7 +151,7 @@
         "selection": 1,
         "visible": "出張の5営業日前までに申請します。"
       },
-      "utc": "2026-12-30T05:12:47.950Z",
+      "utc": "2026-12-30T06:19:42.906Z",
       "xlsx": {
         "commands": 39,
         "fields": 158,
@@ -168,7 +168,7 @@
         "pending": 0,
         "threads": 2
       },
-      "utc": "2026-12-30T05:13:24.211Z",
+      "utc": "2026-12-30T06:20:58.866Z",
       "xlsx": {
         "amounts": [
           "6500",
@@ -189,7 +189,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T05:13:30.0652144Z",
+      "utc": "2026-12-30T06:21:13.9440656Z",
       "validations": {
         "edited.docx": {
           "count": 0,
@@ -311,7 +311,7 @@
       "pages": 4,
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T05:12:35.5492478Z",
+      "utc": "2026-12-30T06:19:19.7570588Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝",
       "wordSaved": [
