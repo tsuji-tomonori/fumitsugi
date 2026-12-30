@@ -49,6 +49,18 @@ function Open-Synthetic($ui, $path, $app) {
     $proof.normalOpen += @{name=[IO.Path]::GetFileName($path); mode=$mode; alerts=$true; readOnly=[bool]$item.ReadOnly}
     $item
 }
+function Save-SyntheticWord($doc,$folder,$name) {
+    if ($doc.ReadOnly -or $doc.Path -ne $folder) { throw "Expected a writable synthetic copy" }
+    $doc.Saved=$false
+    $doc.Save()
+    for ($i=0; $i -lt 40 -and $doc.Application.BackgroundSavingStatus -gt 0; $i++) {
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $doc.Saved -or $doc.Application.BackgroundSavingStatus -gt 0) { throw "Word save failed" }
+    Copy-Item -LiteralPath $doc.FullName -Destination (Join-Path $folder $name)
+    if (-not $proof.wordSaved) { $proof.wordSaved=@() }
+    $proof.wordSaved += $name
+}
 function Update-SyntheticPivot($excel, $pivot) {
     $refreshed = $false
     for ($i=0; $i -lt 48; $i++) {
@@ -156,29 +168,30 @@ def desktop(directory, script, functions, inputs, outputs):
 
 
 def source(directory):
-    result = desktop(
+    blank(directory)
+    return desktop(
         directory,
         "office_source.ps1",
         ["New-TravelWorkbook", "New-TravelPolicy"],
-        [],
-        ["source.xlsx", "source.flat"],
+        ["blank.docx"],
+        ["source.xlsx", "source.docx"],
     )
-    from_word(directory, "source")
-    return result
 
 
-def from_word(directory, stem):
+def blank(directory):
+    """Wordが生成する白紙だけをパッケージ化し、合成検体の作成・保存はWordに任せる。"""
     from base64 import b64decode
     from zipfile import ZIP_DEFLATED, ZipFile
 
     from lxml import etree as xml
 
+    desktop(directory, "office_source.ps1", ["", "New-Blank"], [], ["blank.flat"])
     pkg = "{http://schemas.microsoft.com/office/2006/xmlPackage}"
     ct = "http://schemas.openxmlformats.org/package/2006/content-types"
     manifest = xml.Element("{" + ct + "}Types", nsmap={None: ct})
     parser = xml.XMLParser(resolve_entities=False, no_network=True)
-    parts = xml.fromstring((directory / (stem + ".flat")).read_bytes(), parser)
-    with ZipFile(directory / (stem + ".docx"), "w", ZIP_DEFLATED) as out:
+    parts = xml.fromstring((directory / "blank.flat").read_bytes(), parser)
+    with ZipFile(directory / "blank.docx", "w", ZIP_DEFLATED) as out:
         for part in parts:
             name, content_type = part.attrib[pkg + "name"], part.attrib[pkg + "contentType"]
             xml.SubElement(manifest, "{" + ct + "}Override", PartName=name, ContentType=content_type)
@@ -202,15 +215,13 @@ def reverse(directory):
     word = opened(document([(1, "出張規程"), (0, "出張の3営業日前に届け出てください。")]), "docx")
     (directory / "created.xlsx").write_bytes(book.pkg.raw)
     (directory / "created.docx").write_bytes(word.pkg.raw)
-    info = desktop(
+    return desktop(
         directory,
         "office_reverse.ps1",
         ["Edit-NewWorkbook", "Edit-NewPolicy"],
         ["created.xlsx", "created.docx"],
-        ["reverse.xlsx", "reverse.flat"],
+        ["reverse.xlsx", "reverse.docx"],
     )
-    from_word(directory, "reverse")
-    return info
 
 
 def calculations(directory):

@@ -40,6 +40,7 @@ def again(folder):
         manual=numbers(manual, "台帳", "B1")[0],
         named=numbers(book("named"), "名簿", "A1:A2"),
         rich=numbers(book("rich"), "本文", "C1")[0],
+        independent=numbers(book("native-template"), "旅費", "C1")[0],
         template=numbers(book("template"), "旅費", "C1")[0],
         rules=numbers(book("rules"), "明細", "C1")[0],
         restored=numbers(book("grouped"), "提出用", "B1")[0],
@@ -64,7 +65,25 @@ def page_matches(key, item):
     )
 
 
-def sdk_differences(records):
+def array_positions(order):
+    """配列の起点・展開先・シートを照合し、Excelが s 属性を付けた位置を返す。"""
+    if not order:
+        return None
+    cells = order["chain"]
+    first = order["formulas"].get("G1")
+    if first not in {"G1:H3", "G1:H1"} or order["formulas"] != {"G1": first, "J1": None, "I1": "I1", "J2": "J2"}:
+        return None
+    expected = [f"{col}{i}" for col in "GH" for i in range(1, int(first[-1]) + 1)] + ["I1", "J1", "J2"]
+    if any(c.get("i") != "1" or "r" not in c for c in cells):
+        return None
+    anchors = sorted(c["r"] for c in cells if c.get("a") == "1")
+    refs = sorted(c["r"] for c in cells if c.get("a") != "1")
+    if anchors != ["G1", "I1", "J2"] or refs != sorted(expected):
+        return None
+    return {i for i, c in enumerate(cells, 1) if c.get("s") == "1"}
+
+
+def sdk_differences(records, order=None):
     font = (
         "Sch_UnexpectedElementContentExpectingComplex",
         "/xl/styles.xml",
@@ -97,7 +116,6 @@ def sdk_differences(records):
         "source.xltx": {font},
         "xl-native.xlsx": {chain(2)},
         "native-charts-returned.xlsx": {fallback(13)},
-        "dynamic-returned.xlsx": {chain(n) for n in [7, 5, 2]},
     }
     for original, names in [
         ("pivot.xlsx", "pivot-update pivot-returned"),
@@ -112,6 +130,12 @@ def sdk_differences(records):
         for stem in names.split():
             prior[stem + ".xlsx"] = prior[original]
     for file, report in records.items():
+        if file in {"array-control.xlsx", "dynamic-returned.xlsx"}:
+            positions = array_positions((order or {}).get(file))
+            if positions is None:
+                yield file
+                continue
+            prior[file] = {chain(n) for n in positions}
         hits = {(r["id"], r["part"], r["position"]) for r in report["locations"]}
         if len(hits) != report["count"] or hits != prior.get(file, set()):
             yield file
@@ -136,7 +160,8 @@ def check_excel(record):
         2,
         "通常読込とSDKの追加指摘",
         results.keys() == record["files"].keys()
-        and not list(sdk_differences(results))
+        and q["arrayControl"] == [6, 18, 11, 10]
+        and not list(sdk_differences(results, record["order"]))
         and all(
             x["mode"] == "xlNormalLoad" and x["alerts"] and not x["readOnly"]
             for machine in (p, q)
@@ -338,8 +363,19 @@ def check_excel(record):
     yield sample(
         470,
         3,
-        "ひな型から作ったブックの印刷範囲、名前と入力欄",
-        q["print"] == [2, "$A$1:$C$1", "$B$1"] and q["result"] == r["template"] == 2500,
+        "ExcelのXLTXから2件を作成し、一方だけの変更・再取込と原本を照合",
+        q["initialAmounts"] == [3, 1500, 3, 1500]
+        and q["sourcePrint"] == [2, "$A$1:$C$1", "$B$1"]
+        and q["sourceLocks"] == [True, True, False, "0"]
+        and q["fromTemplate"] == r["independent"] == 3000
+        and q["templateUnchanged"],
         fmt="xltx",
         mode="変更せず保持",
+    )
+    yield book(
+        470,
+        3,
+        "文継で作ったXLSXの印刷範囲、定義名と入力欄",
+        q["print"] == [2, "$A$1:$C$1", "$B$1"] and q["result"] == r["template"] == 2500,
+        editable=True,
     )

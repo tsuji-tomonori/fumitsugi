@@ -85,7 +85,7 @@ function Test-TravelPolicy($word,$folder,$proof) {
         $doc.Repaginate()
         $proof.wordUpdated = $doc.TablesOfContents.Item(1).Range.Text.Contains("補足")
         $proof.finalPages = $doc.ComputeStatistics(2)
-        [IO.File]::WriteAllText((Join-Path $folder "returned.flat"), $doc.WordOpenXML, [Text.UTF8Encoding]::new($false))
+        Save-SyntheticWord $doc $folder "returned.docx"
     } finally { $doc.Close(0) }
 }
 

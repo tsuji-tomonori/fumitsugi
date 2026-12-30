@@ -12,11 +12,22 @@
         1
       ],
       "language": "ja-jp",
-      "normalOpen": [],
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "blank.docx",
+          "readOnly": false
+        }
+      ],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T04:37:18.2506358Z",
-      "version": "16.0.19127.21032"
+      "utc": "2026-12-30T05:16:27.2679352Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "+本文のフォント - 日本語",
+      "wordSaved": [
+        "art-returned.docx"
+      ]
     },
     "checks": [
       {
@@ -460,11 +471,30 @@
         "ac": 1,
         "format": "dotx",
         "issue": 481,
-        "mode": "未検証",
-        "name": "ひな形から独立した申請書",
+        "mode": "変更せず保持",
+        "name": "WordのDOTXから2件を作成し、一方だけの記入と原本を照合",
         "operations": [
           "表示",
           "出力"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 481,
+        "mode": "編集可能",
+        "name": "文継で作ったDOCXの入力欄と保護をWordで再編集",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
         ],
         "parts": [
           "officeDocument"
@@ -1544,6 +1574,7 @@
         "移動"
       ],
       "retries": 0,
+      "secondWaiting": true,
       "seriesAfter": [
         2000,
         4500
@@ -1587,6 +1618,7 @@
       "templateCount": 7,
       "templateEdited": "独立した申請書",
       "templateProtection": 2,
+      "templateUnchanged": true,
       "templateVersion": "7.2",
       "trackEnd": [
         "\r",
@@ -1615,62 +1647,84 @@
         "protection": 0
       },
       "updatedMatrix": "\r\r1\r2\r9\r4\r\r",
-      "utc": "2026-12-30T04:37:28.5516544Z",
+      "utc": "2026-12-30T05:16:34.6624184Z",
       "version": "16.0.19127.21032",
       "waiting": true,
-      "wordFont": "游ゴシック"
+      "wordFont": "游ゴシック",
+      "wordSaved": [
+        "fonts-returned.docx",
+        "outline-returned.docx",
+        "form-returned.docx",
+        "images-returned.docx",
+        "drawings-returned.docx",
+        "graph-returned.docx",
+        "artcheck-returned.docx",
+        "track-returned.docx",
+        "choice-returned.docx",
+        "note-returned.docx",
+        "cite-returned.docx",
+        "cite-index-returned.docx",
+        "equations-returned.docx",
+        "text-returned.docx",
+        "controls-returned.docx",
+        "filled-returned.docx",
+        "instance-returned.docx",
+        "readonly-returned.docx",
+        "mail-template-returned.docx",
+        "mail-letter-returned.docx"
+      ]
     },
     "files": {
-      "art-returned.docx": "2636b02f6574867e8a68305ffdbcbc2be5c814b473bc3295bfe5fcfd1eee549f",
-      "art.docx": "f040b8ce28ddfeb0b68655a3f85db6cc051550a6ee898bb8305bc04237c1dd2d",
-      "artcheck-returned.docx": "a9b37dba749c51caed42b5dc40a11dab6341e1e3e5c1e35e4bb871cb401a158b",
-      "choice-returned.docx": "2c88ca48f25458b87defcbb852c72947c2b473c6f4e053151089219d8f2cecaf",
-      "choice.docx": "03d10b428aaf0912dcb2c9f8021ca63ca5789e08077430bee533813f8e6ee3d2",
-      "cite-index-returned.docx": "4d539cc52eecafcb8d778d245fa50d96475d8a99dd1a2d78f9141b7a430450a0",
-      "cite-index.docx": "f473985c1f33ed22c69d59545995aa9a4a8cb36f6e49762e810e0c4f2ba6958b",
-      "cite-returned.docx": "b99ee87d307eff38d1d0a77641ce9d0b707c85e5b5bb05a48e574440db8cf047",
-      "cite.docx": "cd622a1ab0d1003b469f8f4509e1b0840c246d5d67da09d18f024a7cc0a56a46",
-      "comments.docx": "06da47bb96868feef40ab64d258ff9574b29e570a978941d097972120a187de6",
-      "controls-returned.docx": "27badaa87791dad072a105cc17c0b280e5885b8af2ef7b0cbc0bd3c83710b421",
+      "art-returned.docx": "99a616249c8713403b64fc38bc7aa9b65af783e3e8f3c6f63e9be4b5bce371c6",
+      "art.docx": "05ccd4f2b4596e07c6eeecb17bb0defc47bfa3b8c33badd323d8799322d41bce",
+      "artcheck-returned.docx": "9f8907f1f619d1ca5bad50875e5427f046186f5bf1664b15cf5aca33987b7e6f",
+      "choice-returned.docx": "8f1e62e7ab927c19cc5a43d1d55cac2898c0fc91969230f60612a111908c5476",
+      "choice.docx": "2646aacba4cbc29d632c7edb8a50b90c6545230498582de0f1573545e9f825d5",
+      "cite-index-returned.docx": "584231a393539be36614a520930bd7b899ab903c5a2bb441547250da158567a2",
+      "cite-index.docx": "f0e4a4962c5bf34fe25ad090291fbf42b8d027236b53da7d18552165f29566bd",
+      "cite-returned.docx": "f60d764deb07d45621dfc57d824cb681fa0ed8e7b363292b5059f33916ffda61",
+      "cite.docx": "446249b50219c0f07c2142622af5777f0379ddccffd20a34fa220e4f9263e0c0",
+      "comments.docx": "333f25f6d94ae477940ad4c07c6fdd75d013c733221f23f593cb87b13fc0920f",
+      "controls-returned.docx": "f727f235d53db0cd46eb66685446c9039a334f846679083fee0d664fc86bbbe0",
       "controls.docx": "a78724efb641ac199421d55a89a87d519e3371d38eddf3916ef27be54ba8ddc0",
-      "drawings-returned.docx": "405c3662dc4c5cae9fb5f1189ed37fd10efc7bb4cd6a56794bb852c2e6a311b0",
+      "drawings-returned.docx": "38e73f778aebfaaa94686b957eb408c66fab61cc19d6e56e87aecde7616ef456",
       "drawings.docx": "96d2d242f62333454d675f05681c9405641d7b478fa45c5c9fb8e1c0cc52e97b",
-      "equations-returned.docx": "2b18645e319ea0ee0752b48453dd737ab479d5f07013b44c048a27b841569075",
+      "equations-returned.docx": "a59179a491183046838c4c9c50611b68f7ba2f7a7a784a560cda8959a17a1118",
       "equations.docx": "f95b04da33205fc2e3a0fe237f1a59dbcffde23585dfd911bfb3488c5cdb1962",
-      "filled-returned.docx": "bf91b61373ca16a910db3414b4fc35a68d507b686402a0caadd1e2bab7bdcdae",
+      "filled-returned.docx": "8934f57b6fd4ed6f778bbe13d09eb0af5816853622925bb21076484f4e0342c8",
       "filled.docx": "3bcc6b9058532e913dc89c85d81764cc892e8e918a185aaded5987ff6050b6c5",
-      "fonts-returned.docx": "212af87da2bfc938907ea198f9e21f6ce1233565231cd5cfd057bd9ae3bd46ad",
+      "fonts-returned.docx": "ff712e9621f9119f0838f844979652048977388f6abc7b654746d024ac2aad3a",
       "fonts.docx": "8b957d0d73fc50d3a8fe1b6ff1aba2c9dd8fc45dae98fb0a0c06c76c4307ea0a",
-      "form-returned.docx": "007fa268765060750f1b4b8328754cdabdbc073caf9f0e73682f1e2d6d0898dc",
+      "form-returned.docx": "9ddbd9834607ed2eef920645d3222549f8785a94ba5d92221e1386b0e3b7b1cd",
       "form.docx": "5dcd4f380f0279e54eda28504ea4c33a76e0e0f6bfbf9a75374878e6bdd0cd7c",
-      "graph-returned.docx": "3e52ec380c006dbcfa54a2ea226367aa3df1b71d215d1b1976688b8a8e6753e9",
+      "graph-returned.docx": "8432b0c295d6650bdf8a8ec2355533808f753290cd18677a9d19a87ecebca7ac",
       "graph.docx": "bef1a64f31ec47d619fa83ae814c58380411b3878c1068cf66eee1da77dbe0ef",
       "images-after.docx": "ef3d9daab558348792fc4751fb8d8de3f4e8eaee6e9c83fbbac8b266c24dce23",
-      "images-returned.docx": "a403a59ece69dbaeae756d565778df1cf370730d3d87f5bf4c5f82c3292e39da",
+      "images-returned.docx": "118cf5248f86778c07910cb5b4743d2796fcd4afb0be47e2e5b4838eb653f657",
       "images.docx": "a8d8299c1fdbe3799a64f03973d17406cf525e1044fb07f9b4893ee963121ab5",
-      "instance-returned.docx": "d2a91fb88525fb2af6734d640ffb8857bd1a46eaf9e86b557ebddbdb8a6cd579",
+      "instance-returned.docx": "1a678137ab3395a048a9ece1f9761fb52d3954b03e5b1129f170c1b432f8e2a1",
       "instance.docx": "cc980d62b3f169697a2d922dcda1844225974dc3517897f7b17e5c86bbdf20e9",
       "japanese.docx": "88f1bacda3035c432cf8977286e692381ae9cc925d351adec3555e7d1800e609",
       "mail-envelope.docx": "9c04a689e157ed9f7a83c02707a8a697a53c5edbd1dabaebf71494716c94e937",
       "mail-label.docx": "34d06b7f09d2b61a32157d90a9a6c34036dd8959361fcd538e4ee6ba328e81c4",
-      "mail-letter-returned.docx": "0c5f8c2f27166e915a61f268838d32d1d386bc3f5eff0ceb0f5a22729aa778bb",
+      "mail-letter-returned.docx": "8f30a5ac42a28f754c77a45e1ebbb84f97ce51833759911344a8755a6733d325",
       "mail-letter.docx": "8a0f9289d35b1be7dd86b413d80ccd57e74fbc4f44ea0887d75261a9960200c3",
-      "mail-template-returned.docx": "a67bf28c252ef7e9efbe822303b6da3918f05040b3142c147aa61fb7cd1dafd1",
+      "mail-template-returned.docx": "56b9bc0cd19a34516604ef6880188a781b1a7689c009629b3621aa6825c41d5f",
       "mail-template.docx": "bb7c8b013d054e9815ba4141fdb69153a36e29b22c06c9ca1721b9e459445560",
       "note-before.docx": "0058ad92e47a18f2c8e258c1b4a0c24543c24a0e18b0008d54a6d24578d593ab",
-      "note-returned.docx": "2f2463ca37f2eeb6aa51100f8a3c64ff38ae967e3287e306d192fe12cb991da7",
+      "note-returned.docx": "eece6c417b3c0c4a348514d8968658eaf6fbd274336ffc7e35e1051aebc2a338",
       "note.docx": "a3a013c05241fea7ceccf827460e84f71872922cfaf141975b83d72849e408b3",
-      "outline-returned.docx": "6fdf9c157c7b2d36235621336e913943282088f4e47135d039efd4548c6e205d",
+      "outline-returned.docx": "a39cb1ea4ec8137ae0634c028416ae2c5802dbd50ca625843ac7a677aa154b98",
       "outline.docx": "4b298055e0c37ce1412b1e7e60df2062a4734243447080d54e95f488530a7870",
-      "readonly-returned.docx": "46b50d089237272d69db22ef4d29ed0da3712e0ba104a22073c2d2eb26116b6b",
+      "readonly-returned.docx": "979c410f24e79db10c6b80421a391122ee120df79c7ecbc9141729572f6af8b7",
       "readonly.docx": "13491dcb030ff2e045e30a9307b260557c392153fdcaa37eab98fda6e1e225cc",
       "section.docx": "6c666689b63cbec14d4e849340a64c83f44a286422a81248e720a4ef5225483f",
       "template.dotx": "be6011c143d630c99300eb38eefdd9d47bf1e047e1f5a9e70a13efa69d951a84",
-      "text-returned.docx": "3b0e6727a45cd39f486b8e9e34393078271ddbb6750f68a6313e5ae88c1ab4cf",
+      "text-returned.docx": "4b0e08105f4912ad1645ad4300d4586b726f1f14a2c1c95ece1c491441ec7bb8",
       "text.docx": "5108b2ec2bbfea2cdc14773eed352da52052c6eba4e14189e15e5ec7a684f2b4",
-      "track-returned.docx": "2f69c4654e0074eef9c1f524cdc7b2c3653c4681433f45e8c7bcbbf64d832096",
-      "track.docx": "fb500c64824cc3403024960831e0f4ca6c1adf839e12fc40dcea4441c0c98fcc",
-      "tracked.docx": "0d1bd25675b1cb185223914b5b499c4209249f629e3c0041e66a57deeddc7461"
+      "track-returned.docx": "cc941743bb3a984aed90e5e0d026ec72da8a831c962ca65ff514786ad77e23a3",
+      "track.docx": "fca82c47dab41702c35379b71f80bcf67b90a85ae19680e6cfc7fa10b13ae718",
+      "tracked.docx": "9f06aa26c4dc9bd50dbbad7bfe151f5dd1fe7ed00277fd66314ed57206b59436"
     },
     "printComparison": {
       "Word": {
@@ -2131,7 +2185,7 @@
           "wordPage": 3
         }
       ],
-      "utc": "2026-12-30T04:38:07.6813347Z",
+      "utc": "2026-12-30T05:17:04.5779169Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝"
     },
@@ -2225,7 +2279,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T04:38:28.4532556Z",
+      "utc": "2026-12-30T05:17:14.4607705Z",
       "validations": {
         "art-returned.docx": {
           "count": 0,

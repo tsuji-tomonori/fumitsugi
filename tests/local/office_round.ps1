@@ -73,7 +73,7 @@ function Test-LongDocuments($word, $folder, $proof) {
                 "replaced" { $proof.matches=@($doc.Paragraphs | ForEach-Object { [string]$_.Range.Text.Trim() }) }
                 "proofread" { $proof.correction=@($doc.Paragraphs.Item(5).Range.Text.Trim(),$doc.Paragraphs.Item(6).Range.Text.Trim()) }
             }
-            [IO.File]::WriteAllText((Join-Path $folder ($name+"-return.flat")),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
+            Save-SyntheticWord $doc $folder ($name+"-return.docx")
         } finally { $doc.Close(0) }
     }
 }

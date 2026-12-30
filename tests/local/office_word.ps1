@@ -3,7 +3,7 @@ function Open-Generated($word,$file) {
 }
 
 function Save-Generated($doc,$folder,$name) {
-    [IO.File]::WriteAllText((Join-Path $folder ($name+"-returned.flat")),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
+    Save-SyntheticWord $doc $folder ($name+"-returned.docx")
 }
 
 function Test-PolicyOutline($word,$folder,$proof) {
@@ -135,7 +135,7 @@ function Test-PolicyChart($word,$folder,$proof) {
 }
 
 function New-PolicyArt($word,$folder,$proof) {
-    $doc=$word.Documents.Add()
+    $doc=Open-Generated $word (Join-Path $folder "blank.docx")
     try {
         $doc.Content.Text="合成図版"+[char]13+"本文"
         $diagram=$doc.Shapes.AddSmartArt($word.SmartArtLayouts.Item(1),30,80,205,80)
@@ -291,7 +291,10 @@ function Test-PolicyControls($word,$folder,$proof) {
 
 function Test-PolicyTemplate($word,$folder,$proof) {
     $word.AutomationSecurity=3
-    $template=$word.Documents.Add((Join-Path $folder "template.dotx"),$false,0,$false)
+    $path=Join-Path $folder "template.dotx"
+    $prior=$word.DisplayAlerts
+    $word.DisplayAlerts=-1
+    $template=$word.Documents.Add($path,$false,0,$false)
     try {
         $proof.templateCount=$template.ContentControls.Count
         $proof.templateProtection=$template.ProtectionType
@@ -300,6 +303,10 @@ function Test-PolicyTemplate($word,$folder,$proof) {
         $template.ContentControls.Item(1).Range.Text="独立した申請書"
         $proof.templateEdited=$template.ContentControls.Item(1).Range.Text
     } finally { $template.Close(0) }
+    $second=$word.Documents.Add($path,$false,0,$false)
+    try {
+        $proof.secondWaiting=$second.ContentControls.Item(1).ShowingPlaceholderText
+    } finally { $second.Close(0); Set-SyntheticAlerts $word $prior }
     $doc=Open-Generated $word (Join-Path $folder "instance.docx")
     try {
         $proof.waiting=$doc.ContentControls.Item(1).ShowingPlaceholderText

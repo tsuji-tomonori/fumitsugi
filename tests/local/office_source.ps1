@@ -66,8 +66,15 @@ function New-TravelWorkbook($excel, $folder, $proof) {
     } finally { $book.Close($false) }
 }
 
-function New-TravelPolicy($word, $folder, $proof) {
+function New-Blank($word,$folder,$proof) {
     $doc = $word.Documents.Add()
+    try {
+        [IO.File]::WriteAllText((Join-Path $folder "blank.flat"),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
+    } finally { $doc.Close(0) }
+}
+
+function New-TravelPolicy($word, $folder, $proof) {
+    $doc = Open-Synthetic $word (Join-Path $folder "blank.docx") "Word"
     try {
         $s = $word.Selection
         $s.Font.NameFarEast = "游明朝"
@@ -121,6 +128,6 @@ function New-TravelPolicy($word, $folder, $proof) {
         $proof.pages = $doc.ComputeStatistics(2)
         $proof.wordFont = $doc.Paragraphs.Item(1).Range.Font.NameFarEast
         $proof.changes = @($doc.Revisions.Count, $doc.Comments.Count, $doc.Footnotes.Count, $doc.InlineShapes.Count)
-        [IO.File]::WriteAllText((Join-Path $folder "source.flat"), $doc.WordOpenXML, [Text.UTF8Encoding]::new($false))
+        Save-SyntheticWord $doc $folder "source.docx"
     } finally { $doc.Close(0) }
 }

@@ -41,7 +41,7 @@
       ],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T04:40:18.5308383Z",
+      "utc": "2026-12-30T05:04:01.1967777Z",
       "version": "16.0.19127.21032",
       "wordAfter": [
         2,
@@ -50,7 +50,10 @@
       ],
       "wordBefore": true,
       "wordFont": "游明朝",
-      "wordReadOnly": false
+      "wordReadOnly": false,
+      "wordSaved": [
+        "reverse.docx"
+      ]
     },
     "docx": {
       "before": {
@@ -144,16 +147,16 @@
     "files": {
       "created.docx": "97b2ff7d26792a641e6d07ec34964ca682a4a60dd39b9dc90cd9b8a628e8fa3a",
       "created.xlsx": "00a3a4b5b26dd03ed78f3a17d2c6933a9c3c979489f2d9920ee1234792099be4",
-      "edited.docx": "249852e4683433b2a4468f0967113341f029b36eaa9a62a240e087d9f3d89830",
-      "edited.xlsx": "24714de06bb1c29b5639d82ce544341ff9dc14aafc1de5cf92dd2d8207feec71",
-      "returned.docx": "39f8ed8c903182f38f0e80e68f0b08254a0ec2de2d9e6616075b6b30c2e82934",
-      "returned.xlsx": "918194aae31d8cc2113c4562d272a8102ba771550bbc681aaa82d3f0fd9001a3",
-      "reverse.docx": "5e824be4e2fc279d14bb08852184b24fb6dbf452049e35bdb65a7217793fc145",
-      "reverse.xlsx": "b6ef4f0063e09f3740d40f076eaf7b5e08223851265b1b73bc9e65bf88f2d77b",
-      "source.docx": "58e108cbee769fe4444b91ddc7b1e3971b0fae24e294bdb6781b07ebaf468e51",
-      "source.xlsx": "e2c8f3eee8c7ca18c77497b11b1724bfecfd451a6fc5f249ba678bdf445224dc",
-      "unchanged.docx": "2d13a8a0af206c76c8b1d006548209d9dfec959455419f3f588643fba66cc96d",
-      "unchanged.xlsx": "35b8e5db0c2c62325a479ff55d85525955c3d8b2b62ee83ca9c248cb1b02bd19"
+      "edited.docx": "90adc89bd48cca7657447b3e9167017ae5ff1cc4c71579b096be42ae2d1fb869",
+      "edited.xlsx": "e646bd92caeb14541637bc97f5105bc51c10cd961cc53e9b2de9e22942fc2354",
+      "returned.docx": "30610f1b9c55bf30ef70bf517516b16928f3cf735a5571b3f7c17a2ff29974b0",
+      "returned.xlsx": "2273fe483f1245808172875404fa4651807101854608760c6d7f41ca238d41a9",
+      "reverse.docx": "17c8fea6f28c3c26ba4980bfbe62fd3808cf96b09a0053d17681641298a3155f",
+      "reverse.xlsx": "61d91be7fcdd5c68bd343650ff5350c8489f5535a9e2e45b4a3bdf00864f877d",
+      "source.docx": "a865c79ce911736d6948a2048c6abe34a0eaac84166644a48fae888c0e3837e7",
+      "source.xlsx": "e7846532251e570050ab8e30cc1a66cc418eb4e228a2364e82c3b1d770960cef",
+      "unchanged.docx": "bf43e7e2802f050c77d8cb36084c5581138f6a074d53731eeaaa3c5c245bfe5f",
+      "unchanged.xlsx": "7c1cdfcb293dd786f59e44e5e70a4c9e2563c937185b8434956713f4bd8c1559"
     },
     "reverse": {
       "accepted": 2,
@@ -217,7 +220,7 @@
         3500
       ],
       "retries": 0,
-      "utc": "2026-12-30T04:40:03.6130794Z",
+      "utc": "2026-12-30T05:03:50.7994633Z",
       "validation": [
         "1",
         "99"
@@ -232,6 +235,9 @@
       "wordPages": 4,
       "wordReplies": 1,
       "wordRevisions": 0,
+      "wordSaved": [
+        "returned.docx"
+      ],
       "wordSections": 3,
       "wordTables": 1,
       "wordUpdated": true
@@ -243,7 +249,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T04:40:31.8976703Z",
+      "utc": "2026-12-30T05:04:10.7735315Z",
       "validations": {
         "created.docx": {
           "count": 0,
@@ -362,13 +368,23 @@
         6500
       ],
       "language": "ja-jp",
-      "normalOpen": [],
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "blank.docx",
+          "readOnly": false
+        }
+      ],
       "pages": 4,
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T04:39:32.6052872Z",
+      "utc": "2026-12-30T05:03:26.7161119Z",
       "version": "16.0.19127.21032",
-      "wordFont": "游明朝"
+      "wordFont": "游明朝",
+      "wordSaved": [
+        "source.docx"
+      ]
     },
     "unmodified": {
       "Excel": {
@@ -407,7 +423,7 @@
       ],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T04:39:51.2801611Z",
+      "utc": "2026-12-30T05:03:43.2678532Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝"
     },

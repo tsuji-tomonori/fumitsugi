@@ -2,6 +2,8 @@
 
 import re
 from io import BytesIO
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from pypdf import PdfReader
 
@@ -63,6 +65,20 @@ def compare(folder, book):
     return result
 
 
+def array_order(path):
+    with ZipFile(path) as book:
+        sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+        chain = ElementTree.fromstring(book.read("xl/calcChain.xml"))
+    return dict(
+        formulas={
+            c.attrib["r"]: f.get("ref")
+            for c in sheet.findall(".//{*}c")
+            if (f := c.find("{*}f")) is not None and f.text
+        },
+        chain=[dict(c.attrib) for c in chain],
+    )
+
+
 def excel(folder):
     source = native.desktop(folder, "office_source.ps1", ["New-TravelWorkbook", ""], [], ["source.xlsx"])
     cases = ["pivot.xlsx", "groups.xlsx", "months.xlsx", "charts.xlsx", "xl-native.xlsx"]
@@ -81,7 +97,6 @@ def excel(folder):
     )
     more, extra = additional(folder)
     (folder / "openpyxl.xlsx").write_bytes(fixtures.travel())
-    (folder / "source.xltx").write_bytes(template())
     names = ["source.xlsx", "source.xltx", "openpyxl.xlsx", *cases, *samples, *returned, *extra]
     sdk = native.desktop(folder, "office_validate.ps1", [], names, [])
     result = dict(
@@ -90,6 +105,7 @@ def excel(folder):
         desktop=desktop,
         books=more,
         sdk=sdk,
+        order={name: array_order(folder / name) for name in ("array-control.xlsx", "dynamic-returned.xlsx")},
         returned=again(folder),
         printComparison=compare(folder, opened(samples["print.xlsx"], "xlsx")),
         files={n: fingerprint((folder / n).read_bytes()) for n in names},
@@ -99,7 +115,9 @@ def excel(folder):
 
 
 def additional(folder):
-    models = secondary()
+    raw = template()
+    (folder / "source.xltx").write_bytes(raw)
+    models = secondary(raw)
     files = [name + ".xlsx" for name in models]
     outputs = [name + "-returned.xlsx" for name in models]
     for name, book in models.items():
@@ -111,5 +129,6 @@ def additional(folder):
     for name, data in (("append", appended.pkg.raw), ("trim", trimmed.pkg.raw), ("selection", selection)):
         files.append(name + ".xlsx")
         (folder / (name + ".xlsx")).write_bytes(data)
-    desktop = native.desktop(folder, "office_excel.ps1", ["Test-ExcelBooks", ""], files, outputs)
+    outputs.extend(["native-template-returned.xlsx", "array-control.xlsx"])
+    desktop = native.desktop(folder, "office_excel.ps1", ["Test-ExcelBooks", ""], [*files, "source.xltx"], outputs)
     return desktop, [*files, *outputs]

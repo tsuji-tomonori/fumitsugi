@@ -116,11 +116,8 @@ def documents(folder, record):
 
 def replay(folder):
     inputs = ["large-original.xlsx", "large.xlsx", "literal.xlsx", *[n + ".docx" for n in DOCUMENTS]]
-    outputs = ["baseline.xlsx", "recalculated.xlsx", "linked.xlsx", *[n + "-return.flat" for n in DOCUMENTS]]
-    result = native.desktop(folder, "office_round.ps1", ["Test-LongBook", "Test-LongDocuments"], inputs, outputs)
-    for stem in DOCUMENTS:
-        native.from_word(folder, stem + "-return")
-    return result
+    outputs = ["baseline.xlsx", "recalculated.xlsx", "linked.xlsx", *[n + "-return.docx" for n in DOCUMENTS]]
+    return native.desktop(folder, "office_round.ps1", ["Test-LongBook", "Test-LongDocuments"], inputs, outputs)
 
 
 def order(path):

@@ -148,12 +148,12 @@ def calculations():
     return edit(book, "cell", "J2", "=LAMBDA(y,y*2)(5)", type="formula")
 
 
-def secondary():
+def secondary(source):
     from tests.office_fixtures import modify
 
     current = edit(opened(workbook({"台帳": [[12]]}), "xlsx"), "cell", "B1", "=A1*2", type="formula")
     manual = modify(current.pkg.raw, "xl/workbook.xml", b"<calcPr ", b'<calcPr calcMode="manual" ')
-    base = opened(*office_template.instantiate(opened(template(), "xltx").pkg))
+    base = opened(*office_template.instantiate(opened(source, "xltx").pkg))
     renamed = edit(named(), "sheet", "東京 駅", "東京'新 駅", action="rename")
     source = tables()
     target = "H1:I5"

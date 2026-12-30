@@ -33,6 +33,6 @@ function Edit-NewPolicy($word, $folder, $proof) {
         $doc.Comments.Add($phrase,"再編集の確認")
         $doc.Repaginate()
         $proof.wordAfter = @($doc.Revisions.Count,$doc.Comments.Count,$doc.ComputeStatistics(2))
-        [IO.File]::WriteAllText((Join-Path $folder "reverse.flat"),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
+        Save-SyntheticWord $doc $folder "reverse.docx"
     } finally { $doc.Close(0) }
 }

@@ -1,0 +1,324 @@
+{
+  "code": "ff5cca9baf4d247a069765d80135ba7957ebe6a6c4985cc5a78ded7452f7e566",
+  "kind": "実機",
+  "observations": {
+    "checks": [
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 459,
+        "name": "編集・承認・読者の画面と承認版の実機編集後の再取込",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 459,
+        "name": "編集・承認・読者の画面と承認版の実機編集後の再取込",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "issue": 459,
+        "name": "ブラウザーで取得した原本・編集用・配布用と再取込のSDK差分",
+        "success": true
+      }
+    ],
+    "desktop": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "afterRefresh": [
+        7000,
+        4000,
+        7000,
+        7000
+      ],
+      "beforeRefresh": [
+        7000,
+        7000
+      ],
+      "chart": [
+        4000,
+        3000
+      ],
+      "chartFormula": true,
+      "charts": 1,
+      "editable": true,
+      "excelFont": "Yu Gothic",
+      "finalPages": 4,
+      "language": "ja-jp",
+      "names": 5,
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "edited.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "edited.docx",
+          "readOnly": false
+        }
+      ],
+      "pivotCaches": 1,
+      "pivotTables": 2,
+      "product": "HomeBusiness2019Retail",
+      "restored": [
+        6500,
+        6500,
+        3500
+      ],
+      "retries": 0,
+      "utc": "2026-12-30T05:13:13.0606913Z",
+      "validation": [
+        "1",
+        "99"
+      ],
+      "version": "16.0.19127.21032",
+      "wordAccepted": true,
+      "wordComments": 2,
+      "wordFont": "游明朝",
+      "wordFootnotes": 1,
+      "wordHeading": 1,
+      "wordImages": 1,
+      "wordPages": 4,
+      "wordReplies": 1,
+      "wordRevisions": 0,
+      "wordSaved": [
+        "returned.docx"
+      ],
+      "wordSections": 3,
+      "wordTables": 1,
+      "wordUpdated": true
+    },
+    "files": {
+      "edited.docx": "a68e721a91eaf8fbbba2410c4a3867eefca6834b33712bc1f24daadec381c5e9",
+      "edited.xlsx": "b0bb6b7d9f2986ececb922f11fc1463103e52ae24013e332af84e93a0e62401d",
+      "published.docx": "d888ba4ff61113f4fcdf03d8367ee7152396f79e7916736c1eb83fed4d23ffa1",
+      "published.xlsx": "be466db64dcfea71fd97d2156b5f3cfefd8f2b3b4e79a0197b90816adbeeacc3",
+      "returned.docx": "813be770d71b97aadd87e9bc0ef77ee3162cd3e16a22e430a30730ebaa17251d",
+      "returned.xlsx": "0d2fa109be078d6124439440198058867fcffa8198a11bb4623ceb602de1c2aa",
+      "source.docx": "cd23a2feb7bb405e65015fa47df163ca00075c3f3f3b7c3cfadfc450cbb0c709",
+      "source.xlsx": "d5f1eaf493234527865fb4b94a08688d05fa83b1f7a402b2b5affe791daa6693",
+      "untouched.docx": "cd23a2feb7bb405e65015fa47df163ca00075c3f3f3b7c3cfadfc450cbb0c709",
+      "untouched.xlsx": "d5f1eaf493234527865fb4b94a08688d05fa83b1f7a402b2b5affe791daa6693"
+    },
+    "policy": {
+      "comments": 2,
+      "footnotes": 1,
+      "images": 1,
+      "pages": [
+        [
+          595,
+          842
+        ],
+        [
+          595,
+          842
+        ],
+        [
+          595,
+          842
+        ],
+        [
+          842,
+          595
+        ]
+      ],
+      "pending": 0,
+      "replies": 1,
+      "tables": 1,
+      "toc": {
+        "別表": 4,
+        "申請期限": 3,
+        "補足": 4
+      }
+    },
+    "publish": {
+      "browser": "141.0.7390.37",
+      "docx": {
+        "commands": 71,
+        "fields": 299,
+        "reviewed": "出張の5営業日前までに申請します。",
+        "selection": 1,
+        "visible": "出張の5営業日前までに申請します。"
+      },
+      "utc": "2026-12-30T05:12:47.950Z",
+      "xlsx": {
+        "commands": 39,
+        "fields": 158,
+        "reviewed": "合計\t7000\n営業\t4000\n開発\t3000",
+        "selection": 6,
+        "visible": "合計\t7000\n営業\t4000\n開発\t3000"
+      }
+    },
+    "return": {
+      "browser": "141.0.7390.37",
+      "docx": {
+        "generation": 4,
+        "pages": 4,
+        "pending": 0,
+        "threads": 2
+      },
+      "utc": "2026-12-30T05:13:24.211Z",
+      "xlsx": {
+        "amounts": [
+          "6500",
+          "3500",
+          "3000"
+        ],
+        "generation": 3,
+        "pivots": [
+          "6500",
+          "6500"
+        ]
+      }
+    },
+    "sdk": {
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "schema": "Office2019",
+      "sdkVersion": "2.20.0.0",
+      "utc": "2026-12-30T05:13:30.0652144Z",
+      "validations": {
+        "edited.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "edited.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "published.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "published.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "returned.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "source.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "source.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "untouched.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "untouched.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        }
+      },
+      "version": "16.0.19127.21032"
+    },
+    "source": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "changes": [
+        2,
+        1,
+        1,
+        1
+      ],
+      "excelFont": "Yu Gothic",
+      "initial": [
+        6500,
+        3500,
+        6500
+      ],
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "blank.docx",
+          "readOnly": false
+        }
+      ],
+      "pages": 4,
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T05:12:35.5492478Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "游明朝",
+      "wordSaved": [
+        "source.docx"
+      ]
+    }
+  },
+  "suite": "browser",
+  "system": "Windows"
+}

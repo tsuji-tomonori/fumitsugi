@@ -63,6 +63,8 @@ function Test-ExcelBooks($excel,$folder,$proof) {
         } finally { $book.Close($false) }
     }
     Test-NewPivots $excel $folder $proof
+    Test-ExpenseTemplate $excel $folder $proof
+    New-ArrayControl $excel $folder $proof
 }
 
 function Test-NewPivots($excel,$folder,$proof) {
@@ -81,4 +83,50 @@ function Test-NewPivots($excel,$folder,$proof) {
             }
         } finally { $book.Close($false) }
     }
+}
+
+
+function Test-ExpenseTemplate($excel,$folder,$proof) {
+    $path=Join-Path $folder "source.xltx"
+    $original=(Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+    $proof.initialAmounts=@()
+    $previous=$excel.DisplayAlerts
+    try {
+        $excel.DisplayAlerts=$true
+        foreach ($copy in @(1,2)) {
+            $book=$excel.Workbooks.Add($path)
+            try {
+                if ($book.Path -or $book.ReadOnly) { throw "Expected an independent workbook" }
+                $sheet=$book.Worksheets.Item("旅費")
+                $quantity=$book.Names.Item("数量").RefersToRange
+                $excel.CalculateFullRebuild()
+                $proof.initialAmounts+=@($quantity.Value2,$sheet.Range("C1").Value2)
+                if ($copy -eq 1) {
+                    $proof.sourcePrint=@($sheet.PageSetup.Orientation,$sheet.PageSetup.PrintArea,$quantity.Address())
+                    $proof.sourceLocks=@($book.ProtectStructure,$sheet.ProtectContents,$quantity.Locked,$quantity.Validation.Formula1)
+                    $quantity.Formula="6"
+                    $excel.CalculateFullRebuild()
+                    $proof.fromTemplate=$sheet.Range("C1").Value2
+                    $book.SaveAs((Join-Path $folder "native-template-returned.xlsx"),51)
+                }
+            } finally { $book.Close($false) }
+        }
+    } finally { Set-SyntheticAlerts $excel $previous }
+    $proof.templateUnchanged=($original -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash)
+}
+
+
+function New-ArrayControl($excel,$folder,$proof) {
+    $book=$excel.Workbooks.Add(-4167)
+    try {
+        $s=$book.Worksheets.Item(1)
+        $s.Name="計算"
+        $s.Range("G1:H3").FormulaArray="=ROW(A1:A3)*COLUMN(A1:B1)"
+        $s.Range("I1").FormulaArray="=SUM(G1:H3)"
+        $s.Range("J1").Formula="=10+1"
+        $s.Range("J2").FormulaArray="=5*2"
+        $excel.CalculateFullRebuild()
+        $proof.arrayControl=@($s.Range("H3").Value2,$s.Range("I1").Value2,$s.Range("J1").Value2,$s.Range("J2").Value2)
+        $book.SaveAs((Join-Path $folder "array-control.xlsx"),51)
+    } finally { $book.Close($false) }
 }

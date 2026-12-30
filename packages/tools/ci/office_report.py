@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import datetime
 from hashlib import sha256
@@ -59,6 +59,16 @@ ACTIONS = {
     460: "sync edit undo redo restore",
 }
 ENDPOINT = "POST /api/documents/{key}/office"
+TRIALS = {
+    "journeys": 3,
+    "formulas": 3,
+    "arguments": 8,
+    "excel": 27,
+    "word": 33,
+    "release": 23,
+    "round": 12,
+    "browser": 3,
+}
 SUBSCRIPTIONS = {
     "Microsoft 365",
     "O365ProPlusRetail",
@@ -112,13 +122,20 @@ def grade(key, samples):
     return result
 
 
-def inputs():
+def browser_sources():
+    web = ROOT / "packages/frontend/src/web_app"
+    return [web / "pages/workspace.py", *sorted(web.glob("*/office*.py"))]
+
+
+def inputs(suite=""):
     paths = sorted(
         path
         for root in ("packages/model/src", "packages/backend/src")
         for path in (ROOT / root).glob("office*.py")
     )
     paths.append(ROOT / "packages/model/src/fonts/NotoSansMath-Regular.ttf")
+    if suite == "browser":
+        paths.extend([*browser_sources(), ROOT / "tests/local/office_journey.cjs"])
     data = {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in paths}
     return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
@@ -151,7 +168,10 @@ def probes(record) -> Iterator[tuple[dict, dict]]:
                 ac=1,
                 format="docx",
                 name="出張規程の校閲・目次更新・文書の新規作成",
-                success=details["wordAccepted"]
+                success=data["source"].get("wordSaved") == ["source.docx"]
+                and details.get("wordSaved") == ["returned.docx"]
+                and data["created"].get("wordSaved") == ["reverse.docx"]
+                and details["wordAccepted"]
                 and details["wordUpdated"]
                 and details["finalPages"] == 4
                 and data["reverse"]["accepted"] == 2,
@@ -179,7 +199,7 @@ def probes(record) -> Iterator[tuple[dict, dict]]:
                 name="原本との比較とOpen XML SDKの追加指摘",
                 success=all(
                     item["alerts"] and not item["readOnly"]
-                    for action in ("unmodified", "review", "created")
+                    for action in ("source", "unmodified", "review", "created")
                     for item in data[action]["normalOpen"]
                 )
                 and all(
@@ -237,13 +257,16 @@ def measurements(root):
     records = []
     samples = []
     code = inputs()
-    for path in sorted(root.glob("*.json")):
+    ui_code = inputs("browser")
+    for path in sorted([*root.glob("*.json"), *root.glob("microsoft365/*.json")]):
         report = json.loads(path.read_text(encoding="utf-8"))
         if "suite" not in report:
             continue
         observations = report["observations"]
         source = report["kind"]
-        current = report["code"] == code
+        suite = report["suite"]
+        current = report["code"] == (ui_code if suite == "browser" else code)
+        filename = path.relative_to(root).as_posix()
         for machine, row in probes(report):
             language = machine["language"]
             environment = dict(
@@ -267,7 +290,10 @@ def measurements(root):
                 and source == "実機"
                 and environment["edition"] in SUBSCRIPTIONS
                 and all(environment[k] == v for k, v in TARGET.items() if k != "edition")
-                and fmt in {"xlsx", "docx"}
+                and (
+                    fmt in {"xlsx", "docx"}
+                    or (row["issue"], row["ac"], fmt) in {(470, 3, "xltx"), (481, 1, "dotx")}
+                )
                 and row.get("standard", "Transitional") == "Transitional"
                 and machine[app].get("language") == 1041
             )
@@ -275,7 +301,8 @@ def measurements(root):
                 id=cid,
                 environment=environment,
                 source=source,
-                evidence=path.name,
+                trial=suite,
+                evidence=filename,
                 utc=machine["utc"],
                 current=current,
                 name=row["name"],
@@ -286,7 +313,7 @@ def measurements(root):
                 appBuild=machine.get(app, {}).get("build"),
                 success=row["success"],
                 target=target,
-                complete=row.get("complete") is True,
+                complete=False,
                 usable=usable,
             )
             if report["suite"] == "arguments":
@@ -311,14 +338,42 @@ def measurements(root):
                         | dict(
                             mode=row["mode"],
                             source=source,
-                            evidence=path.name if usable else None,
+                            evidence=filename if usable else None,
                             success=row["success"],
                             id=cid,
                             probe=row["name"],
                         )
                     )
 
+    check_scope(records)
     return records, [r | {"grade": grade(r, samples)} for r in samples]
+
+
+def check_scope(records):
+    """版をまたいで測定を補わず、各条件の全検体を同一ビルドで照合する。"""
+    required: dict[str, set[tuple]] = defaultdict(set)
+    attempts: dict[str, list[dict]] = defaultdict(list)
+
+    def probe(row):
+        return row["trial"], row["format"], row["standard"], row.get("comparison", {}).get("dateSystem")
+
+    for row in records:
+        row["complete"] = False
+        if row["target"]:
+            attempts[row["id"]].append(row)
+        if row["usable"] and row["source"] == "実機" and row["evidence"] == row["trial"] + ".json":
+            required[row["id"]].add(probe(row))
+
+    if len(required) != 84 or Counter(k[0] for keys in required.values() for k in keys) != TRIALS:
+        return
+    for cid, rows in attempts.items():
+        builds = {(r["environment"]["edition"], r["environment"]["build"]) for r in rows}
+        same_app = {(r["application"], r["appBuild"]) for r in rows}
+        if len(builds) != 1 or len(same_app) != len({r["application"] for r in rows}):
+            continue
+        if len(rows) == len(required[cid]) and {probe(r) for r in rows} == required[cid]:
+            for row in rows:
+                row["complete"] = True
 
 
 def outcome(rows, target):
@@ -393,7 +448,15 @@ def assemble(requirements, results, root) -> dict:
         for r in measurements_by_test
         if r["target"] and r["complete"]
     }
-    ready = len(builds) == 1 and all(totals[k]["合格"] == len(rows) == 84 for k in ("ci", "target"))
+    applications = {
+        (r["application"], r["appBuild"]) for r in measurements_by_test if r["target"] and r["complete"]
+    }
+    ready = (
+        len(builds) == 1
+        and len(applications) == 2
+        and {name for name, _ in applications} == {"Excel", "Word"}
+        and all(totals[k]["合格"] == len(rows) == 84 for k in ("ci", "target"))
+    )
     return dict(
         target=TARGET,
         totals=totals,
@@ -458,9 +521,16 @@ def write(out, requirements, root=RECEIPTS):
     lines += [
         "",
         "承認と権限に関する release.json は、Excel・Wordで合成原本を作成し、隔離した文継のHTTP経路で申請・配布・失効を検査し、各配布物と復元版を実機で開いた記録です。",
+        "browser.json は編集者、承認者、読者を異なるChromiumセッションに分け、承認された編集用ファイルをExcel・Wordで再編集し、同じ文書へ取り込んだ記録です。",
+        "Wordの通常保存は合成用の作業コピーに限定し、検証用の識別子と実機で保存したファイル名を記録します。",
         "記録の保存先は tests/office_evidence です。実装と検体の測定時点が異なる場合は集計から外し、旧記録として明記します。",
         "実機試験は警告を有効にして通常モードで開きます。Open XML SDKの指摘は元の検体とExcelで再保存した検体ごとに部品・位置・種類を照合します。",
         "Windows日本語版の実測を追加するには、WSLで `python -m tests.office_trials 検証先 --sdk 検証用DLL` を実行します。検査にはOpen XML SDK 2.20.0、PDFの比較にはpdftoppmとffmpegを使います。",
+        "ブラウザー試験はローカルの画面をビルドし、PlaywrightとChromiumを準備した環境で上記に `--suites browser` を追加します。",
+        "対象版では `--microsoft365` を付けるとブラウザーを含む全検体を実行し、検証先の microsoft365/ に記録します。"
+        "既存の検体は残し、対象版の条件ごとに同一ビルドの全検体を照合します。"
+        "ひな形からの作成はXLTX・DOTXと作成後のXLSX・DOCXを別々に検査します。"
+        "8組の実測、84件の回帰と両アプリの版が揃うまで完了しません。",
         "負荷測定では `python -m tests.office_capacity 作業先` で合成検体を準備し、隔離したローカルの試験サーバーのポートを `FUMITSUGI_TEST_PORT` に設定して `node tests/local/office_input.cjs 作業先` を実行します。",
         "製品名は[Microsoftの製品ID一覧](https://learn.microsoft.com/en-us/microsoft-365/troubleshoot/installation/product-ids-supported-office-deployment-click-to-run)と照合します。テンプレートとStrictは通常形式と区別します。",
         "詳細は [操作・入力項目・実装・試験・実機の観測値と互換判定](office.json) を参照してください。",
@@ -475,9 +545,11 @@ def write(out, requirements, root=RECEIPTS):
         ] + row["evidence"]
         for check in row["observations"]:
             env = check["environment"]
+            result = "合格" if check["success"] is True else "不合格"
+            if not check["usable"]:
+                result = "未測定" if check["current"] else "旧記録"
             links.append(
-                f"{env['edition']} {env['build']} {check['application']} {check['name']}"
-                + ("" if check["current"] else "（旧記録）")
+                f"{env['edition']} {env['build']} {check['application']}（{check['format']}）{check['name']}［{result}］"
             )
         cols = [
             f"#{row['issue']} AC-{row['ac']:02d} {row['id']}",

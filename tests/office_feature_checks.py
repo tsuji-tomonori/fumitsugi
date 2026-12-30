@@ -254,12 +254,24 @@ def check_word(observations):
     yield sample(
         481,
         1,
-        "ひな形から独立した申請書",
+        "WordのDOTXから2件を作成し、一方だけの記入と原本を照合",
         p["templateCount"] == 7
         and p["templateVersion"] == "7.2"
-        and p["waiting"]
-        and q["controls"]["instance"][0] == "申請者丙",
+        and p["templateProtection"] == 2
+        and p["templateEdited"] == "独立した申請書"
+        and p["secondWaiting"]
+        and p["templateUnchanged"],
         fmt="dotx",
+        mode="変更せず保持",
+    )
+    yield sample(
+        481,
+        1,
+        "文継で作ったDOCXの入力欄と保護をWordで再編集",
+        p["waiting"]
+        and p["instanceProtection"] == 2
+        and q["controls"]["instance"][:4] == ["申請者丙", "", "0", "2026-12-31"],
+        editable=True,
     )
     yield sample(
         481,

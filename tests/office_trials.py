@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from packages.tools.ci.office_report import inputs
+from packages.tools.ci.office_report import SUBSCRIPTIONS, TRIALS, inputs, probes
 from tests import office_desktop as desktop
 from tests import office_journeys as journeys
 from tests import office_oracle as oracle
@@ -56,9 +56,8 @@ def native_path(folder):
             "office_review.ps1",
             ["Test-TravelWorkbook", "Test-TravelPolicy"],
             [n for n in generated if n.startswith("edited.")],
-            ["returned.xlsx", "returned.flat"],
+            ["returned.xlsx", "returned.docx"],
         )
-        desktop.from_word(folder, "returned")
         report["review"] = review
         assert review["beforeRefresh"] == [7000, 7000] and review["afterRefresh"] == [7000, 4000, 7000, 7000]
         assert review["chart"] == [4000, 3000] and review["restored"] == [6500, 6500, 3500]
@@ -98,6 +97,10 @@ def formulas(folder):
 
 
 def run(folder, suite):
+    if suite == "browser":
+        from tests.office_browser_trials import browser
+
+        return browser(folder)
     if suite == "journeys":
         return native_path(folder)
     if suite == "formulas":
@@ -107,25 +110,41 @@ def run(folder, suite):
     return run_feature(folder, suite)
 
 
+def target_build(record):
+    if record["kind"] != "実機" or record["system"] != "Windows":
+        raise ValueError("Windowsの実機で取得した記録を指定してください。")
+    rows = list(probes(record))
+    if len(rows) != TRIALS[record["suite"]]:
+        raise ValueError("対象版の検査に不足があります。")
+    for machine, row in rows:
+        app = "Word" if row.get("format") in {"docx", "dotx"} else "Excel"
+        if (
+            machine["product"] not in SUBSCRIPTIONS
+            or machine["language"].lower() != "ja-jp"
+            or machine[app]["language"] != 1041
+        ):
+            raise ValueError("日本語版 Microsoft 365 の実測だけを対象版に追加できます。")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("directory", type=Path)
     cli.add_argument("--sdk", type=Path, required=True)
-    cli.add_argument(
-        "--suites", nargs="+", default=["journeys", "formulas", "arguments", "excel", "word", "release", "round"]
-    )
+    cli.add_argument("--suites", nargs="+", choices=tuple(TRIALS))
+    cli.add_argument("--microsoft365", action="store_true", help="対象版の実測を専用のサブディレクトリに保存する")
     args = cli.parse_args()
     if not __debug__ or oracle.fingerprint(args.sdk.read_bytes()) != VALIDATOR:
         raise ValueError("通常の Python と検査用の Open XML SDK 2.20.0 を使ってください。")
-    args.directory.mkdir(parents=True, exist_ok=True)
-    for suite in args.suites:
+    destination = args.directory / "microsoft365" if args.microsoft365 else args.directory
+    destination.mkdir(parents=True, exist_ok=True)
+    for suite in args.suites or [s for s in TRIALS if args.microsoft365 or s != "browser"]:
         print("開始", suite, flush=True)
-        snapshot = inputs()
-        with TemporaryDirectory(dir=args.directory) as name:
+        snapshot = inputs(suite)
+        with TemporaryDirectory(dir=destination) as name:
             folder = Path(name)
             shutil.copyfile(args.sdk, folder / SDK)
             evidence = run(folder, suite)
-            if snapshot != inputs():
+            if snapshot != inputs(suite):
                 raise ValueError("検証中に実装が変わったため、対象の検体を再実行してください。")
             result = {
                 "kind": "実機",
@@ -134,7 +153,9 @@ def main():
                 "suite": suite,
                 "observations": evidence,
             }
-            dest = args.directory / (suite + ".json")
+            if args.microsoft365:
+                target_build(result)
+            dest = destination / (suite + ".json")
             dest.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
             print("記録", dest, flush=True)
 

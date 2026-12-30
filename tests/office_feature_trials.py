@@ -14,8 +14,10 @@ def write(folder, files):
 
 
 def word_samples(folder):
-    original = native.desktop(folder, "office_word.ps1", ["", "New-PolicyArt"], [], ["art-returned.flat"])
-    native.from_word(folder, "art-returned")
+    native.blank(folder)
+    original = native.desktop(
+        folder, "office_word.ps1", ["", "New-PolicyArt"], ["blank.docx"], ["art-returned.docx"]
+    )
     doc = opened((folder / "art-returned.docx").read_bytes(), "docx")
     article = fixtures.edit(doc, "append", len(doc.lines), "追記")
     docs = dict(
@@ -63,13 +65,12 @@ def word_samples(folder):
 def word(folder):
     original, docs, inputs = word_samples(folder)
     outputs = "fonts outline form images drawings graph artcheck track choice note cite cite-index equations text controls filled instance readonly mail-template mail-letter".split()
+    saved = [n + "-returned.docx" for n in outputs]
     desktop = native.desktop(
-        folder, "office_word.ps1", ["", "Test-WordFeatures"], list(inputs), [n + "-returned.flat" for n in outputs]
+        folder, "office_word.ps1", ["", "Test-WordFeatures"], list(inputs), [*saved, "template.dotx"]
     )
-    names = [*inputs, "art-returned.docx"]
-    for name in outputs:
-        native.from_word(folder, name + "-returned")
-        names.append(name + "-returned.docx")
+    desktop["templateUnchanged"] = (folder / "template.dotx").read_bytes() == inputs["template.dotx"]
+    names = [*inputs, "art-returned.docx", *saved]
     rendered = office_rendering.compare(folder, docs, desktop)
     sdk = native.desktop(folder, "office_validate.ps1", [], names, [])
     record = dict(
