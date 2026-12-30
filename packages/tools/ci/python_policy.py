@@ -31,10 +31,6 @@ LEGACY = {
         "表計算の集約と正規化は配備済みの読取契約に固定されている。",
     ),
     (MODEL + "spreadsheet_import.py", "", "module"): (902, "取込形式の検証・変換境界が旧版読取契約に含まれる。"),
-    ("packages/backend/src/wiki.py", "", "module"): (
-        884,
-        "文書の公開と読取りを同じトランザクション内で扱う。保存責務を移す際に解消する。",
-    ),
     (WEB + "pages/workspace.py", "", "module"): (
         1566,
         "編集・添付・下書きで画面状態を共有する。配置変更は実ブラウザーと同時に行う。",
@@ -264,7 +260,7 @@ def audit_limits(exceptions, empty):
     ):
         raise ValueError("配布規則の閾値または例外理由が不正です。")
     signature = hashlib.sha256(repr((LIMITS, exceptions, empty)).encode()).hexdigest()
-    if signature != "caceeabb92d0a9e3a3b41da49d23542d9cc89ebeea934acba389427a9d8d4ca8":
+    if signature != "6346207bfc447b1d8ca21c2e80ab77f6466775e02bb90e907b52f892751007d7":
         raise ValueError("既存例外の追加または上限の無断変更です。")
 
 

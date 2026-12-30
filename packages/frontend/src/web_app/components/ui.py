@@ -23,6 +23,7 @@ from routing.navigation import (
 from runtime.reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 
 app = Application()
+browser = window
 state = {
     "page": "文書",
     "groups": [],
@@ -84,9 +85,8 @@ def allow_leave():
 
 def exceeded_line_limit(item):
     maximum = item.getAttribute("data-max-lines")
-    if maximum and len(line_values(str(item.value))) > int(maximum):
-        return int(maximum)
-    return None
+    exceeded = maximum and len(line_values(str(item.value))) > int(maximum)
+    return int(maximum) if exceeded else None
 
 
 def exceeded_line_length(item):

@@ -1000,5 +1000,35 @@
     "閲覧申請",
     "#/requests",
     "ACCESS-035"
+  ],
+  "454-office-book": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-473"
+  ],
+  "454-office-import": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-456"
+  ],
+  "454-office-conflict": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-470"
+  ],
+  "454-office-review": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-524"
+  ],
+  "454-office-preview": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-462"
   ]
 }

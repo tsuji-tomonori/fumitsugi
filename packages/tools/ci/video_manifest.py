@@ -200,6 +200,8 @@ CHECKS = [
     "mfa",
     "link",
     "value",
+    "office-input",
+    "office-pending",
     "offline",
 ]
 

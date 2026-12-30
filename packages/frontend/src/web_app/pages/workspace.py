@@ -2,7 +2,8 @@ import asyncio
 import base64
 from uuid import uuid4
 
-from actions.attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
+import pages.office_ui as office_ui
+from actions.attachment_download import UNAVAILABLE, attachment_saver, fetch_attachment, transfer_attachment
 from actions.markdown_import import (
     check_files,
     draft_attachment_names,
@@ -58,6 +59,7 @@ from editor_contract import (
     BODY_REQUIRED,
     COVER_MAX_BYTES,
     IMPORT_LIMITS,
+    OFFICE_LIMITS,
     PERSONAL_DRAFT_BODY_MAX_BYTES,
     TITLE_MAX,
     TITLE_REQUIRED,
@@ -75,6 +77,8 @@ from puepy import t
 from rich_editor import rich_controls
 from routing.navigation import address
 from runtime.organization_inputs import eligible_parents, leader_error
+
+save_attachment = attachment_saver(document)
 
 
 async def created_document(project, pending):
@@ -405,6 +409,7 @@ async def save():
             "title": validate_title(value("title"), TITLE_MAX),
             "reason": value("revision-reason") or None,
             "sections": draft,
+            **office_ui.publication(view),
             **({"spreadsheet": native[1]} if native else {}),
             "expected_route": view.get("publication_route"),
             "attachments": attachments,
@@ -613,8 +618,6 @@ PUBLICATION_CONFIRMATIONS = {
 
 
 async def change_publication(settings, action):
-    from js import window
-
     if not window.confirm(action + "を確定しますか？\n" + PUBLICATION_CONFIRMATIONS[action]):
         return
     await request(
@@ -678,13 +681,6 @@ async def vote(accept):
 
 async def fetch_file(key, name, work, revision=None):
     return await fetch_attachment(request, key, name, work, revision)
-
-
-def save_attachment(name, data):
-    anchor = document.createElement("a")
-    anchor.download = name
-    anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
-    anchor.click()
 
 
 async def download(key, name, work, revision=None):
@@ -793,8 +789,10 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
                 t.p("引用した節", classes="badge")
             excerpt = state.get("reader_excerpt") if targeted else None
             reference = state.get("reader_native") if targeted else None
-            book = doc.get("spreadsheet")
-            if book:
+            if doc.get("office") and i > len(doc["sections"]) - doc["office"]["count"]:
+                t.pre(section["text"], classes="office-excerpt")
+                continue
+            if book := doc.get("spreadsheet"):
                 tables = {table["id"]: table for table in book["tables"]}
                 shown, pos = set(), 0
                 charts = {chart["id"]: chart for chart in book.get("chart_views", [])}
@@ -814,6 +812,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
                 draw_body_section(section, excerpt, doc, work)
     if not work and scope == "reader" and doc.get("spreadsheet") and doc.get("id"):
         Export(doc, save_attachment).controls()
+    office_ui.document_controls(doc, save_attachment, work, scope)
     if show_attachments:
         attachment_list(doc, work)
 
@@ -1141,12 +1140,13 @@ def edit_page():
                 "本文（各節を「## 見出し」で開始）",
                 saved.get("text")
                 or intake.get("body")
-                or source_with_markers(doc["sections"], native)
+                or source_with_markers(office_ui.editable_sections(doc), native)
                 or "## 概要\n",
                 True,
                 required=BODY_REQUIRED,
             )
             rich = rich_controls()
+            office_ui.Office(doc, save_attachment, state.get("history_detail"), OFFICE_LIMITS)
             native_controls(
                 settings_doc["id"],
                 native,

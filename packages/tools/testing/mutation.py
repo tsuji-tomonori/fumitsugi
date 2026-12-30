@@ -14,6 +14,30 @@ from packages.tools.testing import sql_mutations
 CASES = [
     *sql_mutations.INJECTIONS,
     (
+        "PUB-455",
+        "tools/ci/office_report.py",
+        'row.get("source") == "実機"',
+        'row.get("source") in {"実機", "代替ソフト"}',
+        "office_package",
+        "[office-desktop] 代替ソフトだけで編集可能にしない",
+    ),
+    (
+        "PUB-461",
+        "backend/src/office_versions.py",
+        'wiki.editor(doc) and (wiki.manages_document(doc) or version.get("owner") == wiki.me)',
+        "wiki.editor(doc)",
+        "office_versions",
+        "[office-original] 他の編集者へ全体を取得させない",
+    ),
+    (
+        "PUB-461",
+        "backend/src/office_versions.py",
+        'rev["id"] == revision, 404, "現在の公開版を選んでください。"',
+        'True, 404, "現在の公開版を選んでください。"',
+        "office_versions",
+        "[office-version] 指定した公開版以外は配布しない",
+    ),
+    (
         "QA-151",
         "tools/ci/capacity.py",
         "if len(expected) > LAMBDA_LAYER_LIMIT:",
@@ -343,6 +367,8 @@ def main():
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             broken = check(folder, node, reason)
             issue = {
+                "PUB-455": 455,
+                "PUB-461": 457,
                 "PUB-051": 105,
                 "QA-210": 105,
                 "QA-216": 187,

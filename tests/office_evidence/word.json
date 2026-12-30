@@ -1,0 +1,2908 @@
+{
+  "code": "113585424bdb2ef38a6620feee3dd43eee3cd1b96f46252b4cdc2e08b7d38e6d",
+  "kind": "実機",
+  "observations": {
+    "art": {
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "artShapes": [
+        2,
+        1
+      ],
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "blank.docx",
+          "readOnly": false
+        }
+      ],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T07:18:56.0027713Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "+本文のフォント - 日本語",
+      "wordSaved": [
+        "art-returned.docx"
+      ]
+    },
+    "checks": [
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 459,
+        "mode": "未検証",
+        "name": "Wordの入力・編集結果と再保存ファイルの構造",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 471,
+        "mode": "編集可能",
+        "name": "Wordで保存した文書25件の再取込",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 471,
+        "mode": "変更せず保持",
+        "name": "本文追記後もSmartArt、WordArt、SVGの図版を保持",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "drawing"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 472,
+        "mode": "編集可能",
+        "name": "和欧フォントと複合書式",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 472,
+        "mode": "編集可能",
+        "name": "字下げ、段落間隔と行送り",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 472,
+        "mode": "編集可能",
+        "name": "見出しの一括変更と直接指定",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "styles"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 473,
+        "mode": "編集可能",
+        "name": "横書きの括弧と和欧間隔（最大差 0.176 mm）",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 473,
+        "mode": "編集可能",
+        "name": "縦書き通知のルビ、縦中横、圏点（最大差 0.529 mm）",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 474,
+        "mode": "編集可能",
+        "name": "表紙・本文・別表の用紙と向き（最大差 0.176 mm）",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 474,
+        "mode": "編集可能",
+        "name": "ヘッダー・フッター・透かし・偶数ページ（最大差 1.183 mm）",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 474,
+        "mode": "編集可能",
+        "name": "WordとPDFの見出し・本文の位置（最大差 0.499 mm）",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 475,
+        "mode": "編集可能",
+        "name": "多段階番号と再開始",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "numbering"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 475,
+        "mode": "編集可能",
+        "name": "移動した章のブックマークとリンク",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 475,
+        "mode": "編集可能",
+        "name": "目次・図表目次・索引の更新",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 476,
+        "mode": "編集可能",
+        "name": "表の行追加と合計の再計算",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 476,
+        "mode": "編集可能",
+        "name": "結合セルの幅と表スタイル、分割後の再編集",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 476,
+        "mode": "編集可能",
+        "name": "3ページ帳票の26行と見出し行",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 477,
+        "mode": "編集可能",
+        "name": "行内画像の代替テキストと折返し5種の位置",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "image"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 477,
+        "mode": "編集可能",
+        "name": "接続線、グループとテキストボックス",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "drawing"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 477,
+        "mode": "編集可能",
+        "name": "埋め込み元の更新と系列の再取込",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "chart"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 478,
+        "mode": "編集可能",
+        "name": "一部採用した変更とコメント対象",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "comments"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 478,
+        "mode": "編集可能",
+        "name": "変更8件の採否と復元",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 479,
+        "mode": "編集可能",
+        "name": "脚注の再採番と本文の再編集",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "footnotes"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 479,
+        "mode": "編集可能",
+        "name": "APA・IEEEで2か所の引用と文献一覧を更新",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 479,
+        "mode": "編集可能",
+        "name": "9式のうち行列の要素を再編集",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 480,
+        "mode": "編集可能",
+        "name": "書式の引継ぎとテキスト貼付",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "dotx",
+        "issue": 481,
+        "mode": "変更せず保持",
+        "name": "WordのDOTXから2件を作成し、一方だけの記入と原本を照合",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 481,
+        "mode": "編集可能",
+        "name": "文継で作ったDOCXの入力欄と保護をWordで再編集",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 481,
+        "mode": "編集可能",
+        "name": "7種の入力欄と繰返し明細",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 481,
+        "mode": "変更せず保持",
+        "name": "例外範囲と編集制限4種",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "settings"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 482,
+        "mode": "編集可能",
+        "name": "差し込み用の列と並び順",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 482,
+        "mode": "編集可能",
+        "name": "ラベル・封筒のページ寸法と宛先",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 482,
+        "mode": "編集可能",
+        "name": "3件分の確定文書に接続や差し込み命令を残さない",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      }
+    ],
+    "desktop": {
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "accepted": [
+        0,
+        "締切日を確認",
+        "5営業日"
+      ],
+      "afterContents": "第1章 旅費\t2\r第1条 日当\t2\r第2章 総則\t3\r第1条 目的\t3\r(1) 対象者\t3\r",
+      "artLast": "追記\r",
+      "artShapes": [
+        2,
+        1
+      ],
+      "beforeContents": "第1章 旅費\t2\r第1条 日当\t2\r第2章 総則\t3\r第1条 目的\t3\r(1) 対象者\t3",
+      "canvasShapes": 3,
+      "captions": "表 1　旅費明細\t2",
+      "character": [
+        "游明朝",
+        "Calibri",
+        11.5,
+        -1,
+        -1,
+        3,
+        -1,
+        -1,
+        2,
+        7
+      ],
+      "choiceEnd": [
+        "終章\r",
+        "例外\r",
+        3,
+        0
+      ],
+      "choiceKinds": [
+        3
+      ],
+      "choiceScope": "5営業日",
+      "choiceWords": [
+        "申請は5営業日前まで\r",
+        "交通費は領収書を添付\r"
+      ],
+      "cite-indexRevised": " [1, p. 14]",
+      "cite-indexSources": 1,
+      "cite-indexStyle": "IEEE",
+      "cite-indexText": [
+        " [1, p. 12]",
+        " [1, p. 18]",
+        "\r[1] \r\u0007経理課, 新しい旅費の手引, 2026, pp. 10-30.\r\u0007\r\u0007\r"
+      ],
+      "citeRevised": " [経理課, 2026, ページ: 14]",
+      "citeSources": 1,
+      "citeStyle": "APA",
+      "citeText": [
+        " [経理課, 2026, ページ: 12]",
+        " [経理課, 2026, ページ: 18]",
+        "経理課. (2026). 新しい旅費の手引.\r"
+      ],
+      "comments": {
+        "changes": 0,
+        "comments": 1,
+        "protection": 1
+      },
+      "connector": [
+        -1,
+        -1
+      ],
+      "controls": {
+        "applicant": "申請者乙",
+        "checked": false,
+        "choices": 2,
+        "date": "2026-12-30",
+        "destination": "海外",
+        "ids": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "locked": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "pictures": 1,
+        "protection": 2,
+        "required": [
+          true,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "rich": 0,
+        "rows": 1,
+        "shown": [
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          true
+        ],
+        "types": [
+          1,
+          0,
+          8,
+          6,
+          4,
+          2,
+          9
+        ]
+      },
+      "destination": [
+        -1,
+        0
+      ],
+      "drawingCount": 2,
+      "effect": "旅費",
+      "equationKinds": [
+        [
+          1,
+          "\r𝑎\r𝑏\r"
+        ],
+        [
+          1,
+          "\r𝑥\r1\r"
+        ],
+        [
+          1,
+          "\r𝑦\r2\r"
+        ],
+        [
+          1,
+          "\r𝛼\r𝑖\r2\r"
+        ],
+        [
+          1,
+          "\r𝑧\r"
+        ],
+        [
+          1,
+          "\r𝑖=1\r𝑛\r𝑥\r"
+        ],
+        [
+          1,
+          "\r0\r1\r𝑥 𝑑𝑥\r"
+        ],
+        [
+          1,
+          "𝛼+𝛽=𝛾"
+        ],
+        [
+          1,
+          "\r\r1\r2\r6\r4\r\r"
+        ]
+      ],
+      "equations": 9,
+      "fields": [
+        "MERGEFIELD 郵便",
+        "MERGEFIELD 住所",
+        "MERGEFIELD 宛名",
+        "MERGEFIELD 敬称",
+        "MERGEFIELD 参加日",
+        "MERGEFIELD 会場",
+        "MERGEFIELD 会費"
+      ],
+      "filled": {
+        "applicant": "申請者甲",
+        "checked": true,
+        "choices": 2,
+        "date": "2026-12-23",
+        "destination": "国内",
+        "ids": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "locked": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "pictures": 1,
+        "protection": 2,
+        "required": [
+          true,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "rich": -1,
+        "rows": 2,
+        "shown": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "types": [
+          1,
+          0,
+          8,
+          6,
+          4,
+          2,
+          9
+        ]
+      },
+      "formAfter": [
+        29,
+        "330"
+      ],
+      "formGrid": [
+        153.05,
+        73.7,
+        79.35
+      ],
+      "formHeading": -1,
+      "formNested": 1,
+      "formPages": 3,
+      "formPositions": [
+        [
+          3,
+          1,
+          62.1,
+          224.7
+        ],
+        [
+          4,
+          1,
+          62.1,
+          284.4
+        ],
+        [
+          5,
+          1,
+          62.1,
+          343.8
+        ],
+        [
+          6,
+          1,
+          62.1,
+          403.5
+        ],
+        [
+          7,
+          1,
+          62.1,
+          462.9
+        ],
+        [
+          8,
+          1,
+          62.1,
+          522.6
+        ],
+        [
+          9,
+          1,
+          62.1,
+          582
+        ],
+        [
+          10,
+          1,
+          62.1,
+          641.7
+        ],
+        [
+          11,
+          1,
+          62.1,
+          701.1
+        ],
+        [
+          12,
+          2,
+          62.1,
+          197.1
+        ],
+        [
+          13,
+          2,
+          62.1,
+          256.8
+        ],
+        [
+          14,
+          2,
+          62.1,
+          316.2
+        ],
+        [
+          15,
+          2,
+          62.1,
+          375.9
+        ],
+        [
+          16,
+          2,
+          62.1,
+          435.3
+        ],
+        [
+          17,
+          2,
+          62.1,
+          495
+        ],
+        [
+          18,
+          2,
+          62.1,
+          554.4
+        ],
+        [
+          19,
+          2,
+          62.1,
+          614.1
+        ],
+        [
+          20,
+          2,
+          62.1,
+          673.5
+        ],
+        [
+          21,
+          2,
+          62.1,
+          733.2
+        ],
+        [
+          22,
+          3,
+          62.1,
+          197.1
+        ],
+        [
+          23,
+          3,
+          62.1,
+          256.8
+        ],
+        [
+          24,
+          3,
+          62.1,
+          316.2
+        ],
+        [
+          25,
+          3,
+          62.1,
+          375.9
+        ],
+        [
+          26,
+          3,
+          62.1,
+          435.3
+        ],
+        [
+          27,
+          3,
+          62.1,
+          495
+        ],
+        [
+          28,
+          3,
+          62.1,
+          554.4
+        ]
+      ],
+      "formRows": 28,
+      "formStyle": "標準の表",
+      "formTotal": "325",
+      "graphCell": 4000,
+      "hasTable": true,
+      "images": {
+        "floating": [
+          [
+            "図5",
+            1,
+            5,
+            2,
+            113.35,
+            226.75
+          ],
+          [
+            "図2",
+            1,
+            0,
+            1,
+            113.35,
+            113.35
+          ],
+          [
+            "図3",
+            1,
+            1,
+            2,
+            198.4,
+            113.35
+          ],
+          [
+            "図4",
+            1,
+            4,
+            1,
+            28.3,
+            226.75
+          ],
+          [
+            "図6",
+            1,
+            3,
+            1,
+            198.4,
+            226.75
+          ]
+        ],
+        "inline": 1,
+        "labels": [
+          "新しい説明",
+          0.3,
+          0.6
+        ],
+        "pages": 1
+      },
+      "images-after": {
+        "floating": [
+          [
+            "図5",
+            2,
+            5,
+            2,
+            113.35,
+            226.75
+          ],
+          [
+            "図2",
+            2,
+            0,
+            1,
+            113.35,
+            113.35
+          ],
+          [
+            "図3",
+            2,
+            1,
+            2,
+            198.4,
+            113.35
+          ],
+          [
+            "図4",
+            2,
+            4,
+            1,
+            28.3,
+            226.75
+          ],
+          [
+            "図6",
+            2,
+            3,
+            1,
+            198.4,
+            226.75
+          ]
+        ],
+        "inline": 1,
+        "labels": [
+          "新しい説明",
+          0.3,
+          0.6
+        ],
+        "pages": 2
+      },
+      "inBox": [
+        "照合\r",
+        13
+      ],
+      "inGroup": "承認\r",
+      "instanceProtection": 2,
+      "language": "ja-jp",
+      "levels": [
+        1,
+        10,
+        2,
+        10,
+        10,
+        3,
+        10,
+        10,
+        10
+      ],
+      "lines": [
+        "規程",
+        "案内 と 申請書",
+        "記録作成（月末）",
+        "手続き",
+        "ガイド",
+        "領収書",
+        "経費照合改訂済",
+        "書式を継承",
+        "文字だけ"
+      ],
+      "linked": false,
+      "links": [
+        "Travel"
+      ],
+      "mail-envelope": {
+        "fields": 0,
+        "pages": 3,
+        "revised": "田中夏 先生",
+        "rows": [
+          [
+            1,
+            "〒001-0001　北海道小樽市"
+          ],
+          [
+            1,
+            "田中秋 先生"
+          ],
+          [
+            2,
+            "〒012-3456　秋田県横手市"
+          ],
+          [
+            2,
+            "佐藤冬 様"
+          ],
+          [
+            3,
+            "〒003-0012　北海道札幌市"
+          ],
+          [
+            3,
+            "佐藤春 様"
+          ]
+        ],
+        "size": [
+          666.15,
+          340.15
+        ],
+        "state": 0
+      },
+      "mail-label": {
+        "fields": 0,
+        "pages": 3,
+        "revised": "田中夏 先生",
+        "rows": [
+          [
+            1,
+            "〒001-0001　北海道小樽市"
+          ],
+          [
+            1,
+            "田中秋 先生"
+          ],
+          [
+            2,
+            "〒012-3456　秋田県横手市"
+          ],
+          [
+            2,
+            "佐藤冬 様"
+          ],
+          [
+            3,
+            "〒003-0012　北海道札幌市"
+          ],
+          [
+            3,
+            "佐藤春 様"
+          ]
+        ],
+        "size": [
+          255.1,
+          155.9
+        ],
+        "state": 0
+      },
+      "mail-letter": {
+        "fields": 0,
+        "pages": 3,
+        "revised": "田中夏 先生",
+        "rows": [
+          [
+            1,
+            "〒001-0001　北海道小樽市"
+          ],
+          [
+            1,
+            "田中秋 先生"
+          ],
+          [
+            1,
+            ""
+          ],
+          [
+            1,
+            "説明会のご案内"
+          ],
+          [
+            1,
+            "日付　2026年12月26日"
+          ],
+          [
+            1,
+            "会場　第1会議室"
+          ],
+          [
+            1,
+            "参加費　4,500円"
+          ],
+          [
+            2,
+            "〒012-3456　秋田県横手市"
+          ],
+          [
+            2,
+            "佐藤冬 様"
+          ],
+          [
+            2,
+            ""
+          ],
+          [
+            2,
+            "説明会のご案内"
+          ],
+          [
+            2,
+            "日付　2026年12月24日"
+          ],
+          [
+            2,
+            "会場　オンライン"
+          ],
+          [
+            2,
+            "参加費　2,700円"
+          ],
+          [
+            3,
+            "〒003-0012　北海道札幌市"
+          ],
+          [
+            3,
+            "佐藤春 様"
+          ],
+          [
+            3,
+            ""
+          ],
+          [
+            3,
+            "説明会のご案内"
+          ],
+          [
+            3,
+            "日付　2026年12月23日"
+          ],
+          [
+            3,
+            "会場　第1会議室"
+          ],
+          [
+            3,
+            "参加費　3,500円"
+          ]
+        ],
+        "size": [
+          595.3,
+          841.9
+        ],
+        "state": 0
+      },
+      "mail-template": {
+        "fields": 7,
+        "pages": 1,
+        "revised": "研修会のご案内",
+        "rows": [
+          [
+            1,
+            "〒«郵便»　«住所»"
+          ],
+          [
+            1,
+            "«宛名» «敬称»"
+          ],
+          [
+            1,
+            ""
+          ],
+          [
+            1,
+            "説明会のご案内"
+          ],
+          [
+            1,
+            "日付　«参加日»"
+          ],
+          [
+            1,
+            "会場　«会場»"
+          ],
+          [
+            1,
+            "参加費　«会費»"
+          ]
+        ],
+        "size": [
+          595.3,
+          841.9
+        ],
+        "state": 0
+      },
+      "members": 2,
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "fonts.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "outline.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "form.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "images.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "images-after.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "drawings.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "graph.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "art.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "track.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "choice.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "note-before.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "note.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "cite.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "cite-index.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "equations.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "text.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "controls.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "filled.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "instance.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "readonly.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "comments.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "tracked.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "mail-template.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "mail-letter.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "mail-label.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "mail-envelope.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "section.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "japanese.docx",
+          "readOnly": false
+        }
+      ],
+      "note-beforeEndnote": "補足資料",
+      "note-beforeFooter": "注記欄\r",
+      "note-beforeFootnotes": [
+        [
+          "精算の起算日",
+          1
+        ],
+        [
+          "領収書の添付",
+          1
+        ],
+        [
+          "組織の例外",
+          2
+        ]
+      ],
+      "note-beforeReference": "2",
+      "noteEndnote": "補足資料",
+      "noteFooter": "注記欄\r",
+      "noteFootnotes": [
+        [
+          "領収書の添付",
+          1
+        ],
+        [
+          "組織の例外",
+          2
+        ],
+        [
+          "精算の起算日",
+          2
+        ]
+      ],
+      "noteReference": "1",
+      "outlineBookmark": [
+        "旅費",
+        2
+      ],
+      "outlineLabels": [
+        "第1章",
+        "第1条",
+        "第2章",
+        "第1条",
+        "(1)",
+        "ア"
+      ],
+      "outlinePages": 3,
+      "outlineTables": [
+        1,
+        1,
+        1,
+        8
+      ],
+      "pageSetup": [
+        70.85,
+        "出張規程",
+        0,
+        76.55,
+        "旅費規程",
+        -1,
+        4
+      ],
+      "paragraph": [
+        3,
+        20,
+        -10,
+        12,
+        6,
+        9,
+        18,
+        9
+      ],
+      "pasted": [
+        -1,
+        -1,
+        -1,
+        1,
+        14,
+        1
+      ],
+      "product": "HomeBusiness2019Retail",
+      "readonly": {
+        "changes": 0,
+        "comments": 0,
+        "exceptions": 1,
+        "protected": 0,
+        "protection": 3
+      },
+      "references": [
+        "旅費",
+        "2",
+        "第1章",
+        "移動"
+      ],
+      "retries": 0,
+      "revisedContents": "第3章 出張旅費\t2\r第1条 日当\t2\r第4章 総則\t3\r第1条 目的\t3\r(1) 対象者\t3\r",
+      "revisedFormat": [
+        14,
+        12
+      ],
+      "revisedRefs": [
+        "出張旅費",
+        "2",
+        "第3章",
+        "移動"
+      ],
+      "secondWaiting": true,
+      "seriesAfter": [
+        2000,
+        4500
+      ],
+      "seriesBefore": [
+        2000,
+        4000
+      ],
+      "seriesCount": 2,
+      "shapes": [
+        [
+          "承認手順",
+          6,
+          68,
+          150.2,
+          1
+        ],
+        [
+          "接続図",
+          20,
+          28.3,
+          42.5,
+          2
+        ]
+      ],
+      "sizes": [
+        [
+          16,
+          13
+        ],
+        [
+          18,
+          13
+        ]
+      ],
+      "smart": "経理",
+      "spacing": [
+        -1,
+        3,
+        0,
+        1,
+        2
+      ],
+      "splitWidths": [
+        221.1,
+        110.55,
+        110.55
+      ],
+      "styles": [
+        "条見出し",
+        "条見出し"
+      ],
+      "templateCount": 7,
+      "templateEdited": "独立した申請書",
+      "templateProtection": 2,
+      "templateUnchanged": true,
+      "templateVersion": "7.2",
+      "trackEnd": [
+        "\r",
+        "例外終章\r",
+        3,
+        0
+      ],
+      "trackKinds": [
+        2,
+        1,
+        2,
+        1,
+        14,
+        3,
+        15,
+        1
+      ],
+      "trackScope": "5営業日",
+      "trackWords": [
+        "申請は5営業日前まで\r",
+        "交通費は利用明細を添付\r"
+      ],
+      "tracked": {
+        "changes": 2,
+        "comments": 0,
+        "protection": 0
+      },
+      "updatedMatrix": "\r\r1\r2\r9\r4\r\r",
+      "utc": "2026-12-30T07:19:04.1922119Z",
+      "version": "16.0.19127.21032",
+      "waiting": true,
+      "wordFont": "游明朝",
+      "wordSaved": [
+        "fonts-returned.docx",
+        "outline-returned.docx",
+        "form-returned.docx",
+        "images-returned.docx",
+        "drawings-returned.docx",
+        "graph-returned.docx",
+        "artcheck-returned.docx",
+        "track-returned.docx",
+        "choice-returned.docx",
+        "accepted-returned.docx",
+        "note-returned.docx",
+        "cite-returned.docx",
+        "cite-index-returned.docx",
+        "equations-returned.docx",
+        "text-returned.docx",
+        "controls-returned.docx",
+        "filled-returned.docx",
+        "instance-returned.docx",
+        "readonly-returned.docx",
+        "mail-template-returned.docx",
+        "mail-letter-returned.docx",
+        "mail-label-returned.docx",
+        "mail-envelope-returned.docx",
+        "section-returned.docx",
+        "japanese-returned.docx"
+      ]
+    },
+    "files": {
+      "accepted-returned.docx": "1d1edfbab804763ea30b9482508f0efe86ebc17797ceca56637beab1832f8dcf",
+      "art-returned.docx": "5f60c5d72269d47ea769f31df82fbb4d58408780c2dbc387936e047dbb1b2ee2",
+      "art.docx": "b8f53d9904ffbf2fba739ba3930e8a6e02c4dbfff6a4bf1c9cea9baf8bbc1d74",
+      "artcheck-returned.docx": "9602ea6b3ca3e97362cbf19e34dab0a22a661c93c19fad39532447f01189c4db",
+      "choice-returned.docx": "c9a410e4d7b2216bd623fb7db6d9c146777eece00ac2d9e4a459f7497c244c9c",
+      "choice.docx": "201f64089660bc1c26b04248a50530b0e33c7941e08e7167d99a90a0e36c7741",
+      "cite-index-returned.docx": "a90b137d86c004b6b531cbc72ffed69b55ba01667c98a5499011e23bbdccfd5e",
+      "cite-index.docx": "53e390b1a69a0f0bb767a59efc5d53b0f994bdad0654664f3f78804bfce3e6a4",
+      "cite-returned.docx": "e2d46f821a64c1ed306eb49d96e5d8d06dfda6fcca0ce956111818a9b0191c54",
+      "cite.docx": "71e82388eb52d020873e600f388e63d985e72d413ba8e52ba0e91d4f949144df",
+      "comments.docx": "f9053e8657a974eb06f4f811b5aae3ec5d4c29b153893990c44a5083625d31fe",
+      "controls-returned.docx": "71570e7b22f6269681e787beee52d2191e409435fded68e3920ccaf55c269e0d",
+      "controls.docx": "a78724efb641ac199421d55a89a87d519e3371d38eddf3916ef27be54ba8ddc0",
+      "drawings-returned.docx": "46239d870d18e35c89a40025248bf873233ddad25cd6e220baf78c3e72755187",
+      "drawings.docx": "96d2d242f62333454d675f05681c9405641d7b478fa45c5c9fb8e1c0cc52e97b",
+      "equations-returned.docx": "604e3040b8177e2c9ee27566155651d7e34e3fc84e11e0ae6ce650a30f05e424",
+      "equations.docx": "f95b04da33205fc2e3a0fe237f1a59dbcffde23585dfd911bfb3488c5cdb1962",
+      "filled-returned.docx": "967274627b5734a123a420104f3b490de26940deb7ece1073e1b6772fc41737e",
+      "filled.docx": "3bcc6b9058532e913dc89c85d81764cc892e8e918a185aaded5987ff6050b6c5",
+      "fonts-returned.docx": "3026c8158726477634f89e8f9dcd59da9ebf689cf45a0e78d601f5a5234f0d94",
+      "fonts.docx": "8b957d0d73fc50d3a8fe1b6ff1aba2c9dd8fc45dae98fb0a0c06c76c4307ea0a",
+      "form-returned.docx": "d91b194bb4141dd427785e804fcb198a17ea38f078cdd0f3f8a7fbab56611cd2",
+      "form.docx": "5dcd4f380f0279e54eda28504ea4c33a76e0e0f6bfbf9a75374878e6bdd0cd7c",
+      "graph-returned.docx": "fcaa80890d24c04d14bd3fc744ad2fc6b4be90402595f80f4755c7446dc5bc0b",
+      "graph.docx": "bef1a64f31ec47d619fa83ae814c58380411b3878c1068cf66eee1da77dbe0ef",
+      "images-after.docx": "ef3d9daab558348792fc4751fb8d8de3f4e8eaee6e9c83fbbac8b266c24dce23",
+      "images-returned.docx": "d896ec0c19d1f5a91ae45de548253b52f14ba213ef06d609184edd4d6ba7ba13",
+      "images.docx": "a8d8299c1fdbe3799a64f03973d17406cf525e1044fb07f9b4893ee963121ab5",
+      "instance-returned.docx": "399ae416187283c2aa20f95bef304ff7d0c2e4b146424bdfe4d962675adbad2f",
+      "instance.docx": "cc980d62b3f169697a2d922dcda1844225974dc3517897f7b17e5c86bbdf20e9",
+      "japanese-returned.docx": "27f9e0e778d0e3d0bd52d4714cc4c14f7a5f5898664ecaf053ba5eafad00cbfa",
+      "japanese.docx": "88f1bacda3035c432cf8977286e692381ae9cc925d351adec3555e7d1800e609",
+      "mail-envelope-returned.docx": "99a0ba3d5253a1b30a04d474cde28c5f0db345c2a96d19a2fde4c6ba542fad6a",
+      "mail-envelope.docx": "9c04a689e157ed9f7a83c02707a8a697a53c5edbd1dabaebf71494716c94e937",
+      "mail-label-returned.docx": "123996e7792ec5a9645fb901d7399585c6cba961e372736e1155d8d6029186b4",
+      "mail-label.docx": "34d06b7f09d2b61a32157d90a9a6c34036dd8959361fcd538e4ee6ba328e81c4",
+      "mail-letter-returned.docx": "c7741338da59fd9053195be61e0d40e1342e7b98acc88d5e46d450ccb01b9533",
+      "mail-letter.docx": "8a0f9289d35b1be7dd86b413d80ccd57e74fbc4f44ea0887d75261a9960200c3",
+      "mail-template-returned.docx": "5058ce5e451bfd9e089e1c22596e76ba4a30632fda724d26bcad780183eb578b",
+      "mail-template.docx": "bb7c8b013d054e9815ba4141fdb69153a36e29b22c06c9ca1721b9e459445560",
+      "note-before.docx": "0058ad92e47a18f2c8e258c1b4a0c24543c24a0e18b0008d54a6d24578d593ab",
+      "note-returned.docx": "1e0f4861eeb00acc2acc0464ef12a75ffe413d036e2e1e70d976404c6a1406fd",
+      "note.docx": "a3a013c05241fea7ceccf827460e84f71872922cfaf141975b83d72849e408b3",
+      "outline-returned.docx": "d8732be1f092aa79ed13045001941a153bb5835f4ed5670e98539e9bdf308991",
+      "outline.docx": "4b298055e0c37ce1412b1e7e60df2062a4734243447080d54e95f488530a7870",
+      "readonly-returned.docx": "7478094f22bd59e993db55186647b2e5e961a498f97d0b3b94616face0df5583",
+      "readonly.docx": "13491dcb030ff2e045e30a9307b260557c392153fdcaa37eab98fda6e1e225cc",
+      "section-returned.docx": "56468ae9779a60cc177582b6be7ddd192854ca433bd28a69e5e053025189b30c",
+      "section.docx": "6c666689b63cbec14d4e849340a64c83f44a286422a81248e720a4ef5225483f",
+      "template.dotx": "be6011c143d630c99300eb38eefdd9d47bf1e047e1f5a9e70a13efa69d951a84",
+      "text-returned.docx": "b9a911264593f39b8940b6d693221e960f20927b51b34e7a8628a27b95805ec2",
+      "text.docx": "5108b2ec2bbfea2cdc14773eed352da52052c6eba4e14189e15e5ec7a684f2b4",
+      "track-returned.docx": "11b05609bf5a62bbe2dcf2c49ecc43618c41cfd2954b8408f52347570a4c9898",
+      "track.docx": "6d19f41b69ddba7589ecb3478f39145d327f847a4a3159de4913914dcf7b62de",
+      "tracked.docx": "8fd8a0045670296fc77b19b4c19eb979ed3b10d3a10d0b44cacfcbb651525d5b"
+    },
+    "printComparison": {
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "countsMatch": true,
+      "dpi": 144,
+      "form": [
+        [
+          21003.2324,
+          29703.2324,
+          67588
+        ],
+        [
+          21003.2324,
+          29703.2324,
+          136392
+        ],
+        [
+          21003.2324,
+          29703.2324,
+          107236
+        ]
+      ],
+      "formFont": "游明朝",
+      "formLayout": [
+        1,
+        1,
+        0
+      ],
+      "japanese": [
+        [
+          21003.2324,
+          29703.2324,
+          3560
+        ],
+        [
+          29703.2324,
+          21003.2324,
+          17912
+        ]
+      ],
+      "japaneseFont": "游明朝",
+      "japaneseLayout": [
+        2,
+        0,
+        0
+      ],
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "japanese.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "section.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "form.docx",
+          "readOnly": false
+        }
+      ],
+      "pdfPages": {
+        "form": 3,
+        "japanese": 2,
+        "section": 4
+      },
+      "positions": [
+        {
+          "distance_mm": 0.176,
+          "page": "section-1",
+          "pdf": [
+            144,
+            155
+          ],
+          "position": "表紙",
+          "word": [
+            145,
+            155
+          ]
+        },
+        {
+          "distance_mm": 0.499,
+          "page": "section-3",
+          "pdf": [
+            143,
+            152
+          ],
+          "position": "見出し",
+          "word": [
+            145,
+            154
+          ]
+        },
+        {
+          "distance_mm": 0.176,
+          "page": "section-3",
+          "pdf": [
+            141,
+            204
+          ],
+          "position": "本文",
+          "word": [
+            142,
+            204
+          ]
+        },
+        {
+          "distance_mm": 0.176,
+          "page": "section-3",
+          "pdf": [
+            568,
+            80
+          ],
+          "position": "ヘッダー",
+          "word": [
+            569,
+            80
+          ]
+        },
+        {
+          "distance_mm": 1.183,
+          "page": "section-3",
+          "pdf": [
+            585,
+            1588
+          ],
+          "position": "フッター",
+          "word": [
+            591,
+            1591
+          ]
+        },
+        {
+          "distance_mm": 1.029,
+          "page": "section-3",
+          "pdf": [
+            390,
+            630
+          ],
+          "position": "透かし",
+          "word": [
+            393,
+            635
+          ]
+        },
+        {
+          "distance_mm": 0.176,
+          "page": "section-4",
+          "pdf": [
+            143,
+            155
+          ],
+          "position": "横別表",
+          "word": [
+            144,
+            155
+          ]
+        },
+        {
+          "distance_mm": 0.748,
+          "page": "section-4",
+          "pdf": [
+            810,
+            1093
+          ],
+          "position": "偶数ページ",
+          "word": [
+            813,
+            1090
+          ]
+        },
+        {
+          "distance_mm": 0.176,
+          "page": "japanese-1",
+          "pdf": [
+            145,
+            153
+          ],
+          "position": "括弧",
+          "word": [
+            146,
+            153
+          ]
+        },
+        {
+          "distance_mm": 0.0,
+          "page": "japanese-1",
+          "pdf": [
+            144,
+            192
+          ],
+          "position": "和欧",
+          "word": [
+            144,
+            192
+          ]
+        },
+        {
+          "distance_mm": 0.394,
+          "page": "japanese-2",
+          "pdf": [
+            1495,
+            147
+          ],
+          "position": "社名",
+          "word": [
+            1497,
+            146
+          ]
+        },
+        {
+          "distance_mm": 0.529,
+          "page": "japanese-2",
+          "pdf": [
+            1461,
+            154
+          ],
+          "position": "日付",
+          "word": [
+            1461,
+            151
+          ]
+        },
+        {
+          "distance_mm": 0.249,
+          "page": "japanese-2",
+          "pdf": [
+            1412,
+            146
+          ],
+          "position": "圏点",
+          "word": [
+            1413,
+            145
+          ]
+        }
+      ],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "section": [
+        [
+          21003.2324,
+          29703.2324,
+          2580
+        ],
+        [
+          21003.2324,
+          29703.2324,
+          840
+        ],
+        [
+          21003.2324,
+          29703.2324,
+          28500
+        ],
+        [
+          29703.2324,
+          21003.2324,
+          4048
+        ]
+      ],
+      "sectionFont": "游明朝",
+      "sectionLayout": [
+        3,
+        0,
+        0
+      ],
+      "tablePositions": [
+        {
+          "anchor_mm": 0.216,
+          "ink_mm": 0.249,
+          "pdfPage": 1,
+          "row": 3,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.266,
+          "ink_mm": 0.249,
+          "pdfPage": 1,
+          "row": 4,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.216,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 5,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.266,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 6,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.216,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 7,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.266,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 8,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.216,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 9,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.266,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 10,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.216,
+          "ink_mm": 0.394,
+          "pdfPage": 1,
+          "row": 11,
+          "wordPage": 1
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 12,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 13,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 14,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 15,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 16,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 2,
+          "row": 17,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.558,
+          "pdfPage": 2,
+          "row": 18,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.558,
+          "pdfPage": 2,
+          "row": 19,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.558,
+          "pdfPage": 2,
+          "row": 20,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.558,
+          "pdfPage": 2,
+          "row": 21,
+          "wordPage": 2
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 22,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 23,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 24,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 25,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 26,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.149,
+          "ink_mm": 0.394,
+          "pdfPage": 3,
+          "row": 27,
+          "wordPage": 3
+        },
+        {
+          "anchor_mm": 0.111,
+          "ink_mm": 0.353,
+          "pdfPage": 3,
+          "row": 28,
+          "wordPage": 3
+        }
+      ],
+      "utc": "2026-12-30T07:19:46.9881371Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "游明朝"
+    },
+    "returned": {
+      "accepted": {
+        "comments": [
+          [
+            "締切日を確認",
+            true,
+            false
+          ]
+        ],
+        "lines": [
+          "申請は5営業日前まで",
+          "交通費は領収書を添付",
+          "大阪",
+          "4000"
+        ],
+        "pending": 0
+      },
+      "alternative": "再確認",
+      "art": "追記",
+      "cells": {
+        "changed": "校正済",
+        "heading": true,
+        "merged": [
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            2
+          ]
+        ],
+        "nested": 2,
+        "pages": 3,
+        "rows": 29,
+        "split": [
+          "東京で会議に出席",
+          "済"
+        ],
+        "sumField": [
+          "=SUM(ABOVE)"
+        ],
+        "widths": [
+          2041,
+          1474,
+          1587,
+          2211,
+          2211
+        ]
+      },
+      "citations": [
+        [
+          " [経理課, 2026, ページ: 14]",
+          " [経理課, 2026, ページ: 18]"
+        ],
+        [
+          " [1, p. 14]",
+          " [1, p. 18]"
+        ]
+      ],
+      "controls": {
+        "controls": [
+          "申請者乙",
+          "",
+          "0",
+          "2026-12-30",
+          "海外",
+          "",
+          ""
+        ],
+        "filled": [
+          "申請者甲",
+          "取引先を訪問",
+          "1",
+          "2026-12-23",
+          "国内",
+          "画像あり",
+          "旅費\n宿泊"
+        ],
+        "instance": [
+          "申請者丙",
+          "",
+          "0",
+          "2026-12-31",
+          "",
+          "",
+          ""
+        ]
+      },
+      "documents": 25,
+      "exception": "新申請書",
+      "exceptions": [
+        2
+      ],
+      "figures": [
+        "1　申請　2　確認済　3　1 → 2",
+        "1　図形　2　可決"
+      ],
+      "format": {
+        "after": "240",
+        "ascii": "Calibri",
+        "b": true,
+        "before": "120",
+        "border": "dashed",
+        "color": "003399",
+        "eastAsia": "游明朝",
+        "hanging": "200",
+        "highlight": "yellow",
+        "i": true,
+        "jc": "both",
+        "left": "400",
+        "line": "360",
+        "lineRule": "exact",
+        "right": "240",
+        "shading": "CCFFEE",
+        "size": 14.0,
+        "spacing": "40",
+        "strike": true,
+        "u": "double",
+        "vertAlign": "superscript"
+      },
+      "graph": [
+        [
+          "2000",
+          "4500"
+        ],
+        [
+          "3000",
+          "1000"
+        ]
+      ],
+      "japanese": {
+        "marks": [
+          "dot",
+          "circle"
+        ],
+        "pages": 2,
+        "ruby": [
+          "文継",
+          "ふみつぎ"
+        ],
+        "spacing": false,
+        "vertical": true
+      },
+      "layout": {
+        "body": [
+          "出張規程",
+          "2",
+          "五日前に申請",
+          "旅費規程",
+          "1 / 4"
+        ],
+        "ending": [
+          "横別表",
+          "偶数 2"
+        ],
+        "kept": true,
+        "pages": 4,
+        "sizes": [
+          [
+            595,
+            842
+          ],
+          [
+            595,
+            842
+          ],
+          [
+            595,
+            842
+          ],
+          [
+            842,
+            595
+          ]
+        ],
+        "top": 76.55,
+        "watermark": "確認中"
+      },
+      "mail": {
+        "mail-envelope": {
+          "addresses": [
+            "〒001-0001　北海道小樽市",
+            "〒012-3456　秋田県横手市",
+            "〒003-0012　北海道札幌市"
+          ],
+          "external": false,
+          "fields": 0,
+          "leak": false,
+          "names": [
+            "田中夏 先生",
+            "佐藤冬 様",
+            "佐藤春 様"
+          ],
+          "sizes": [
+            [
+              666,
+              340
+            ],
+            [
+              666,
+              340
+            ],
+            [
+              666,
+              340
+            ]
+          ]
+        },
+        "mail-label": {
+          "addresses": [
+            "〒001-0001　北海道小樽市",
+            "〒012-3456　秋田県横手市",
+            "〒003-0012　北海道札幌市"
+          ],
+          "external": false,
+          "fields": 0,
+          "leak": false,
+          "names": [
+            "田中夏 先生",
+            "佐藤冬 様",
+            "佐藤春 様"
+          ],
+          "sizes": [
+            [
+              255,
+              156
+            ],
+            [
+              255,
+              156
+            ],
+            [
+              255,
+              156
+            ]
+          ]
+        },
+        "mail-letter": {
+          "addresses": [
+            "〒001-0001　北海道小樽市",
+            "〒012-3456　秋田県横手市",
+            "〒003-0012　北海道札幌市"
+          ],
+          "external": false,
+          "fields": 0,
+          "leak": false,
+          "names": [
+            "田中夏 先生",
+            "佐藤冬 様",
+            "佐藤春 様"
+          ],
+          "sizes": [
+            [
+              595,
+              842
+            ],
+            [
+              595,
+              842
+            ],
+            [
+              595,
+              842
+            ]
+          ]
+        }
+      },
+      "matrix": [
+        "matrix",
+        [
+          [
+            "1",
+            "2"
+          ],
+          [
+            "9",
+            "4"
+          ]
+        ]
+      ],
+      "notes": [
+        "領収書の添付を確認",
+        "組織の例外",
+        "補足資料",
+        "精算の起算日"
+      ],
+      "outline": "第3章 出張旅費\t2",
+      "outlineInfo": {
+        "contents": [
+          "第3章 出張旅費\t2",
+          "第1条 日当\t2",
+          "第4章 総則\t3",
+          "第1条 目的\t3",
+          "(1) 対象者\t3"
+        ],
+        "references": [
+          "申請書は出張旅費",
+          "申請ページ2",
+          "番号第3章"
+        ],
+        "targets": [
+          "出張旅費"
+        ],
+        "titles": [
+          "第3章",
+          "第1条",
+          "第4章",
+          "第1条",
+          "(1)",
+          "ア"
+        ]
+      },
+      "pasted": "経費確認改訂済",
+      "pastedStyle": [
+        true,
+        true,
+        true,
+        "single",
+        14.0,
+        "center"
+      ],
+      "receiver": "田中夏 先生",
+      "regenerated": [
+        "田中秋 先生",
+        "研修会のご案内",
+        "参加費　4,500円",
+        "佐藤冬 様",
+        "研修会のご案内",
+        "参加費　2,700円",
+        "佐藤春 様",
+        "研修会のご案内",
+        "参加費　3,500円"
+      ],
+      "rejected": "申請は3営業日前まで",
+      "restricted": [
+        "readOnly",
+        "forms",
+        "forms"
+      ],
+      "sourceStyles": [
+        "APA",
+        "IEEE"
+      ],
+      "style": 18.0,
+      "tableSum": "330",
+      "template": "«宛名» «敬称»",
+      "tracked": [
+        8,
+        1
+      ]
+    },
+    "sdk": {
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "schema": "Office2019",
+      "sdkVersion": "2.20.0.0",
+      "utc": "2026-12-30T07:20:02.7842207Z",
+      "validations": {
+        "accepted-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "art-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "art.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "artcheck-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "choice-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "choice.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "cite-index-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "cite-index.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "cite-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "cite.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "comments.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "controls-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "controls.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "drawings-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "drawings.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "equations-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "equations.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "filled-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "filled.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "fonts-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "fonts.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "form-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "form.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "graph-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "graph.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "images-after.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "images-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "images.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "instance-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "instance.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "japanese-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "japanese.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-envelope-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-envelope.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-label-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-label.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-letter-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-letter.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-template-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "mail-template.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "note-before.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "note-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "note.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "outline-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "outline.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "readonly-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "readonly.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "section-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "section.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "template.dotx": {
+          "count": 0,
+          "locations": []
+        },
+        "text-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "text.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "track-returned.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "track.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "tracked.docx": {
+          "count": 0,
+          "locations": []
+        }
+      },
+      "version": "16.0.19127.21032"
+    }
+  },
+  "suite": "word",
+  "system": "Windows"
+}

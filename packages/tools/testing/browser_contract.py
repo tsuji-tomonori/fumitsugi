@@ -47,7 +47,7 @@ from packages.tools.testing.writer_journey99 import query_shape as writer_journe
 from packages.tools.testing.writer_journey99 import report_rows as writer_journey_rows
 
 KINDS = set(
-    "bulletin read-receipt audit-export audit-trace personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
+    "bulletin read-receipt audit-export audit-trace personal-draft personal-draft-file office-draft office-operation office-presence audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
 )
 SQL_KINDS = frozenset(
     f"{operation} {kind}" for operation in ("SELECT", "INSERT", "UPDATE", "DELETE") for kind in KINDS

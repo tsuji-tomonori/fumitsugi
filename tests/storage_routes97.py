@@ -74,6 +74,7 @@ def http_storage(client, monkeypatch, properties, contract):
         generated=(),
         audit=(),
         new_object=None,
+        office_objects=None,
         attempted=(),
         renew=False,
         binary=False,
@@ -148,7 +149,14 @@ def http_storage(client, monkeypatch, properties, contract):
             assert tx == ["BEGIN", "ROLLBACK"] * tx.count("ROLLBACK") + ["BEGIN", "COMMIT"], label
             assert tx.count("ROLLBACK") >= 1 and all(verb == "SELECT" for verb, _, _ in observer.events), label
         current = object_snapshot()
-        if new_object:
+        if office_objects:
+            expected_files = office_objects(result)
+            assert set(current) == set(objects) | set(expected_files)
+            assert all(current[key] == value for key, value in objects.items())
+            for ref, values in expected_files.items():
+                saved = json.loads(current[ref])
+                assert {k: saved[k] for k in values} == values
+        elif new_object:
             ref = new_object(result)
             assert set(current) == set(objects) | {ref}
             assert all(current[key] == value for key, value in objects.items())
@@ -1018,6 +1026,9 @@ def http_storage(client, monkeypatch, properties, contract):
     sites.update(observer.sites)
     calls.update(observer.calls)
     assert ("doc", other_doc["id"]) in snapshot()
+    if "office-draft" in INVARIANTS:
+        login("owner", True)
+        office_steps(post, create("office-document", project=other_id), other_id)
     # 対象外物理行が変わると各工程で既存Observerが拒否する。
     return {
         "routes": receipts,
@@ -1026,3 +1037,64 @@ def http_storage(client, monkeypatch, properties, contract):
         "observed_reads": sorted(observed_reads(sites)),
         "called_reads": sorted(observed_reads(calls, "CALL")),
     }
+
+
+def office_steps(post, doc, project):
+    from packages.model.src.office_create import document
+
+    key = doc["id"]
+    path = "/api/documents/" + key
+    raw = document([(0, "出張時の手順")])
+    encoded = base64.b64encode(raw).decode()
+    identifier = hashlib.sha256(raw).hexdigest()
+
+    def fingerprint(values):
+        return digest(json.dumps(values, separators=(",", ":")))
+
+    object_id = "office-" + fingerprint([key, identifier])
+    source = {"name": "規程.docx", "data": encoded, "fingerprint": identifier}
+    endpoint = path + "/office"
+    payload = {"action": "import", "source": source, "consent": True, "retry_id": "a" * 32}
+    common = {("group", project), ("policy", "workflow"), ("office-draft", key)}
+    result = post(
+        "office-import",
+        endpoint,
+        payload,
+        keys=common | {("office-operation", fingerprint(["owner", key, payload["retry_id"]]))},
+        audit=[(key, None, "Office下書き保存")],
+        renew=True,
+        office_objects=lambda _r: {object_id: {"document": key, "data": encoded}},
+    )
+    assert result["generation"] == 1 and result["view"]["rows"][0]["text"] == "出張時の手順"
+    sync = {"action": "sync", "generation": 1, "change": {"kind": "paragraph", "target": "1"}}
+    assert post("office-location", endpoint, sync, keys={("office-presence", key)}, renew=True)["people"] == []
+    binding = post("office-preview", endpoint, {"action": "preview", "area": "1", "generation": 1}, renew=True)[
+        "preview"
+    ]["binding"]
+    body = {
+        "expected": doc["sequence"],
+        "title": "出張",
+        "sections": [{"heading": "規程", "text": "運用基準"}],
+        "office": binding | {"consent": True},
+    }
+    published = post(
+        "office-release",
+        path + "/revisions",
+        body,
+        status=201,
+        keys=lambda r: common | {("doc", key), ("rev", r["published"]), ("outbox", r["published"])},
+        audit=lambda r: [(key, r["published"], "保存"), (key, r["published"], "公開")],
+        office_objects=lambda r: {
+            r["published"]: {"sections": body["sections"] + [{"heading": "Word 公開範囲", "text": "出張時の手順"}]}
+        },
+    )
+    rev = published["published"]
+    for action, label in (("distribution", "配布用"), ("original", "原本")):
+        received = post(
+            "office-" + action,
+            endpoint,
+            {"action": action, "revision": rev},
+            audit=[(key, rev, "Office" + label + "取得")],
+            renew=True,
+        )
+        assert received["file"]["data"] == encoded

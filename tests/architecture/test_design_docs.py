@@ -27,7 +27,7 @@ def test_generated_design(tmp_path, expected_error, monkeypatch):
     assert "## Example" in (tmp_path / "schemas.md").read_text(encoding="utf-8")
     database_docs(tmp_path)
     assert "PRIMARY KEY (kind, id)" in (tmp_path / "database.md").read_text(encoding="utf-8")
-    assert "`wiki.metrics`" in (tmp_path / "crud.md").read_text(encoding="utf-8")
+    assert "`activity.metrics`" in (tmp_path / "crud.md").read_text(encoding="utf-8")
     assert "| `outbox` | 削除 | `worker.process` |" in (tmp_path / "crud.md").read_text(encoding="utf-8")
     from packages.tools.testing.storage_inventory import formal_references, physical_schema, sources
 

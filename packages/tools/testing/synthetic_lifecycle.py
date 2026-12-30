@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.14,<3.15"
-# dependencies = ["moto[s3,sqs]==5.2.1", "fastapi==0.165.0", "mangum==0.22.0", "pydantic==2.14.4", "boto3==1.44.17", "freezegun>=1.5,<2"]
+# dependencies = ["moto[s3,sqs]==5.2.1", "fastapi==0.165.0", "mangum==0.22.0", "pydantic==2.14.4", "boto3==1.44.17", "freezegun>=1.5,<2", "lxml==6.2.1", "regex==2026.12.31", "pypdf==7.4.2", "resvg-py==0.6.0"]
 # ///
 """合成構成に結び付いたS3・SQSの模擬経路を、本番とは分離して実行する。"""
 

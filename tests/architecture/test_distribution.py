@@ -95,6 +95,11 @@ def test_lambda_sources(tmp_path, monkeypatch, expected_error, capsys):
     assert capsys.readouterr().out.splitlines() == [f"DSQL Layer SHA-256: {hashlib.sha256(before).hexdigest()}"]
     expected = {p for p in Path("packages").rglob("*.py")}
     assert {p.relative_to(staged) for p in (staged / "packages").rglob("*.py")} == expected
+    font = Path("packages/model/src/fonts/NotoSansMath-Regular.ttf")
+    license_file = Path("packages/model/src/fonts/OFL.txt")
+    assert "The Noto Project Authors" in license_file.read_text(encoding="utf-8")
+    assert "SIL Open Font License, Version 1.1" in license_file.read_text(encoding="utf-8")
+    expected.update({font, license_file})
     assert (staged / "packages/agent/src/candidates.py").is_file()
     assert not list(staged.rglob("*.onnx")) and not (staged / "packages/model/encoder").exists()
     assert not (staged / "native-activation.json").exists()
@@ -468,7 +473,8 @@ def lambda_receipt(revision, source, limits):
                 "driver": "python/psycopg/__init__.py",
                 "origin": 403,
                 "anonymous": 401,
-                "routes": 58,
+                "routes": 59,
+                "office": ["post"],
             },
             "modules": sum(name.startswith(tuple(root + "/" for root in RUNTIME)) for name in source),
         },

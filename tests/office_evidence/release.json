@@ -1,0 +1,802 @@
+{
+  "code": "113585424bdb2ef38a6620feee3dd43eee3cd1b96f46252b4cdc2e08b7d38e6d",
+  "kind": "実機",
+  "observations": {
+    "checks": [
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 455,
+        "name": "通常形式・部品分類と操作の識別",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 455,
+        "name": "実機原本の拡張子を入れ替えて拒否",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 456,
+        "name": "切断した原本の拒否と指紋の照合",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 457,
+        "name": "読者の取得権限と失効後の検索・引用",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 457,
+        "name": "公開範囲の再構成と復元後の編集用ファイル",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 457,
+        "name": "申請待ち・差し戻し・再承認・復元時の版と検索・引用・配布",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 458,
+        "name": "事前検査の圧縮量・展開量",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 458,
+        "name": "読取専用時の書込停止と原本の再取得",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 460,
+        "name": "申請後の共同編集と失効時の配信停止",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 455,
+        "name": "通常形式・部品分類と操作の識別",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 455,
+        "name": "実機原本の拡張子を入れ替えて拒否",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 456,
+        "name": "切断した原本の拒否と指紋の照合",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 457,
+        "name": "読者の取得権限と失効後の検索・引用",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 457,
+        "name": "公開範囲の再構成と復元後の編集用ファイル",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 457,
+        "name": "申請待ち・差し戻し・再承認・復元時の版と検索・引用・配布",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 458,
+        "name": "事前検査の圧縮量・展開量",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 458,
+        "name": "読取専用時の書込停止と原本の再取得",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 460,
+        "name": "申請後の共同編集と失効時の配信停止",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 455,
+        "name": "未知拡張の位置と取消後の版",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 456,
+        "name": "埋込オブジェクトの印を含む合成コピーを拒否",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 456,
+        "name": "再試行後の原本と復元後の再集計",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 460,
+        "name": "作業位置と複数の編集者による別セルの同時更新",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 460,
+        "name": "他者の変更の保全と再送時の世代",
+        "success": true
+      }
+    ],
+    "desktop": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "books": {
+        "approved": [
+          "公開範囲",
+          7000,
+          4000,
+          false,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "first": [
+          "公開範囲",
+          6500,
+          3500,
+          false,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "recovered": [
+          "提出用",
+          6500,
+          3500,
+          true,
+          3,
+          1,
+          1,
+          0,
+          0
+        ],
+        "restored": [
+          "公開範囲",
+          6500,
+          3500,
+          false,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "detail": [
+        6500,
+        6500,
+        50,
+        70,
+        "合成メモ"
+      ],
+      "docs": {
+        "approved": [
+          false,
+          true,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "first": [
+          true,
+          false,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "recovered": [
+          true,
+          false,
+          1,
+          0,
+          1,
+          1,
+          1,
+          4
+        ],
+        "restored": [
+          true,
+          false,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "excelFont": "Yu Gothic",
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "first.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "approved.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "restored.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "recovered.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "first.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "approved.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "restored.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "recovered.docx",
+          "readOnly": false
+        }
+      ],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T07:20:39.2665751Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "游明朝"
+    },
+    "docx": {
+      "inspection": {
+        "application": "Word",
+        "bytes": 22077,
+        "changed": 409,
+        "damaged": 422,
+        "detected": "docx",
+        "expanded": 99970,
+        "generation": 1,
+        "kinds": 16,
+        "mismatched": "拒否",
+        "operations": [
+          "取込",
+          "表示",
+          "作成",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "original": "e3ea36d1e8a037b0318e2c92099bd91d0119e40a801716936695dc4d7c9a26ca",
+        "readOnly": 1,
+        "standard": "Transitional",
+        "suspended": 503
+      },
+      "revoked": {
+        "citations": 0,
+        "denied": {
+          "distribution": 404,
+          "editable": 403,
+          "open": 403,
+          "original": 403,
+          "sync": 403,
+          "view": 404
+        },
+        "search": 0
+      },
+      "sourceBytes": 22077,
+      "versions": {
+        "back": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "3営業日",
+          "version": "007913225c09dab724cec6c4d11fc260392e9267d9affdf50d6504f244613f43"
+        },
+        "initial": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "3営業日",
+          "version": "9699727a650f630162324b0fccbede742a314144b186d6c09b2fc2330d0f5165"
+        },
+        "latest": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "d888ba4ff61113f4fcdf03d8367ee7152396f79e7916736c1eb83fed4d23ffa1",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "5営業日",
+          "version": "945e93bcb0f3b4b00c859a2ca584f0cf37e0f14ca3c42bdc04f4c5a502abcf7c"
+        },
+        "rejected": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "3営業日",
+          "version": "9699727a650f630162324b0fccbede742a314144b186d6c09b2fc2330d0f5165"
+        },
+        "waiting": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "3営業日",
+          "version": "9699727a650f630162324b0fccbede742a314144b186d6c09b2fc2330d0f5165"
+        }
+      }
+    },
+    "files": {
+      "approved.docx": "d888ba4ff61113f4fcdf03d8367ee7152396f79e7916736c1eb83fed4d23ffa1",
+      "approved.xlsx": "be466db64dcfea71fd97d2156b5f3cfefd8f2b3b4e79a0197b90816adbeeacc3",
+      "first.docx": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+      "first.xlsx": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+      "recovered.docx": "3b6abe476065f9bdaff3a6474d1c7c048047064aa0599bcea6080b172d711ab6",
+      "recovered.xlsx": "c3d4f98ec82b9ddac2655fd193bd016e9c4d53c33d39dcf367ad1d21d8610698",
+      "restored.docx": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
+      "restored.xlsx": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+      "source.docx": "e3ea36d1e8a037b0318e2c92099bd91d0119e40a801716936695dc4d7c9a26ca",
+      "source.xlsx": "485f6b5f974e5822b33810da2aefc57276c16bda23900bb4010d7bd7657f4907"
+    },
+    "sdk": {
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "schema": "Office2019",
+      "sdkVersion": "2.20.0.0",
+      "utc": "2026-12-30T07:21:04.3592742Z",
+      "validations": {
+        "approved.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "approved.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "first.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "first.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "recovered.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "recovered.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "restored.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "restored.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "source.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "source.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        }
+      },
+      "version": "16.0.19127.21032"
+    },
+    "source": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "changes": [
+        2,
+        1,
+        1,
+        1
+      ],
+      "excelFont": "Yu Gothic",
+      "initial": [
+        6500,
+        3500,
+        6500
+      ],
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "blank.docx",
+          "readOnly": false
+        }
+      ],
+      "pages": 4,
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T07:20:19.3820859Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "游明朝",
+      "wordSaved": [
+        "source.docx"
+      ]
+    },
+    "xlsx": {
+      "inspection": {
+        "application": "Excel",
+        "bytes": 23888,
+        "changed": 409,
+        "damaged": 422,
+        "detected": "xlsx",
+        "expanded": 56962,
+        "generation": 1,
+        "kinds": 17,
+        "mismatched": "拒否",
+        "operations": [
+          "取込",
+          "表示",
+          "作成",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "original": "485f6b5f974e5822b33810da2aefc57276c16bda23900bb4010d7bd7657f4907",
+        "readOnly": 1,
+        "standard": "Transitional",
+        "suspended": 503
+      },
+      "revoked": {
+        "citations": 0,
+        "denied": {
+          "distribution": 404,
+          "editable": 403,
+          "open": 403,
+          "original": 403,
+          "sync": 403,
+          "view": 404
+        },
+        "search": 0
+      },
+      "sourceBytes": 23888,
+      "stop": {
+        "afterRetry": 1,
+        "extension": "変更せず保持",
+        "object": "拒否",
+        "position": "xl/worksheets/sheet1.xml"
+      },
+      "together": {
+        "afterRetry": 3,
+        "merged": [
+          "50",
+          "70"
+        ],
+        "position": "明細!C4",
+        "undo": 409
+      },
+      "versions": {
+        "back": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "6500",
+          "version": "f2141a2c94d558ae4e915e8ab5278060e79b0ba23df536e23ed3033a11b4fa04"
+        },
+        "initial": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "6500",
+          "version": "ff690e87d5daf590fe6fce1efe792e549fe47dc90787a2742bbef6597546d618"
+        },
+        "latest": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "be466db64dcfea71fd97d2156b5f3cfefd8f2b3b4e79a0197b90816adbeeacc3",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "7000",
+          "version": "8d5505a76da7e4d08aec391fba65d2e8ac768da4db3ff2e8494d25a35786ea58"
+        },
+        "rejected": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "6500",
+          "version": "ff690e87d5daf590fe6fce1efe792e549fe47dc90787a2742bbef6597546d618"
+        },
+        "waiting": {
+          "denied": {
+            "editable": 403,
+            "original": 403,
+            "preview": 403
+          },
+          "distribution": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
+          "hits": [
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "value": "6500",
+          "version": "ff690e87d5daf590fe6fce1efe792e549fe47dc90787a2742bbef6597546d618"
+        }
+      }
+    }
+  },
+  "suite": "release",
+  "system": "Windows"
+}

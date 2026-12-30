@@ -13,7 +13,11 @@ from packages.tools.testing.storage_trace import changed, operation
 
 SPEC = Path(__file__).with_name("operation_contract.json")
 WRITES = Path(__file__).with_name("storage_route_cases.json")
-ARCHIVE = {"archive-current": "native-graph-new", "archive-old": "native-old"}
+ARCHIVE = {
+    "archive-current": ("graph-doc", "native-graph-new"),
+    "archive-old": ("graph-doc", "native-old"),
+    "office-original": ("office-document", "office-release"),
+}
 
 
 class Cursor:
@@ -45,8 +49,9 @@ def compare_read(label, cursor, rows, columns, origins):
         if not cursor.rows or cursor.rows != rows[: len(cursor.rows)]:
             raise ValueError("監査読取の範囲が一致しません。")
         history = [json.loads(payload) for (payload,) in cursor.rows]
-        matches = [row["kind"] == "公開" and origins[row["revision"]] == ARCHIVE[label] for row in history]
-        if any(origins[row["document"]] != "graph-doc" for row in history) or not matches[-1] or any(matches[:-1]):
+        document, revision = ARCHIVE[label]
+        matches = [row["kind"] == "公開" and origins[row["revision"]] == revision for row in history]
+        if any(origins[row["document"]] != document for row in history) or not matches[-1] or any(matches[:-1]):
             raise ValueError("対象版の公開まで監査を照合していません。")
         return ["公開照合"]
     if Counter(cursor.rows) != Counter(rows):

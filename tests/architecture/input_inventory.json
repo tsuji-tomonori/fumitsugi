@@ -2415,6 +2415,87 @@
       "operations": [
         "GET /api/documents/{key}"
       ]
+    },
+    {
+      "screens": "編集・承認のExcel ブック・Word 文書",
+      "sites": [
+        "components.office_controls:editor_controls:input:'office-auto'",
+        "components.office_controls:editor_controls:input:'office-compare-file'",
+        "components.office_controls:editor_controls:input:'office-consent'",
+        "components.office_controls:editor_controls:input:'office-function-search'",
+        "components.office_controls:editor_controls:input:'office-image-file'",
+        "components.office_controls:editor_controls:input:'office-publish-area'",
+        "components.office_controls:editor_controls:input:'office-region'",
+        "components.office_controls:editor_controls:input:'office-target'",
+        "components.office_controls:editor_controls:input:'office-zoom'",
+        "components.office_controls:editor_controls:select:'office-layout'",
+        "components.office_controls:editor_controls:select:'office-mode'",
+        "components.office_controls:editor_controls:select:'office-operation'",
+        "components.office_controls:editor_controls:select:'office-sheet'",
+        "components.office_controls:editor_controls:textarea:'office-value'",
+        "components.office_controls:import_controls:input:'office-file'",
+        "components.office_controls:import_controls:input:'office-replace'",
+        "components.office_controls:import_controls:input:'office-sample-area'",
+        "components.office_controls:import_controls:input:'office-sample-sheet'",
+        "components.office_controls:import_controls:select:'office-format'",
+        "components.office_mail:assign:DOM-select:'id無し'",
+        "components.office_mail:controls:input:'office-mail-file'",
+        "components.office_reader:controls:input:'office-body-zoom'",
+        "components.office_reader:controls:input:'office-marks'",
+        "components.office_reader:prepare:DOM-input:'id無し'",
+        "components.office_reader:prepare:DOM-select:'id無し'",
+        "components.office_text:ruler:DOM-input:'id無し'",
+        "components.office_view:parameters:DOM-input:'id無し'",
+        "components.office_view:parameters:DOM-select:'id無し'",
+        "components.office_view:parameters:DOM-textarea:'id無し'"
+      ],
+      "inputs": [
+        "id無し",
+        "id無し",
+        "id無し",
+        "id無し",
+        "office-marks",
+        "office-body-zoom",
+        "id無し",
+        "id無し",
+        "office-format",
+        "office-file",
+        "office-sample-sheet",
+        "office-sample-area",
+        "office-replace",
+        "office-sheet",
+        "office-mode",
+        "office-layout",
+        "office-region",
+        "office-operation",
+        "office-target",
+        "office-compare-file",
+        "office-image-file",
+        "office-value",
+        "office-zoom",
+        "office-auto",
+        "office-function-search",
+        "office-publish-area",
+        "office-consent",
+        "office-mail-file",
+        "id無し"
+      ],
+      "form_fields": [],
+      "contract": "OfficeCommand の入力、OfficeSource のバイト上限、操作の選択肢と世代を照合する。",
+      "operations": [
+        "POST /api/documents/{key}/office"
+      ],
+      "non_form_reason": "Officeの操作と文書の公開申請を分け、対象の世代と公開範囲を照合する。",
+      "evidence": [
+        "tests/e2e/flows/office454.cjs#[office-calculation]",
+        "tests/e2e/flows/office454.cjs#[office-inspection]",
+        "tests/e2e/flows/office454.cjs#[office-conflict]",
+        "tests/e2e/flows/office454.cjs#[office-visible-only]",
+        "tests/e2e/flows/office454.cjs#[office-accepted]"
+      ],
+      "remaining": [
+        "OSごとの日本語IMEとOffice固有の貼り付け形式"
+      ]
     }
   ]
 }

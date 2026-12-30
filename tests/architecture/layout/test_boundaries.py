@@ -49,10 +49,22 @@ def test_layout_http(tmp_path, monkeypatch, expected_error, graph, native):
         files.extractall(previous, filter="data")
     old = replay(previous, tmp_path / "old-db", graph, native)
     new = replay(Path.cwd(), tmp_path / "new-db", graph, native)
-    assert new["schema"] == old["schema"] == api.app.openapi()
-    assert len(new["operations"]) == 58
-    assert new["operations"] == old["operations"]
-    assert new["denied"] == old["denied"]
+    from copy import deepcopy
+
+    assert new["schema"] == api.app.openapi()
+    baseline = deepcopy(new["schema"])
+    addition = "/api/documents/{key}/office"
+    assert set(baseline["paths"].pop(addition)) == {"post"}
+    schemas = baseline["components"]["schemas"]
+    for name in ("OfficeCommand", "OfficeBinding", "OfficeSource", "OfficeChange", "OfficeResult"):
+        assert schemas.pop(name)["title"] == name
+    binding = schemas["Revision"]["properties"].pop("office")
+    assert binding == {"anyOf": [{"$ref": "#/components/schemas/OfficeBinding"}, {"type": "null"}]}
+    assert baseline == old["schema"]
+    assert len(new["operations"]) == 59
+    operation = "POST " + addition
+    assert [name for name in new["operations"] if name != operation] == old["operations"]
+    assert new["denied"] == old["denied"] | {operation: [401, {"detail": "ログインが必要です。"}]}
     assert {status for status, _ in new["denied"].values()} == {401}
     assert new["roles"] == old["roles"]
     assert new["roles"]["before"] == [200, 200]

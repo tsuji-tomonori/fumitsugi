@@ -27,6 +27,7 @@ SAMPLES = {
     "Document": DOC,
     "ApprovalPreview-Input": {"applicant": "contract", "settings": DOC},
     "ShelfChange": {"action": "追加", "revision": "b" * 32},
+    "OfficeCommand": {"action": "open"},
     "Revision": {"title": "題名", "expected": 0, "sections": [SECTION]},
     "Vote": {"revision": "b" * 32, "accept": True},
     "InquiryAction": {"expected": 0, "action": "引受"},
@@ -73,7 +74,21 @@ FORM_FIELDS = {
     "Document": DOC_FIELDS,
     "ApprovalPreview-Input": {"applicant": "text", "settings": "document-settings"},
     "ShelfChange": {"action": "enum", "revision": "text"},
+    "OfficeCommand": {
+        "action": "enum",
+        "generation": "integer",
+        "revision": "retryhex",
+        "retry_id": "retryhex",
+        "source": "office-source",
+        "change": "office-change",
+        "sheet": "text",
+        "area": "text",
+        "format": "enum",
+        "mode": "enum",
+        "consent": "strict_boolean",
+    },
     "Revision": {
+        "office": "office-binding",
         "title": "text",
         "expected": "integer",
         "reason": "text",
@@ -152,6 +167,27 @@ ERRORS = {
     "integer": INTEGER_ERRORS,
     "strict_boolean": (Invalid("non-boolean", "invalid", "bool_type"),),
     "enum": (Invalid("unknown-choice", "invalid", "literal_error"),),
+    "office-binding": (
+        Invalid("non-object", "invalid", "dataclass_type"),
+        nested("no-scope", {}, "missing", "area"),
+        nested("bad-fingerprint", {"receipt": "a" * 63}, "string_pattern_mismatch", "receipt"),
+        nested("consent-type", {"consent": 1}, "bool_type", "consent"),
+        nested("bad-generation", {"generation": True}, "value_error", "generation"),
+    ),
+    "office-change": (
+        Invalid("non-object", "invalid", "dataclass_type"),
+        nested("empty-target", {"target": " "}, "string_too_short", "target"),
+        nested("value-over", {"value": "字" * 32768}, "string_too_long", "value"),
+        nested("options-over", {"options": {str(i): "x" for i in range(25)}}, "too_long", "options"),
+        nested("option-over", {"options": {"rule": "x" * 8193}}, "string_too_long", "options", "rule"),
+        nested("unexpected", {"unknown": "x"}, "unexpected_keyword_argument", "unknown"),
+    ),
+    "office-source": (
+        Invalid("non-object", "invalid", "dataclass_type"),
+        nested("bad-name", {"name": "../文書.docx"}, "string_pattern_mismatch", "name"),
+        nested("bad-fingerprint", {"fingerprint": "G" * 64}, "string_pattern_mismatch", "fingerprint"),
+        nested("source-type", {"data": True}, "string_type", "data"),
+    ),
     "object": (Invalid("non-object", "invalid", "model_attributes_type"),),
     "document-settings": (Invalid("non-object", "invalid", "model_attributes_type"),)
     + tuple(
@@ -284,6 +320,10 @@ def fingerprint(value):
 
 # 既存入力の業務契約を固定した値。スキーマだけ変更し、境界検査を据え置くことはできない。
 SCHEMA_DIGESTS = {
+    "OfficeBinding": "ee163e1d5f0cbc4b61f61103034b568b21dd82bb505a7f37ffb09893c77270d3",
+    "OfficeChange": "f933c845917ff9bba078612409cec6cec8c96db49be50beee27969840ac22b7e",
+    "OfficeCommand": "f532c6e42eec5ec64b09258091d1207d4a8c368550d972c3e1eb1a0fa30174de",
+    "OfficeSource": "25184099a54a4ba23b4f3efcc025a82bdc51d850ad74657ac7c4d8ed4701ad15",
     "AccessVote": "0548232cc8625f83a7bbfaf52830ee49a3f009155f51de0c0c4d3100b29a3765",
     "AnswerQuery": "bc0fa70d751e04b0ba0e9a5030c4f832b76ffaea7d0f732f1142edc77cebe890",
     "ApprovalPreview-Input": "6f292ab86a769c6715a1b398a0a6d032027f06a86e5fa8461c7d2f1431424d7c",
@@ -322,7 +362,7 @@ SCHEMA_DIGESTS = {
     "PublicationControl": "15cd4145231521164085181b6acdb9a580a6f1836bfa4a182694e343e3777ea4",
     "Query": "f2fb2567ba4f9bb4bcb30dd0c8073147dd5879703c88bfe23dfcb66adc7e9b21",
     "Range": "c3a147ec53bd8cc3b57c6df3c65ef5ee851753db969d478c0af37e9785f4c126",
-    "Revision": "4770a10119e0a21df0248a5597dab147d3d23c0408342dd55cf980b2a317e434",
+    "Revision": "63d1cc0b4e8f8f68f7a82a8cbbea6342fbb42524e2ec9831bc5656d1f9118edf",
     "RouteSettings": "daba39f3ca67cb8d053c4dd6028764f376a5039607cdea3667b3038020fe8394",
     "Rule": "846a693a1bf1d44fb12dd7372073c22568577abeb0e936698e7431fca674fa82",
     "Section": "b4635d1ebe160a93aa49449eb74a45386f9a7a71e991c5dde2b1f0e9dc4aac2b",

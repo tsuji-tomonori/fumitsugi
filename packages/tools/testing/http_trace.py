@@ -227,6 +227,24 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    "tests/test_office_versions.py::test_office_download_permissions": {
+        "new": Operation(
+            "文書に紐付いたWord下書きを新規作成して原本と世代を確認する",
+            ("POST", DOCUMENT + "/office", 200),
+            'seen == (1, "docx", "private, no-store")',
+            readout=("世代", 1),
+        ),
+        "conflict": Operation(
+            "取り込み後に別の画面で用意した古い基準版による差替えを拒否する",
+            ("POST", DOCUMENT + "/office", 409),
+            '"最新の内容と未送信の内容" in response.json()["detail"]',
+        ),
+        "denied": Operation(
+            "原本取得の権限がない共同編集者に原本を返さない",
+            ("POST", DOCUMENT + "/office", 403),
+            'response.json() == {"detail": "原本の取得には文書の管理権限が必要です。"}',
+        ),
+    },
     ATTACHMENT_HEADER_CONTRACT: {
         key: Operation(
             "Unicode添付の同一版バイナリ・必須ヘッダー・秘匿と原本の照合: " + key,

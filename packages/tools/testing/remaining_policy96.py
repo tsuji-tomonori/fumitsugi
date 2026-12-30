@@ -37,6 +37,7 @@ OPERATIONS = {
     "group_create": ("上位部署内の組織作成", "POST /api/groups", "ACCESS-006", {"admin", "upper-auditor"}),
     "invite": ("利用者招待（外部呼出し代替）", "POST /api/invitations", "ACCESS-025", {"admin"}),
     "document_create": ("文書作成", "POST /api/documents", "PUB-001", EDITORS),
+    "office_sync": ("Office下書きの同期", "POST /api/documents/{key}/office", "PUB-472", EDITORS),
     "revision": ("新版の申請", "POST /api/documents/{key}/revisions", "PUB-001", EDITORS - {"leader"}),
     "withdraw": ("公開申請取下げ", "POST /api/documents/{key}/withdrawal", "PUB-038", {"owner"}),
     "access_request": (
@@ -95,7 +96,7 @@ CREATES = {
 }
 READS = (
     PROJECTIONS
-    | {"identity", "profile_read", "metadata", "review_read"}
+    | {"identity", "profile_read", "metadata", "review_read", "office_sync"}
     | {"audit_records", "audit_snapshot", "audit_snapshot_revoked", "audit_export_snapshot_revoked"}
 )
 EXTRA_SOURCES = {

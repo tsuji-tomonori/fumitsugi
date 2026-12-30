@@ -49,6 +49,7 @@ OWNERS = {
     "components.ui.public_document": ("文書", "詳細・引用への遷移時読込"),
     "pages.workspace.created_document": ("編集・承認", "文書作成・Markdown取込の手動送信、確定後は再送しない"),
     "pages.workspace.settings": ("編集・承認", "手動確認・送信"),
+    "pages.office_ui.call": ("編集・承認・文書", "Officeの取込、共同編集、公開範囲の確認と版別の出力"),
     "pages.workspace.save": ("編集・承認", "手動送信"),
     "pages.workspace.personal_request": ("編集・承認", "下書きの手動保存と同一要求の再送"),
     "pages.workspace.show_versions": ("編集・承認", "手動読込"),
@@ -509,6 +510,16 @@ SUPPORT_OPERATIONS = {
 # 既存実ソースと案内を人が照合した狭い範囲。成功・全役割・全分岐の証明とはしない。
 # tuple: 条件、role、guide、観測marker、既存の正規ブラウザーソース、操作の証拠となる式、共有先。
 MANUAL_GUIDE_LINKS = {
+    "pages.office_ui.call POST /api/documents/{key}/office": (
+        "PUB-456",
+        "writer",
+        "454-office-import",
+        "[office-inspection]",
+        "office454.cjs",
+        'page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+excel.id+"/office"&&'
+        'r.request().method()==="POST"&&r.request().postDataJSON().action==="inspect")',
+        None,
+    ),
     "app.ask POST /api/answers": (
         "KNOW-037",
         "reader",
@@ -617,6 +628,9 @@ MANUAL_GUIDE_LINKS = {
 # 削除を同時に行っても、台帳の件数一致では成功にしない。意図した削除・契約変更時は
 # 受入正本と影響を検討して、この基準も明示的に変更する。自動生成で上書きしない。
 MANUAL_BASELINE = {
+    "pages.office_ui.call POST /api/documents/{key}/office": (
+        "2f7b9a451999a006a2d5737022630d76b509cad7dc3cc3100ec237ab2eb7b7b3",
+    ),
     "app.ask POST /api/answers": ("538eb80cfa073ca7697fa069871fe75bd0061d3ca7b94405a8ecd2c75b7bad8e",),
     "app.audit_download POST /api/audit-export": (
         "409a2bb543c6f1c2635648c6b3e46c71211f8c20cccc9166025830641e8cfda4",
@@ -777,6 +791,9 @@ MANUAL_BASELINE = {
 
 # 旧分母を保ち、完全引数/明示分岐/直接UI起点の固定基準を追加。PRベースの独立レビューが必要。
 MANUAL_SOURCE_BASELINE = {
+    "pages.office_ui.call POST /api/documents/{key}/office": (
+        "7e7884fd4805f79f9743d1f82fac7cdf60a5f43d67075cd9693d2cccb66631b5",
+    ),
     "app.ask POST /api/answers": ("0ab824aba5bdc62f780937f45190a62669f6c90fe84394bde74482b7a8e6612f",),
     "app.audit_download POST /api/audit-export": (
         "3d2aac18e61fa3b04bf0edc2fb4280c29c4bd999ae25de4cb5f517c8e7ea1875",
@@ -897,7 +914,7 @@ MANUAL_SOURCE_BASELINE = {
         "a21ce3e99ad2e4b457f4f14f3494d6d8dfd637a8b913f8b2b17653f845585a7e",
     ),
     "pages.workspace.save POST /api/documents/{key}/revisions": (
-        "e1fde0c0958006bab2a26128f0f0a765d0203178fe911e2a783102c62fe24471",
+        "866b253901740a458d7b6dd47e1a13fe7da1d1742217e06de3e689d70a67c08e",
     ),
     "pages.workspace.save_group POST /api/groups": (
         "594d0a1669789264bea651daceb8e2f586be90280f086796f33ef2e2df8e2a3f",
@@ -1073,7 +1090,7 @@ def validate_manual_operations(links, declared=None):
             or guide not in row.get("guide", ())
             or guide not in row.get("screens", ())
             or step[1] not in roles[role].values()
-            or not any(step[1] in call[0].split("・") for call in calls)
+            or not any("・" + step[1] + "・" in "・" + call[0] + "・" for call in calls)
             or not any(location[:2] == [role, PATHS[step[1]]] for location in row.get("locations", ()))
             or ["portal", path.as_posix(), marker] not in row.get("followups", ())
             or not js_anchor(source, anchor)
@@ -1098,6 +1115,13 @@ def validate_manual_operations(links, declared=None):
                 raise ValueError(f"共通案内の通信区間が一致しません。{key}")
         elif key == "app.read_notice PUT /api/messages/{key}/read":
             if 'wait(reporter,"PUT","messages/"+notice.id+"/read",200)' not in anchor:
+                raise ValueError(f"案内の実API操作が不一致です。{key}")
+        elif key == "pages.office_ui.call POST /api/documents/{key}/office":
+            if not js_anchor(
+                anchor,
+                'new URL(r.url()).pathname==="/api/documents/"+excel.id+"/office"&&'
+                'r.request().method()==="POST"&&r.request().postDataJSON().action==="inspect"',
+            ):
                 raise ValueError(f"案内の実API操作が不一致です。{key}")
         elif key == "components.ui.public_document GET /api/documents/{key}":
             # 同じ文書の任意版ではなく、引用で指定された固定版のGETを導く実式を保持する。

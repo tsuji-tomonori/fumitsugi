@@ -62,8 +62,7 @@ def inputs(module, source, locations=None):
                 kind, key = fn.id, node.args[0]
             elif (
                 isinstance(fn, ast.Name)
-                and (module, fn.id)
-                in {("native_inline_ui", "append"), ("native_grid_ui", "add"), ("native_data_ui", "append")}
+                and fn.id in {"add", "append"}
                 and len(node.args) >= 2
                 and isinstance(node.args[1], ast.Constant)
                 and node.args[1].value in {"input", "select", "textarea"}

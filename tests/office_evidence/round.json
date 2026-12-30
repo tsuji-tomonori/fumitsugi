@@ -1,0 +1,513 @@
+{
+  "code": "113585424bdb2ef38a6620feee3dd43eee3cd1b96f46252b4cdc2e08b7d38e6d",
+  "kind": "実機",
+  "observations": {
+    "checks": [
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 458,
+        "name": "明細1万行・20列、式1万件と図の再計算",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 458,
+        "name": "日本語100ページ・表10点・画像20点の再編集",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 469,
+        "name": "Excelで作成した外部参照の影響先と更新停止",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 469,
+        "name": "保存値だけを閲覧し別の表に文字列を差し替え",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 471,
+        "name": "Markdownからの書式変更と表・画像・コメントの保持",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 473,
+        "name": "親文字とルビを同時に変更し取り消しとやり直し",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "docx",
+        "issue": 478,
+        "name": "二人の変更提案の統合とWordでの採用",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "docx",
+        "issue": 480,
+        "name": "文字幅・かな・大小文字を区別しない段落横断置換",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 480,
+        "name": "校正の再確認と範囲外の同じ語の保持",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "docx",
+        "issue": 459,
+        "name": "大量データ・部分編集・再取込の通常読込とSDK差分",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 459,
+        "name": "大量データ・部分編集・再取込の通常読込とSDK差分",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 459,
+        "name": "実測した9検体の版・両アプリ・検査種別の区別と部分測定の留保",
+        "success": true
+      }
+    ],
+    "count": 2,
+    "desktop": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "Word": {
+        "build": "16.0.19127",
+        "language": 1041
+      },
+      "after": 50015000,
+      "authors": [
+        "外部表示（経理）",
+        "外部表示（総務）"
+      ],
+      "control": 50015000,
+      "correction": [
+        "おねがします。手続。をを領収証　Word223",
+        "領収書"
+      ],
+      "decision": [
+        0,
+        "5営業日前。証憑は利用明細。"
+      ],
+      "excelFont": "游ゴシック",
+      "external": [
+        true,
+        88
+      ],
+      "initial": 50015000,
+      "language": "ja-jp",
+      "ledger": [
+        3,
+        10000,
+        20,
+        10000,
+        1,
+        50015003
+      ],
+      "length": [
+        100,
+        10,
+        20,
+        true,
+        "先頭の修正"
+      ],
+      "literal": [
+        "001",
+        "=2+2",
+        false,
+        -150,
+        0
+      ],
+      "markup": [
+        2,
+        "経費は7日以内原則に清算します。",
+        -1,
+        -1,
+        -1,
+        1,
+        1,
+        1
+      ],
+      "matches": [
+        "見出し",
+        "旅費",
+        "明細",
+        "見出し",
+        "旅費",
+        "明細"
+      ],
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "large-original.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "large.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "literal.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "long.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "markup.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "ruby-edit.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "merged.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "replaced.docx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "OpenAndRepair=False",
+          "name": "proofread.docx",
+          "readOnly": false
+        }
+      ],
+      "pages": 100,
+      "pending": [
+        4,
+        1
+      ],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "ruby": [
+        "文系",
+        "ぶんけい"
+      ],
+      "utc": "2026-12-30T07:21:18.0736705Z",
+      "version": "16.0.19127.21032",
+      "wordFont": "游明朝",
+      "wordSaved": [
+        "long-return.docx",
+        "markup-return.docx",
+        "ruby-edit-return.docx",
+        "merged-return.docx",
+        "replaced-return.docx",
+        "proofread-return.docx"
+      ]
+    },
+    "files": {
+      "baseline.xlsx": "f216baf7aef0e7dc9320dd93cd115f9c70672650a30b8b39c569aebed84ccf2b",
+      "large-original.xlsx": "1d480f5dcadc6de4ad9c3f87e9687991f1c2fee357bdfac17da6dc5d07057bce",
+      "large.xlsx": "96279a1e85fd840be10e9cac7170f381544ba4ccdeb6dbf1be03fea013259416",
+      "linked.xlsx": "7f43cfc91d9aea072f76c4572f64ebe5f45361d9ba0e51c0eb25f8d9e4691a5d",
+      "literal.xlsx": "0e824d9b823b4d88445984cea1d19a301c16b479feea9a4f556106ce20bcca3c",
+      "long-original.docx": "d798ef7b466e6ef301dd4fea8f50c437674e92c1cb568bfeaf78d6949f855383",
+      "long-return.docx": "39936f78b85d9ea11b945d15d307717f1cb1eb0c078de235cdc5d146aaac366b",
+      "long.docx": "1a525b76f4432c6386723cea31d39b3e62005d293d6e64504cdd102acbfcc6b9",
+      "markup-return.docx": "c598482c71a91489f6cc1f87d64f12abc663bbf38e4f6f34ed49cf819e65e4a1",
+      "markup.docx": "389ac7aa6daa80fce20f939d138a3dd2fdd027533bef63af1ead83a87c713f54",
+      "merged-return.docx": "ca949ab6d1740378f79709ef56b5641598b44e2d8d0d1eac16169166fc915aa6",
+      "merged.docx": "a3bf9bf4c89076a812816c715cfe374dc51cb03f233c148ad1e5de6ce53f8a23",
+      "proofread-return.docx": "e87b1776391ad9e40636850f78ac32e2f4bb7fcae1bb3374ec0d22b6f795fd45",
+      "proofread.docx": "dec6d9405cf04b14757cdc6326b17559df381be4f8e3b862be2b7df4499d468b",
+      "recalculated.xlsx": "df59802fd3ebe7179de3d47c4a67014819f7476b591b1ade7ba26491acff6b54",
+      "replaced-return.docx": "3cd1538c1acda5ad8eb655ce959640b9f59e143b907fcd32a484627221c26eae",
+      "replaced.docx": "89a8eb4048dce8417ad93e8ed46b66b37ca554a13a55a7603e1ee376b3edc874",
+      "ruby-edit-return.docx": "f3c22e04e9aaa2dd810464f58e3782eb1172fbb917edc0abc3d080f580ff7278",
+      "ruby-edit.docx": "edd7de2c80f71239b493ad43a63b4d2ccaa84613e1d68a537cb163413181a1b2"
+    },
+    "markdown": "## 出張規程\n\n経費は**7日**_以内_~~原則~~に清算します。\n\n［構造を保持 P3］\n\n［構造を保持 P4］\n\n［構造を保持 P5］\n\n［構造を保持 P6］",
+    "pages": 100,
+    "qualification": {
+      "エミュレーション": {
+        "applications": [
+          "Excel",
+          "Word"
+        ],
+        "conditions": 8,
+        "desktop": "未測定",
+        "target": "未測定",
+        "usable": 9
+      },
+      "代替ソフト": {
+        "applications": [
+          "Excel",
+          "Word"
+        ],
+        "conditions": 8,
+        "desktop": "未測定",
+        "target": "未測定",
+        "usable": 9
+      },
+      "実機": {
+        "applications": [
+          "Excel",
+          "Word"
+        ],
+        "conditions": 8,
+        "desktop": "合格",
+        "target": "未測定",
+        "usable": 9
+      }
+    },
+    "remaining": 3,
+    "returned": {
+      "cached": [
+        {
+          "ref": "B1",
+          "value": "88"
+        }
+      ],
+      "external": [
+        "拒否",
+        true,
+        false,
+        false
+      ],
+      "long": "実機の再編集",
+      "markup": "## 出張規程\n\n経費は**7日**_以内_~~原則~~に清算します。",
+      "merged": "5営業日前。証憑は利用明細。",
+      "order": {
+        "baseline": {
+          "cache": true,
+          "cells": 10002,
+          "formulas": true,
+          "references": true,
+          "totals": [
+            {
+              "i": "2",
+              "l": "1",
+              "r": "B1"
+            },
+            {
+              "i": "3",
+              "r": "B1",
+              "s": "1"
+            }
+          ]
+        },
+        "recalculated": {
+          "cache": true,
+          "cells": 10002,
+          "formulas": true,
+          "references": true,
+          "totals": [
+            {
+              "i": "2",
+              "l": "1",
+              "r": "B1"
+            },
+            {
+              "i": "3",
+              "r": "B1",
+              "s": "1"
+            }
+          ]
+        }
+      },
+      "positions": [
+        "xl/worksheets/sheet1.xml!B1"
+      ],
+      "proofread": [
+        "おねがします。手続。をを領収証　Word223",
+        "領収書"
+      ],
+      "replaced": [
+        "見出し",
+        "旅費",
+        "明細",
+        "見出し",
+        "旅費",
+        "明細"
+      ],
+      "ruby": [
+        "文系",
+        "ぶんけい"
+      ],
+      "stopped": true,
+      "total": 50015000
+    },
+    "ruby": [
+      [
+        "文継",
+        "ふみつぎ"
+      ],
+      [
+        "文系",
+        "ぶんけい"
+      ]
+    ],
+    "sdk": {
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "schema": "Office2019",
+      "sdkVersion": "2.20.0.0",
+      "utc": "2026-12-30T07:21:47.4610133Z",
+      "validations": {
+        "baseline.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[10002]"
+            }
+          ]
+        },
+        "large-original.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "large.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "linked.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "literal.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "long-original.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "long-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "long.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "markup-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "markup.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "merged-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "merged.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "proofread-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "proofread.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "recalculated.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[10002]"
+            }
+          ]
+        },
+        "replaced-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "replaced.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "ruby-edit-return.docx": {
+          "count": 0,
+          "locations": []
+        },
+        "ruby-edit.docx": {
+          "count": 0,
+          "locations": []
+        }
+      },
+      "version": "16.0.19127.21032"
+    },
+    "suggestions": [
+      "重複",
+      "用語辞書",
+      "表記ゆれ",
+      "誤字候補"
+    ],
+    "total": 50015003,
+    "undone": [
+      "見出し",
+      "ＡbC　ｶﾞｲﾄﾞ",
+      "申請",
+      "見出し",
+      "abc がいど",
+      "申請"
+    ]
+  },
+  "suite": "round",
+  "system": "Windows"
+}

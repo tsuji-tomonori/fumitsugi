@@ -10,6 +10,8 @@ from packages.tools.testing.storage_inventory import INVARIANTS, sources
 # 同じkindへの新しい更新箇所もレビュー対象にする。末尾の数は同じ関数内の呼出し数。
 # Rはこの表ではなく既存の全Store読み書き台帳で追跡する。
 WRITERS = {
+    "office.py": {"save": "office-draft office-operation", "presence": "office-presence"},
+    "office_versions.py": {"bind": "office-draft"},
     "activity.py": {
         "bookmark": "doc favorite hidden-view /favorite /hidden-view",
         "inquire": "inquiry inquiry-audit",

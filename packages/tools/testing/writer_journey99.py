@@ -7,6 +7,7 @@ from packages.tools.testing.browser_actions import AUTO, DOC
 WORK = AUTO + Counter({("GET", "/api/catalog", 200, "view=workspace&number=1"): 1})
 ACTIONS = {
     "writer-personal-restore": Counter(),
+    "writer-office-inspect": Counter({("POST", DOC + "/office", 200, ""): 1}),
     "writer-metadata-submit": WORK + Counter({("POST", DOC + "/revisions", 201, ""): 1}),
     "writer-publication-reject": WORK + Counter({("POST", DOC + "/votes", 200, ""): 1}),
     "writer-withdraw-stale": WORK + Counter({("POST", DOC + "/withdrawal", 409, ""): 1}),
@@ -35,7 +36,7 @@ CORE = {"SELECT governance", "SELECT doc", "SELECT group"}
 
 def expected_writes(action, route):
     method, _, status, _ = route
-    if method != "POST" or status >= 400:
+    if method != "POST" or status >= 400 or action == "writer-office-inspect":
         return set()
     extra = {
         "writer-metadata-submit": {"INSERT rev"},
@@ -51,6 +52,8 @@ def required_reads(route):
     if method != "POST":
         return {"SELECT governance"}
     reads = CORE.copy()
+    if path == DOC + "/office":
+        return reads | {"SELECT office-draft"}
     if status < 400:
         reads.add("SELECT policy")
         if path.endswith(("/revisions", "/votes", "/withdrawal")):
@@ -106,6 +109,7 @@ def report_rows(events, checks):
     checked_actions(events, checks)
     labels = {
         "writer-personal-restore": "自分の作業を読み込む（個人下書き・属性・改訂理由）",
+        "writer-office-inspect": "旅費台帳の取込前に形式を検査し、確定行・原本・公開版が変わらないことを確認",
         "writer-metadata-submit": "属性付き改訂の公開申請",
         "writer-publication-reject": "審査担当者が理由付き差戻し",
         "writer-withdraw-stale": "差戻し後の古い取下げ操作を拒否",

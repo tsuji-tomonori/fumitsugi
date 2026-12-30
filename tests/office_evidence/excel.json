@@ -1,0 +1,2523 @@
+{
+  "code": "113585424bdb2ef38a6620feee3dd43eee3cd1b96f46252b4cdc2e08b7d38e6d",
+  "kind": "実機",
+  "observations": {
+    "books": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "after": [
+        9,
+        10,
+        9
+      ],
+      "append": [
+        1,
+        3,
+        7200,
+        7200
+      ],
+      "appendRevised": [
+        7700,
+        7700
+      ],
+      "arrayControl": [
+        6,
+        18,
+        11,
+        10
+      ],
+      "changed": [
+        20,
+        2000
+      ],
+      "conditions": [
+        2,
+        3,
+        true,
+        2
+      ],
+      "excelFont": "游ゴシック",
+      "expanded": [
+        "#NAME?",
+        "#NAME?",
+        "#NAME?",
+        "#NAME?",
+        "#NAME?"
+      ],
+      "format": [
+        "!¥#,##0;[赤](!¥#,##0);\"なし\";\"注記 \"@",
+        -4166,
+        true,
+        "游ゴシック",
+        true,
+        -4119
+      ],
+      "fromTemplate": 3000,
+      "initialAmounts": [
+        3,
+        1500,
+        3,
+        1500
+      ],
+      "language": "ja-jp",
+      "layout": [
+        true,
+        1,
+        21,
+        17.22,
+        3,
+        true
+      ],
+      "local": [
+        0,
+        0,
+        3000,
+        3000
+      ],
+      "manual": [
+        -4135,
+        24,
+        24,
+        22
+      ],
+      "names": [
+        2,
+        5,
+        10,
+        "'東京''新 駅'!C1"
+      ],
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "manual.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "grouped.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "named.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "rich.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "rules.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "template.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "local.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "dynamic.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "append.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "trim.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "selection.xlsx",
+          "readOnly": false
+        }
+      ],
+      "print": [
+        2,
+        "$A$1:$C$1",
+        "$B$1"
+      ],
+      "product": "HomeBusiness2019Retail",
+      "protection": [
+        true,
+        true,
+        false,
+        true,
+        "0",
+        2000
+      ],
+      "restored": 6500,
+      "result": 2500,
+      "retries": 0,
+      "revisedRule": [
+        true,
+        "=A2>1",
+        false,
+        32768
+      ],
+      "rich": [
+        "東京",
+        true,
+        false,
+        "トウキョウ",
+        5
+      ],
+      "selection": [
+        1,
+        0,
+        6500
+      ],
+      "shrunk": [
+        "#NAME?",
+        "#NAME?",
+        "#NAME?"
+      ],
+      "sourceLocks": [
+        true,
+        true,
+        false,
+        "0"
+      ],
+      "sourcePrint": [
+        2,
+        "$A$1:$C$1",
+        "$B$1"
+      ],
+      "tabs": [
+        "提出用",
+        2,
+        7634192
+      ],
+      "templateUnchanged": true,
+      "trim": [
+        1,
+        2,
+        6500,
+        6500
+      ],
+      "trimRevised": [
+        7000,
+        7000
+      ],
+      "utc": "2026-12-30T07:14:01.5496903Z",
+      "values": [
+        2000,
+        9,
+        2000,
+        2,
+        "$G$1:$H$1"
+      ],
+      "version": "16.0.19127.21032"
+    },
+    "checks": [
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 459,
+        "mode": "未検証",
+        "name": "通常読込とSDKの追加指摘",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 461,
+        "mode": "編集可能",
+        "name": "非表示・アウトライン・固定と再集計",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 461,
+        "mode": "編集可能",
+        "name": "同名の定義・改名したシートとリンク",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 461,
+        "mode": "変更せず保持",
+        "name": "共有文字列のふりがなと部分書式",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "sharedStrings"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 462,
+        "mode": "編集可能",
+        "name": "手動計算で入力後に旧値を維持してから再計算",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 463,
+        "mode": "未検証",
+        "name": "SEQUENCEとスピル参照の再計算",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "sheetMetadata"
+        ],
+        "standard": "Transitional",
+        "success": false
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 463,
+        "mode": "未検証",
+        "name": "LETとLAMBDAの再計算",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": false
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 464,
+        "mode": "編集可能",
+        "name": "ユーザー定義書式、縦書き、斜線",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "styles"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 464,
+        "mode": "編集可能",
+        "name": "条件付き書式4件と数量の上下限",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet",
+          "styles"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 464,
+        "mode": "変更せず保持",
+        "name": "保護されたブックとロック対象外の入力",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 465,
+        "mode": "編集可能",
+        "name": "計算列の改名・追記と合計",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "table"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 465,
+        "mode": "編集可能",
+        "name": "営業の抽出と解除",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "table"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 465,
+        "mode": "編集可能",
+        "name": "数式と転置した値・結合範囲",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 466,
+        "mode": "編集可能",
+        "name": "ピボットの軸入替と再取込",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "pivotTable",
+          "pivotCacheDefinition",
+          "pivotCacheRecords"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 466,
+        "mode": "編集可能",
+        "name": "年月・数値グループと連動先2件・日付フィルター",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "slicer",
+          "timeline",
+          "pivotTable"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 466,
+        "mode": "編集可能",
+        "name": "追記と削除後の再集計・集計値のみの配布",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "pivotCacheRecords"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 467,
+        "mode": "編集可能",
+        "name": "13種のグラフと第2軸・スパークライン",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "chart",
+          "chartEx"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 467,
+        "mode": "編集可能",
+        "name": "系列・目盛・近似曲線・誤差範囲とピボット連動",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "chart"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 467,
+        "mode": "編集可能",
+        "name": "セルに固定した図と代替テキスト",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "drawing"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 467,
+        "mode": "変更せず保持",
+        "name": "図の移動と説明の変更後も画像データを保持",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "image"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 468,
+        "mode": "編集可能",
+        "name": "印刷設定、繰返し見出し、中央揃えとグリッド",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 468,
+        "mode": "変更せず保持",
+        "name": "メモ・ブック内リンクとスレッドの保持",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "comments",
+          "threadedComment",
+          "hyperlink"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 468,
+        "mode": "編集可能",
+        "name": "縦2ページ・横1ページのPDF全40行",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 469,
+        "mode": "編集可能",
+        "name": "ローカル結合の入力をExcelで変更し、文継で再適用",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "table"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 1,
+        "format": "xlsx",
+        "issue": 470,
+        "mode": "編集可能",
+        "name": "シナリオと感度表の再計算",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 2,
+        "format": "xlsx",
+        "issue": 470,
+        "mode": "編集可能",
+        "name": "2セルのウォッチに感度表のセルを追加",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xltx",
+        "issue": 470,
+        "mode": "変更せず保持",
+        "name": "ExcelのXLTXから2件を作成し、一方だけの変更・再取込と原本を照合",
+        "operations": [
+          "表示",
+          "出力"
+        ],
+        "parts": [
+          "officeDocument"
+        ],
+        "standard": "Transitional",
+        "success": true
+      },
+      {
+        "ac": 3,
+        "format": "xlsx",
+        "issue": 470,
+        "mode": "編集可能",
+        "name": "文継で作ったXLSXの印刷範囲、定義名と入力欄",
+        "operations": [
+          "取込",
+          "表示",
+          "編集",
+          "出力",
+          "再取込"
+        ],
+        "parts": [
+          "worksheet"
+        ],
+        "standard": "Transitional",
+        "success": true
+      }
+    ],
+    "desktop": {
+      "CreatedCharts": {
+        "after": [
+          60,
+          70,
+          150,
+          50
+        ],
+        "alt": "明細画像",
+        "chartEdit": [
+          "ヒストグラム",
+          "ウォーターフォール",
+          "$N$6",
+          "訪問件数",
+          "営業経費",
+          "$Q$6",
+          "確認済み明細"
+        ],
+        "error": true,
+        "excelFont": "游ゴシック",
+        "secondary": 2,
+        "series": [
+          2,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          1,
+          1,
+          1,
+          1
+        ],
+        "shapes": 15,
+        "spark": 1,
+        "trend": 1,
+        "types": [
+          51,
+          57,
+          52,
+          58,
+          65,
+          1,
+          5,
+          74,
+          -4111,
+          -4120,
+          15,
+          118,
+          119
+        ],
+        "unit": 50
+      },
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "TravelAnalysis": {
+        "excelFont": "游ゴシック",
+        "newWatchCount": 3,
+        "regular": 1500,
+        "revised": [
+          1800,
+          2400
+        ],
+        "scenario": [
+          4,
+          2000,
+          2800
+        ],
+        "sensitivity": [
+          2800,
+          2000,
+          2100
+        ],
+        "watchCount": 2
+      },
+      "TravelCharts": {
+        "alt": "新しい説明",
+        "excelFont": "Yu Gothic",
+        "extended": [
+          118,
+          119
+        ],
+        "pivotLinked": true,
+        "pivotValues": [
+          4000,
+          3000
+        ],
+        "position": "$H$4",
+        "spark": 1,
+        "text": "旅費集計",
+        "unit": 500,
+        "values": [
+          4000,
+          3000
+        ]
+      },
+      "TravelGroups": {
+        "excelFont": "Yu Gothic",
+        "groups": [
+          "$A$3:$B$9",
+          7000
+        ],
+        "months": [
+          "$A$3:$B$8",
+          7000
+        ]
+      },
+      "TravelNotes": {
+        "excelFont": "游ゴシック",
+        "location": "'表'!C3",
+        "note": "金額確認",
+        "threads": 0
+      },
+      "TravelPivot": {
+        "after": [
+          3000,
+          3000
+        ],
+        "calculated": 1,
+        "count": 1,
+        "excelFont": "Yu Gothic",
+        "first": [
+          5000,
+          3000
+        ],
+        "linked": 2,
+        "slicers": 2,
+        "swapped": [
+          1,
+          2
+        ]
+      },
+      "TravelPrint": {
+        "excelFont": "Yu Gothic",
+        "landscape": [
+          9,
+          2,
+          "$1:$1",
+          "$A$1:$C$41",
+          true,
+          true,
+          "Yu Gothic"
+        ],
+        "landscapeMargins": [
+          51.02362224,
+          62.36220472440945
+        ],
+        "portrait": [
+          9,
+          1,
+          "$1:$1",
+          "$A$1:$C$41",
+          true,
+          true,
+          "Yu Gothic"
+        ],
+        "portraitMargins": [
+          51.02362224,
+          62.36220472440945
+        ]
+      },
+      "TravelTable": {
+        "amountFormula": "=[@個数]*[@単価]",
+        "bounds": [
+          "1",
+          "99",
+          "1",
+          "90"
+        ],
+        "cleared": 7000,
+        "excelFont": "ＭＳ Ｐゴシック",
+        "font": "ＭＳ Ｐゴシック",
+        "name": "旅費明細",
+        "renamed": "=[@数量]*[@単価]",
+        "rows": 4,
+        "sales": 4000,
+        "total": 7000,
+        "totalFormula": "=SUBTOTAL(109,[金額])",
+        "valid": [
+          false,
+          true,
+          true,
+          false
+        ]
+      },
+      "excelFont": "游ゴシック",
+      "language": "ja-jp",
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "pivot-update.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "groups-update.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "months-update.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "rows.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "native-charts.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "charts-edit.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "notes.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "print.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "analysis.xlsx",
+          "readOnly": false
+        }
+      ],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T07:13:34.3204372Z",
+      "version": "16.0.19127.21032"
+    },
+    "files": {
+      "analysis-returned.xlsx": "28edf011b0d41250a1c4ace1bc91dd34a959cdb653712d546e83d1ea5f230cbc",
+      "analysis.xlsx": "90b494e08937db757083bd7ec5e72930c5bf25559dd0e804c7742c17580b0ed7",
+      "append-returned.xlsx": "2cc91d4cdf762b4bd6ad3a7bd5d8eddf57152b924d827e34863755fe7165e78f",
+      "append.xlsx": "e3ce0014676a76fef76437401bf860166aedf0a2a4de49571e6cbd85f324c91f",
+      "array-control.xlsx": "12b588d3d8dc9051bbc152058c00fa39c5cdd00e2d37df3db3140062ece158c9",
+      "bars-app.xlsx": "007fd38b201e5a7c702252e6a0b5f9cce338bdbad5e72a858832a4893f981f80",
+      "bars-final.xlsx": "3ebfd24c80ec19f274ca4d191dcd74f95b6a862e8e15f293ef1e78888c5dc8f4",
+      "bars-returned.xlsx": "84b66753eabee45fe43f168992f4de39907bac8e978f33cc025f10dd7dd0c618",
+      "charts-edit.xlsx": "dae25e3f2c2668051f90a9106b38f8afe2b4964d7ebbeb1b14cb388e11e30472",
+      "charts-returned.xlsx": "706e2edbf38dc5792ac8c7c1a7f83c9fb7e62df44f0711698c5a3a9216962ab5",
+      "charts.xlsx": "431bd235d653efa81f1c116ffecf33f1f296e250bc4287235a6ae8406bf181e9",
+      "dynamic-returned.xlsx": "908f0a993dc7c2d9788f81f7fa7d7bb8b575ad2a8028d19202c0d6a94a3f2f45",
+      "dynamic.xlsx": "634d68c3062713b6d7a25119655de0052e7cad2d46240d7a9d0b6576494b6f4f",
+      "grouped-returned.xlsx": "68c20f3eeaaf1c00910179ac29d1e2e83cd269eecc24943f792d87addf2ba3f8",
+      "grouped.xlsx": "f9186baeb2e602ec9bef3ca8213391c6da8096535730d9c0863ee36cd66399b5",
+      "groups-update.xlsx": "369ea54265aa0ac84c07445b94e405d4b5b4f24760dba146288ecaeb62e34fb5",
+      "groups.xlsx": "567a229f72affd8fe72844b4c68340ab514ebcc2c95c5738b916c0e1487d7006",
+      "line-app.xlsx": "1f9f81faf3708cd28610fb95a61c8f07e1f37d04d8206af8e38528507d491ff4",
+      "line-final.xlsx": "ca162a51e8b342c331ff5565d4a21d75be5728ef5f804ddf82020521033c0c24",
+      "local-returned.xlsx": "73be99dc7cac29d0f2e9f1d0f8bf4b30c155609918262d2381583f5b763c9901",
+      "local.xlsx": "9fecbf682722630da04c9ec1870eece03067803d2633b36c0d09b50b3786f21f",
+      "manual-returned.xlsx": "ea5551ec3a0b01b984360bfa836cd19febe7b166ff100ad5b29280baa250cd5a",
+      "manual.xlsx": "b6e2b2846ba9293eb50e746f38122ee98a9f4b9eb8d47929129b07c93099b5cf",
+      "months-update.xlsx": "3b3eb85f36ada3d359b0bc9f4389c28eee6ba02a7ccd68b53de9e9020bb6e7f9",
+      "months.xlsx": "f685b545baa4cb1b26a2897ba9114c991b19529f5a7398673a4e789d0c21ae9d",
+      "named-returned.xlsx": "316f668974e95f0649e941a80c0840ec0b50ac9fb7d3f7436ce43fc72802fb1f",
+      "named.xlsx": "16298b1ebb468736460931492d89b45f2e91afce9811596db711d9ed1e8f0bc2",
+      "native-charts-returned.xlsx": "8db6afcc8b9c94c939505d6bff0e5b99095161434d440fd5241c873270887170",
+      "native-charts.xlsx": "c481409c40512b0fc380b93b1f0b104b9d14d3f92f725c01f61279873506754b",
+      "native-template-returned.xlsx": "e008c2725a6431d655e89887155ccd64455a3a87f7be802a98fb4b6fae9ba854",
+      "notes-returned.xlsx": "0864115395bc94cef5a2274ae1ddf6592efb28f13fe12f091e620a51ef159d32",
+      "notes.xlsx": "ba9b81887f347b066b86d90ca911a9fb062cf0a3d2cb2e0d4555c12c13e84e3b",
+      "openpyxl.xlsx": "2ff1e171d0ecb56fea41fbfd07154d8ac9ca8b05b200ef5c247de451662f08b8",
+      "pivot-returned.xlsx": "9c3fe54edbd242e5275bd0db9fc5157fae09f5ae90ec01b110d5874e092ddf50",
+      "pivot-update.xlsx": "dc4e98bb5de3ea43642960d5fc0aeb1bd7cd04e03d3557f0a7373f3a5fb55035",
+      "pivot.xlsx": "d37a53d2b276172a40c7a0089c02d07155865957fdca5a2f9a06d34d53414b86",
+      "print-returned.xlsx": "08fbcfae4d2c0e5d67e23b3b025685822ead644bc9f45bd94e33815ff5eaee63",
+      "print.xlsx": "31d1789f8279d4f0a0bf461eacb5c14e4b57edac199f639130b34aee4fd81080",
+      "rich-returned.xlsx": "cedadbf62e8d8d9fc5efb6a803d1406f297212b3eccbeddd23ed068bbf51ff0e",
+      "rich.xlsx": "69c2ee33da100080c974307482148038b5e676f7b8fb1819623d7926bbd33240",
+      "rows-returned.xlsx": "b655549fdacd0ed3f1afdbc6ce8a4a8ddaefe959abb9b7bc75ee24b24bdb9e3d",
+      "rows.xlsx": "b67e1e3bdc1ee46ade7c78c4db2a790003bb2d9023d5c64f96689effd92a7b41",
+      "rules-returned.xlsx": "d8f882b761d35f13ed1191a8f615bbcdec49ae3bb6a763ad739eefc2fc9d9eb2",
+      "rules.xlsx": "fdf656726b251dbae6ff65fe88603cbb17823e1bf8bc11aee610ef493d5c8404",
+      "selection.xlsx": "7ab8d6640fe6652716c3d1c6c1aff2fc6c1dec2eb26963efd9f10d7a7c53f757",
+      "source.xlsx": "85ae3441748a1f76dbcbe1898ce03e1a567c22e5de9dbec962369e466cc56b59",
+      "source.xltx": "2a10852dc08e1caace2391277b032584b50dc8e1c1ca2811f795a97f24b6bd71",
+      "template-returned.xlsx": "e6282f2352551616fd7360e4207f6b5b878e17f1436e808e4cee041877db967e",
+      "template.xlsx": "797254181f64ec18e4ef3d2050444565397ab9e8ecd75441a76e14ef21321795",
+      "trim-returned.xlsx": "657c854a37e437de4a07e9bd4fac1a9974a9523e4427348356a4ab031e9d3e9b",
+      "trim.xlsx": "6ca3555108f7f5b73602478e23551039174e1b855c58024f42130df09bab0355",
+      "xl-native.xlsx": "8c710688db684d1a1e0736078803d1cb8f33b944a886e5d3d5ce8cf4fde889a0"
+    },
+    "order": {
+      "array-control.xlsx": {
+        "chain": [
+          {
+            "a": "1",
+            "i": "1",
+            "l": "1",
+            "r": "J2"
+          },
+          {
+            "i": "1",
+            "r": "J2",
+            "s": "1"
+          },
+          {
+            "i": "1",
+            "r": "J1"
+          },
+          {
+            "a": "1",
+            "i": "1",
+            "r": "G1"
+          },
+          {
+            "i": "1",
+            "r": "G1",
+            "s": "1"
+          },
+          {
+            "i": "1",
+            "l": "1",
+            "r": "H3"
+          },
+          {
+            "i": "1",
+            "r": "G3"
+          },
+          {
+            "i": "1",
+            "r": "H2"
+          },
+          {
+            "i": "1",
+            "r": "G2"
+          },
+          {
+            "i": "1",
+            "r": "H1"
+          },
+          {
+            "a": "1",
+            "i": "1",
+            "r": "I1",
+            "s": "1"
+          },
+          {
+            "i": "1",
+            "r": "I1",
+            "s": "1"
+          }
+        ],
+        "formulas": {
+          "G1": "G1:H3",
+          "I1": "I1",
+          "J1": null,
+          "J2": "J2"
+        }
+      },
+      "dynamic-returned.xlsx": {
+        "chain": [
+          {
+            "a": "1",
+            "i": "1",
+            "l": "1",
+            "r": "J2"
+          },
+          {
+            "i": "1",
+            "r": "J2",
+            "s": "1"
+          },
+          {
+            "i": "1",
+            "r": "J1"
+          },
+          {
+            "a": "1",
+            "i": "1",
+            "r": "I1"
+          },
+          {
+            "i": "1",
+            "r": "I1",
+            "s": "1"
+          },
+          {
+            "a": "1",
+            "i": "1",
+            "r": "G1"
+          },
+          {
+            "i": "1",
+            "r": "G1",
+            "s": "1"
+          },
+          {
+            "i": "1",
+            "l": "1",
+            "r": "H1"
+          },
+          {
+            "i": "1",
+            "r": "G2"
+          },
+          {
+            "i": "1",
+            "r": "H2"
+          },
+          {
+            "i": "1",
+            "r": "G3"
+          },
+          {
+            "i": "1",
+            "r": "H3"
+          }
+        ],
+        "formulas": {
+          "G1": "G1:H3",
+          "I1": "I1",
+          "J1": null,
+          "J2": "J2"
+        }
+      }
+    },
+    "original": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "excelCharts": [
+        118,
+        119,
+        4,
+        51
+      ],
+      "excelFont": "Yu Gothic",
+      "group": 7,
+      "language": "ja-jp",
+      "linked": 2,
+      "normalOpen": [
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "source.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "source.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "source.xlsx",
+          "readOnly": false
+        },
+        {
+          "alerts": true,
+          "mode": "xlNormalLoad",
+          "name": "source.xlsx",
+          "readOnly": false
+        }
+      ],
+      "pivot": 1500,
+      "pivotLinked": true,
+      "pivotSeries": 1,
+      "product": "HomeBusiness2019Retail",
+      "results": [
+        2800,
+        2000
+      ],
+      "retries": 0,
+      "slicers": 2,
+      "utc": "2026-12-30T07:13:23.8072222Z",
+      "version": "16.0.19127.21032"
+    },
+    "printComparison": {
+      "landscape": {
+        "app": {
+          "hash": "47232c3d821f962442dff90828d8cf63f7fa56455c064c5bca3cfd6bfd836806",
+          "pages": [
+            {
+              "details": 40,
+              "mm": [
+                297,
+                210
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "excel": {
+          "hash": "0bf7ca126e77ead031a4327e9b07679d35fda526daa7828a75330e5ad1025e8f",
+          "pages": [
+            {
+              "details": 40,
+              "mm": [
+                297,
+                210
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "preview": 1
+      },
+      "portrait": {
+        "app": {
+          "hash": "0491fcbdc64107aa8e74b23ad008831448713eac17f561732c23f6b753c40e09",
+          "pages": [
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20"
+              ],
+              "title": 1
+            },
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "excel": {
+          "hash": "a1c6413518400a8c420aa3fe9ef4cee38f85e914fc74ba11f44962db8d096618",
+          "pages": [
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20"
+              ],
+              "title": 1
+            },
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "preview": 2
+      }
+    },
+    "reopened": {
+      "desktop": {
+        "Excel": {
+          "build": 19127,
+          "language": 1041
+        },
+        "bars": [
+          51,
+          "度数分布",
+          "旅費増減",
+          "$O$7",
+          "追記明細"
+        ],
+        "excelFont": "游ゴシック",
+        "language": "ja-jp",
+        "line": [
+          4,
+          "度数分布",
+          "旅費増減",
+          "$O$7",
+          "追記明細"
+        ],
+        "normalOpen": [
+          {
+            "alerts": true,
+            "mode": "xlNormalLoad",
+            "name": "bars-app.xlsx",
+            "readOnly": false
+          },
+          {
+            "alerts": true,
+            "mode": "xlNormalLoad",
+            "name": "line-app.xlsx",
+            "readOnly": false
+          }
+        ],
+        "product": "HomeBusiness2019Retail",
+        "retries": 0,
+        "utc": "2026-12-30T07:13:53.7234015Z",
+        "version": "16.0.19127.21032"
+      },
+      "final": {
+        "bars": [
+          "縦棒",
+          "利用件数",
+          "旅費増減",
+          "O7:Q9",
+          "追記明細"
+        ],
+        "line": [
+          "折れ線",
+          "利用件数",
+          "旅費増減",
+          "O7:Q9",
+          "追記明細"
+        ]
+      },
+      "first": {
+        "bars": [
+          "縦棒",
+          "訪問件数",
+          "営業経費",
+          "Q6:S8",
+          "確認済み明細"
+        ],
+        "line": [
+          "折れ線",
+          "訪問件数",
+          "営業経費",
+          "Q6:S8",
+          "確認済み明細"
+        ]
+      },
+      "images": [
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3",
+        "a6ea27c02a70782b04313110d56e7e31dfc37a2d746ce8144fdf21ebeef681d3"
+      ]
+    },
+    "reprinted": {
+      "landscape": {
+        "app": {
+          "hash": "6fd35d9904512da6ecebb71c4c71bd0e32c18a205516744425145f428c3f54dc",
+          "pages": [
+            {
+              "details": 40,
+              "mm": [
+                297,
+                210
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "excel": {
+          "hash": "fee8af0cc5c1f6ac13fa25774c5e839b9aaeafea8895fe88b3f35ef5947842d8",
+          "pages": [
+            {
+              "details": 40,
+              "mm": [
+                297,
+                210
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20",
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "preview": 1
+      },
+      "portrait": {
+        "app": {
+          "hash": "6e43f3e3736313250ec4b0172af767a514ee0abb383396ee78607675f8358b86",
+          "pages": [
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20"
+              ],
+              "title": 1
+            },
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "excel": {
+          "hash": "c96d306cdeec513a873e8c17ba6da423e5a5939522571659704f1bbc827014d6",
+          "pages": [
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "01",
+                "02",
+                "03",
+                "04",
+                "05",
+                "06",
+                "07",
+                "08",
+                "09",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18",
+                "19",
+                "20"
+              ],
+              "title": 1
+            },
+            {
+              "details": 20,
+              "mm": [
+                210,
+                297
+              ],
+              "numbers": [
+                "21",
+                "22",
+                "23",
+                "24",
+                "25",
+                "26",
+                "27",
+                "28",
+                "29",
+                "30",
+                "31",
+                "32",
+                "33",
+                "34",
+                "35",
+                "36",
+                "37",
+                "38",
+                "39",
+                "40"
+              ],
+              "title": 1
+            }
+          ]
+        },
+        "preview": 2
+      }
+    },
+    "returned": {
+      "allowed": [
+        false,
+        true,
+        true,
+        false,
+        true
+      ],
+      "caches": [
+        [
+          [
+            7700,
+            7700
+          ],
+          [
+            7200,
+            7200
+          ]
+        ],
+        [
+          [
+            7000,
+            7000
+          ],
+          [
+            6500,
+            6500
+          ]
+        ]
+      ],
+      "charts": [
+        [
+          4000,
+          6000
+        ],
+        [
+          4000,
+          6000
+        ]
+      ],
+      "created": [
+        60,
+        75,
+        150,
+        50
+      ],
+      "filters": [
+        [
+          6,
+          7000
+        ],
+        [
+          5,
+          4000
+        ],
+        [
+          6,
+          7000
+        ]
+      ],
+      "independent": 3000,
+      "leftMM": [
+        22.0,
+        22.0
+      ],
+      "linked": true,
+      "local": [
+        4000,
+        3000
+      ],
+      "manual": 22,
+      "monitors": [
+        "売上!A3　1800",
+        "売上!I3　2400",
+        "確認!A1　1900"
+      ],
+      "named": [
+        9,
+        10
+      ],
+      "notes": [
+        [
+          "note",
+          "D3",
+          null
+        ],
+        [
+          "thread",
+          "C2",
+          true
+        ],
+        [
+          "reply",
+          "C2",
+          false
+        ],
+        [
+          "link",
+          "A1",
+          null
+        ]
+      ],
+      "pivot": [
+        6000,
+        6000
+      ],
+      "restored": 6500,
+      "retained": [
+        "_xlfn.SEQUENCE(A3,2,1,2)",
+        "SUM(_xlfn.ANCHORARRAY(G1))",
+        "_xlfn.LET(n,10,n+1)",
+        "_xlfn.LAMBDA(_xlpm.y,_xlpm.y*2)(5)"
+      ],
+      "rich": 6,
+      "rules": 20,
+      "rulesAfter": {
+        "bar": 50,
+        "barColor": "#117733",
+        "color": "#008000",
+        "fill": "#FF0000"
+      },
+      "sensitivity": [
+        1950,
+        2600
+      ],
+      "stop": [
+        "0"
+      ],
+      "style": [
+        true,
+        true,
+        true,
+        true,
+        "up"
+      ],
+      "template": 2500,
+      "total": 7500,
+      "unsupported": true
+    },
+    "sdk": {
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "schema": "Office2019",
+      "sdkVersion": "2.20.0.0",
+      "utc": "2026-12-30T07:14:21.3363265Z",
+      "validations": {
+        "analysis-returned.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[2]"
+            }
+          ]
+        },
+        "analysis.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "append-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "append.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "array-control.xlsx": {
+          "count": 4,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[12]"
+            },
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[11]"
+            },
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[5]"
+            },
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[2]"
+            }
+          ]
+        },
+        "bars-app.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "bars-final.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "bars-returned.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "charts-edit.xlsx": {
+          "count": 5,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "charts-returned.xlsx": {
+          "count": 5,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "charts.xlsx": {
+          "count": 5,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart2.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "dynamic-returned.xlsx": {
+          "count": 3,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[7]"
+            },
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[5]"
+            },
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[2]"
+            }
+          ]
+        },
+        "dynamic.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "grouped-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "grouped.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "groups-update.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "groups.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "line-app.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "line-final.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "local-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "local.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "manual-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "manual.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "months-update.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "months.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "named-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "named.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "native-charts-returned.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[13]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "native-charts.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "native-template-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "notes-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "notes.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "openpyxl.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "pivot-returned.xlsx": {
+          "count": 3,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "pivot-update.xlsx": {
+          "count": 3,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "pivot.xlsx": {
+          "count": 3,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sem_UniqueAttributeValue",
+              "part": "/xl/drawings/drawing1.xml",
+              "position": "/xdr:wsDr[1]/xdr:twoCellAnchor[2]/mc:AlternateContent[1]/mc:Fallback[1]/xdr:sp[1]/xdr:nvSpPr[1]/xdr:cNvPr[1]"
+            }
+          ]
+        },
+        "print-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "print.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "rich-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "rich.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "rows-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "rows.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "rules-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "rules.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "selection.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "source.xlsx": {
+          "count": 2,
+          "locations": [
+            {
+              "id": "Sch_UndeclaredAttribute",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            },
+            {
+              "id": "Sch_InvalidElementContentExpectingComplex",
+              "part": "/xl/charts/chart1.xml",
+              "position": "/c:chartSpace[1]/c:chart[1]/c:extLst[1]/c:ext[1]"
+            }
+          ]
+        },
+        "source.xltx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "template-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "template.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "trim-returned.xlsx": {
+          "count": 0,
+          "locations": []
+        },
+        "trim.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sch_UnexpectedElementContentExpectingComplex",
+              "part": "/xl/styles.xml",
+              "position": "/x:styleSheet[1]/x:fonts[1]/x:font[1]"
+            }
+          ]
+        },
+        "xl-native.xlsx": {
+          "count": 1,
+          "locations": [
+            {
+              "id": "Sem_MissingIndexedElement",
+              "part": "/xl/calcChain.xml",
+              "position": "/x:calcChain[1]/x:c[2]"
+            }
+          ]
+        }
+      },
+      "version": "16.0.19127.21032"
+    },
+    "source": {
+      "Excel": {
+        "build": 19127,
+        "language": 1041
+      },
+      "excelFont": "Yu Gothic",
+      "initial": [
+        6500,
+        3500,
+        6500
+      ],
+      "language": "ja-jp",
+      "normalOpen": [],
+      "product": "HomeBusiness2019Retail",
+      "retries": 0,
+      "utc": "2026-12-30T07:13:12.7401450Z",
+      "version": "16.0.19127.21032"
+    }
+  },
+  "suite": "excel",
+  "system": "Windows"
+}

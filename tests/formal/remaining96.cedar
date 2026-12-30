@@ -34,7 +34,7 @@ permit(principal, action in [Action::"bulletin", Action::"invite"], resource)
 when { principal.currentAdmin };
 permit(principal, action == Action::"group_create", resource)
 when { principal.currentAdmin || principal in resource.upperLeaders };
-permit(principal, action == Action::"document_create", resource)
+permit(principal, action in [Action::"document_create", Action::"office_sync"], resource)
 when { principal in resource.projectMembers && principal in resource.upperAudience && principal in resource.documentAudience };
 permit(principal, action == Action::"revision", resource)
 when { resource.routeUsable && principal in resource.projectMembers && principal in resource.upperAudience && principal in resource.documentAudience };

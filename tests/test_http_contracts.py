@@ -40,9 +40,9 @@ def test_invalid_body(client, method, path, boundary_http_assertions):
     with boundary_http_assertions():
         assert response.status_code == 422
         body = response.json()
+        forbidden = "unexpected_keyword_argument" if path == "/api/documents/{key}/office" else "extra_forbidden"
         known = validation_body(body) and any(
-            error["loc"] == ["body", "unexpected"] and error["type"] == "extra_forbidden"
-            for error in body["detail"]
+            error["loc"] == ["body", "unexpected"] and error["type"] == forbidden for error in body["detail"]
         )
         seen = response.headers["content-type"], set(body), known
         assert seen == ("application/json", {"detail"}, True)
@@ -1778,7 +1778,7 @@ def test_native_rule_http_boundaries(client, checked_response, monkeypatch, tmp_
             assert all(rule["range"] == area(1, 50, 1, 100) for rule in sheet["protections"])
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 519
+    assert len(body_inventory(specification)) == 572
     altered = deepcopy(specification)
     altered["components"]["schemas"]["ValidationRule"]["allOf"].pop()
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2326,7 +2326,7 @@ def test_native_layout_http_boundaries(client, checked_response, monkeypatch, tm
     login("owner")
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 519
+    assert len(body_inventory(specification)) == 572
     altered = deepcopy(specification)
     altered["components"]["schemas"]["Table"]["properties"]["removed_sheets"]["maxItems"] += 1
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2688,7 +2688,7 @@ def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_pa
         assert snapshot() == before
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 519
+    assert len(body_inventory(specification)) == 572
     altered = deepcopy(specification)
     altered["components"]["schemas"]["PersonalDraft"]["properties"]["retry_id"]["anyOf"][0]["pattern"] = ".*"
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2769,7 +2769,10 @@ def test_http_envelope_contract(client, checked_response, monkeypatch, tmp_path,
             continue
         assert specification["paths"][path][method.lower()]["requestBody"]["required"] is True
         for name, options in variants.items():
-            expected = ("application/json", True), {"detail"}, ENVELOPE_VARIANTS[name], True
+            variant = ENVELOPE_VARIANTS[name]
+            if model == "OfficeCommand" and variant == "model_attributes_type":
+                variant = "dataclass_type"
+            expected = ("application/json", True), {"detail"}, variant, True
             with checked_response(
                 operation_key(method, path, 422) + ":" + name, concrete(path), **options
             ) as response:
