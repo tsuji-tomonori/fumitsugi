@@ -8,12 +8,12 @@ from openpyxl import load_workbook
 
 from packages.model.src.office_create import child, q, workbook
 from packages.model.src.office_package import Package, X, archive, serialize
-from packages.model.src.office_workspace import book_analysis, inspect, inspection, opened, project
+from packages.model.src.office_workspace import inspect, inspection, project
 from tests.office_fixtures import Client, edit, files, inspection_report, modify, package, roundtrip
+from tests.office_workbooks import RECIPE, preview, tables
 
 SHEET = "xl/worksheets/sheet1.xml"
 SECRET = "do-not-expose"
-RECIPE = "元,明細\n追加,補足\n結合,組織,番号\n列,部名,金額\n数値,金額\n抽出,金額,>,0\n集計,部名,金額,合計"
 
 
 def connected():
@@ -111,29 +111,6 @@ def test_office_469_2_cached_values(client, expected_error, caplog):
     for name, body in (("なし", text), ("明細", "項目\n先頭"), ("明細", text + "\n002\t90")):
         with expected_error(ValueError, match="出力先"):
             preview(book, name, body, "replaceTable")
-
-
-def tables():
-    book = opened(
-        workbook(
-            {
-                "集計": [
-                    ["番号", "金額", None, "番号", "部名"],
-                    ["001", "2700", None, "001", "営業"],
-                    ["002", "3000", None, "002", "開発"],
-                ],
-                "追加": [["番号", "金額"], ["001", "300"], ["002", "-100"]],
-            }
-        ),
-        "xlsx",
-    )
-    book = edit(book, "newTable", "A1:B3", "明細")
-    book = edit(book, "newTable", "D1:E3", "組織")
-    return edit(book, "newTable", "A1:B3", "補足", sheet="追加")
-
-
-def preview(book, target, value="", kind="query"):
-    return book_analysis(book, "集計", dict(kind=kind, target=target, value=value, options={}))
 
 
 def test_office_469_3_pipeline(client, expected_error, monkeypatch):

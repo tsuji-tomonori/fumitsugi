@@ -17,9 +17,12 @@ from packages.model.src.office_elements import (
     limited,
     ordered,
 )
-from packages.model.src.office_package import SHEET, q
+from packages.model.src.office_package import SHEET, local, q
 
 STYLE_ORDER = "numFmts fonts fills borders cellStyleXfs cellXfs cellStyles dxfs tableStyles colors extLst".split()
+FONT_ORDER = list[str](
+    "b i strike condense extend outline shadow u vertAlign sz color name family charset scheme".split()
+)
 XF_ORDER = "alignment protection extLst".split()
 BORDER_ORDER = "start end left right top bottom diagonal vertical horizontal".split()
 BORDER_TYPES = "none thin medium dashed dotted thick double hair mediumDashed dashDot mediumDashDot dashDotDot mediumDashDotDot slantDashDot".split()
@@ -46,8 +49,8 @@ def style_sheet(book):
         return pkg.edit(paths[0])
     root = xml.Element(q(book.x, "styleSheet"), nsmap={None: book.x})
     font = child(child(root, "fonts", count=1), "font")
-    child(font, "name", val="Calibri")
     child(font, "sz", val=11)
+    child(font, "name", val="Calibri")
     fills = child(root, "fills", count=2)
     for pattern in ("none", "gray125"):
         child(child(fills, "fill"), "patternFill", patternType=pattern)
@@ -153,6 +156,7 @@ def modify_font(root, xf, opts):
             child(font, key, val=dimension(opts[key], 1, 409))
         else:
             child(font, key, val=integer(opts[key], 0, 1))
+    font[:] = sorted(font, key=lambda n: FONT_ORDER.index(local(n)) if local(n) in FONT_ORDER else len(FONT_ORDER))
     xf.set("fontId", register(fonts, font))
     xf.set("applyFont", "1")
 

@@ -47,6 +47,10 @@ def test_office_476_1_grid(client, expected_error):
         with expected_error(ValueError):
             manipulate(opened(d.pkg.raw, "docx"), region, kind)
     loss = text.dry_run(d, "1", {"mode": "plain"}, preview=True)
+    with expected_error(ValueError, match="構造"):
+        text.dry_run(d, "1:2", {"mode": "grid"}, preview=True)
+    with expected_error(ValueError, match="文字のある"):
+        text.dry_run(opened(document([(0, "")]), "docx"), "1", {"mode": "grid"}, preview=True)
     assert "B3 結合" in loss["source"] and loss["omitted"] >= 4
     d = manipulate(d, "B3", "unmerge")
     d = manipulate(d, "B1", "divide", rows=2, cols=2)
@@ -170,6 +174,19 @@ def test_office_476_3_repeated_headers(client, expected_error):
     d = edit(d, "tableText", "1/B28", "5")
     d = edit(d, "tableText", "1/B29", action="refresh")
     assert fields(d)[0].display == "330" and contents(d)[0][0] == contents(d)[1][0] == "部署"
+    for where, mode, reason in [
+        ("B28", "formula", "空の段落"),
+        ("B28", "refresh", "一つ"),
+        ("B29", "set", "図やフィールド"),
+    ]:
+        with expected_error(ValueError, match=reason):
+            edit(opened(d.pkg.raw, "docx"), "tableText", "1/" + where, "=SUM(ABOVE)", action=mode)
+    previous = tb.Grid(d, d.tables[0])
+    with expected_error(ValueError, match="同士"):
+        text.solve(previous, previous.pick("B28"), "=SUM(BELOW)")
+    with expected_error(ValueError, match="連続する数値"):
+        text.solve(previous, previous.pick("A1"), "=SUM(LEFT)")
+    assert not text.describe(d, {1})
     d = edit(d, "tableText", "1/B28", "補足", action="append")
     assert contents(d)[27][1] == "5\n補足"
     for region, key in (("B3:B4", "sort"), ("C3", "deleteColumn")):

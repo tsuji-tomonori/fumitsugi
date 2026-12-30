@@ -15,21 +15,44 @@ $install = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configur
 $proof = @{version=$install.VersionToReport; product=$install.ProductReleaseIds; language=$install.ClientCulture; utc=[DateTime]::UtcNow.ToString("o"); normalOpen=@()}
 function Open-Synthetic($ui, $path, $app) {
     $ui.AutomationSecurity = 3
-    if ($app -eq "Excel") {
-        $item = $ui.Workbooks.Open($path,0,$false)
-        $mode = "xlNormalLoad"
-    } else {
-        $item = $ui.Documents.Open($path,$false,$false,$false)
-        $mode = "OpenAndRepair=False"
-    }
+    $previous = $ui.DisplayAlerts
+    try {
+        if ($app -eq "Excel") {
+            $ui.DisplayAlerts=$true
+            $item = $ui.Workbooks.Open($path,0,$false)
+            $mode = "xlNormalLoad"
+        } else {
+            $ui.DisplayAlerts=-1
+            $item = $ui.Documents.Open($path,$false,$false,$false)
+            $mode = "OpenAndRepair=False"
+        }
+    } finally { $ui.DisplayAlerts=$previous }
     if (-not $item) { throw "Normal open failed" }
     if ($app -eq "Word") {
         $proof.wordFont = $item.Paragraphs.Item(1).Range.Characters.Item(1).Font.NameFarEast
     } else {
         $proof.excelFont = $item.Worksheets.Item(1).Range("A1").Font.Name
     }
-    $proof.normalOpen += @{name=[IO.Path]::GetFileName($path); mode=$mode; readOnly=[bool]$item.ReadOnly}
+    $proof.normalOpen += @{name=[IO.Path]::GetFileName($path); mode=$mode; alerts=$true; readOnly=[bool]$item.ReadOnly}
     $item
+}
+function Update-SyntheticPivot($excel, $pivot) {
+    $refreshed = $false
+    for ($i=0; $i -lt 48; $i++) {
+        Start-Sleep -Milliseconds 250
+        try {
+            if (-not $excel.Ready -or $excel.CalculationState -ne 0) { continue }
+            if (-not $refreshed) {
+                if (-not $pivot.RefreshTable()) { throw "Pivot refresh failed" }
+                $refreshed = $true
+                continue
+            }
+            if ($pivot.TableRange1.Rows.Count -gt 1) { return }
+        } catch {
+            if ($_.Exception.HResult -ne -2147418111 -and $_.Exception.Message -notmatch "0x80010001") { throw }
+        }
+    }
+    throw "Pivot refresh timed out"
 }
 function Invoke-Fixtures($task) {
     foreach ($app in @("Excel", "Word")) {
@@ -62,6 +85,7 @@ def desktop(directory, script, functions, inputs, outputs):
         "office_review.ps1",
         "office_reverse.ps1",
         "office_functions.ps1",
+        "office_excel.ps1",
         "office_pages.ps1",
         "office_word.ps1",
     }:
@@ -90,12 +114,18 @@ def desktop(directory, script, functions, inputs, outputs):
         "$proof | ConvertTo-Json -Depth 8 -Compress",
         "} finally { Remove-Item -LiteralPath $folder -Recurse -Force }",
     ]
-    value = subprocess.check_output(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "\n".join(commands)],
-        timeout=360,
-        encoding="utf-8",
-    )
-    return json.loads(value)
+    for attempt in range(3):
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "\n".join(commands)],
+            timeout=360,
+            capture_output=True,
+            encoding="utf-8",
+        )
+        if not result.returncode:
+            return json.loads(result.stdout) | {"retries": attempt}
+        if "0x80010001" not in result.stderr:
+            break
+    raise RuntimeError(result.stderr)
 
 
 def source(directory):

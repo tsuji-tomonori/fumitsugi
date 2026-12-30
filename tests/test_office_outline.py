@@ -5,9 +5,10 @@ from io import BytesIO
 
 from docx import Document
 
+from packages.model.src import office_index as index
 from packages.model.src import office_outline as outline
 from packages.model.src import office_references as refs
-from packages.model.src.office_create import document
+from packages.model.src.office_create import child, document, word_child
 from packages.model.src.office_workspace import opened, project
 from tests.office_fixtures import Client, edit, outline_policy, roundtrip
 
@@ -47,6 +48,13 @@ def test_office_475_1_numbering(client, expected_error):
     d = edit(d, "numbering", "8:9", format="kana", start=2, level=1)
     assert labels(d)[-2:] == ["イ", "ウ"]
     assert outline.convert(28, "lowerLetter") == "ab" and outline.convert(4, "upperRoman") == "IV"
+    with expected_error(ValueError, match="目次"):
+        edit(outline_policy(), "numbering", 2)
+    marked = edit(opened(document([(1, "交通費"), (0, "説明"), (1, "宿泊費")]), "docx"), "comment", 2, "変更待ち")
+    with expected_error(ValueError, match="校閲"):
+        edit(marked, "chapter", 1, action="copy")
+    with expected_error(ValueError):
+        edit(opened(marked.pkg.raw, "docx"), "chapter", 2, action="move", before=3)
 
 
 def test_office_475_2_contents(client, expected_error):
@@ -95,12 +103,82 @@ def test_office_475_2_contents(client, expected_error):
             edit(opened(d.pkg.raw, "docx"), "hyperlink", 1, "接続しない", url=url)
     with expected_error(ValueError, match="同名"):
         edit(d, "bookmark", 1, "travel")
+    empty = opened(document([(0, ""), (0, "補足"), (0, "")]), "docx")
+    toc = edit(empty, "contents", 1, type="TOC")
+    assert refresh(toc).lines[1] == "該当なし"
+    item = refs.fields(toc)[0]
+    toc.paragraph(3).clear()
+    assert index.link_target(toc, 3, iter([0])) is None
+    with expected_error(ValueError, match="1,000"):
+        index.render(toc, item, [{}] * 1001)
+    item.command = r"TOC \h"
+    assert index.collect(toc, item, [], {}) is None
+    item.divider = None
+    with expected_error(ValueError, match="構造"):
+        index.validate(toc, item)
+    for kind, reason in [
+        ("text", "目次前後"),
+        ("table", "表や入力欄"),
+        ("review", "校閲"),
+        ("lock", "ロック"),
+        ("section", "節をまたぐ"),
+    ]:
+        sample = outline_policy()
+        entry = refs.fields(sample)[0]
+        top = sample.paragraph(entry.first)
+        if kind == "text":
+            child(top, "r")
+            child(sample.paragraph(entry.last), "r")
+        if kind == "table":
+            child(sample.body, "sdt").append(top)
+        if kind == "review":
+            sample.blocks[entry.first] = {"commentReference"}
+        if kind == "lock":
+            from packages.model.src.office_word import put
+
+            put(entry.start, fldLock=1)
+        if kind == "section":
+            child(top.find("{*}pPr"), "sectPr")
+        with expected_error(ValueError, match=reason):
+            index.validate(sample, entry)
 
 
 def test_office_475_3_field_preview(client, expected_error):
     """更新前に命令・ロック・参照切れと差分を確認し、同じ版だけに適用する。承認版を開いても日付・ページ・番号と対象段落が変わらない。"""
     d = opened(document([(1, "総則"), (0, "作成日"), (0, "参照先"), (0, "頁"), (0, "全"), (1, "旅費")]), "docx")
     d = edit(d, "bookmark", 1, "Rule")
+    for kind, target, value, options, reason in [
+        ("bookmark", 2, "Rule", {"action": "remove"}, "位置"),
+        ("bookmark", 2, "1test", {}, "先頭"),
+        ("reference", 2, "", {"type": "REF", "name": "未登録"}, "参照先"),
+        ("caption", 2, "見出し", {}, "空の段落"),
+        ("indexEntry", 2, '"語"', {}, "用語"),
+        ("contents", 1, "", {"type": "INDEX"}, "空の本文"),
+    ]:
+        with expected_error(ValueError, match=reason):
+            edit(opened(d.pkg.raw, "docx"), kind, target, value, **options)
+    missing = opened(d.pkg.raw, "docx")
+    node = missing.root.find(".//{*}bookmarkEnd")
+    node.getparent().remove(node)
+    with expected_error(ValueError, match="終点"):
+        refs.bookmark(missing, 1, "Rule", {"action": "remove"})
+    blank = edit(opened(d.pkg.raw, "docx"), "append", 6, "")
+    with expected_error(ValueError, match="同名"):
+        edit(blank, "caption", 7, "", mark="Rule")
+    locked = opened(document([(0, "本文")]), "docx")
+    p = locked.paragraph(1)
+    locked.pkg.edit(locked.pkg.main)
+    refs.begin(p, "PAGE", locked=True)
+    refs.end(p)
+    field = refs.fields(opened(locked.pkg.save(), "docx"))[0]
+    with expected_error(ValueError, match="ロック"):
+        refs.erase(field)
+    locked.pkg.edit(locked.pkg.main)
+    word_child(child(p, "r"), "fldChar", fldCharType="begin")
+    with expected_error(ValueError, match="閉じて"):
+        opened(locked.pkg.save(), "docx")
+    with expected_error(ValueError, match="更新できる"):
+        refresh(opened(d.pkg.raw, "docx"))
     d = edit(d, "reference", 2, "初版", type="DATE", lock=1)
     d = edit(d, "reference", 3, type="REF", name="Rule")
     d = edit(d, "reference", 4, type="PAGE")

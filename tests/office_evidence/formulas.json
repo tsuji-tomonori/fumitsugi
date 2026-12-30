@@ -1,5 +1,5 @@
 {
-  "code": "f8a6e19b27c747df39a71ac67e5481d805f49e5b24aa8fed72ff16c74644c47f",
+  "code": "fda35f0e6169b7ed846918b3e12404fdcab18ec6ee9a5407a87fc1894ea0d0fb",
   "kind": "実機",
   "observations": {
     "Excel": {
@@ -262,6 +262,7 @@
     ],
     "normalOpen": [
       {
+        "alerts": true,
         "mode": "xlNormalLoad",
         "name": "formulas.xlsx",
         "readOnly": false
@@ -373,7 +374,8 @@
       199.99999999999997,
       0.1306623862918075
     ],
-    "utc": "2026-12-30T02:40:37.6431619Z",
+    "retries": 0,
+    "utc": "2026-12-30T03:15:27.8523154Z",
     "version": "16.0.19127.21032"
   },
   "suite": "formulas",

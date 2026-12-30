@@ -48,6 +48,8 @@ def test_office_464_1_number_and_cell_styles(client, expected_error):
     assert "format" in roundtrip(client, styled)["commands"]
     native = load_workbook(BytesIO(styled.pkg.raw)).active
     assert native["A1"].font.name == "游ゴシック" and native["A1"].font.b and native["A1"].font.i
+    fonts = styled.pkg.trees["xl/styles.xml"].find("{*}fonts")
+    assert [xml.QName(n).localname for n in fonts[1]] == ["b", "i", "sz", "color", "name"]
     assert native["B1"].font.color.rgb == "FF003355"
     assert native["C1"].number_format == fmt and native["A2"].number_format == "General"
     assert native["D1"].alignment.textRotation == 255 and native["A1"].alignment.wrapText

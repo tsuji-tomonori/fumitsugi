@@ -1,8 +1,10 @@
 """Officeの受入条件に対応する実装、操作、回帰試験、実機の観測範囲を集める。"""
 
 import json
+import re
 from collections import Counter
 from collections.abc import Iterator
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from xml.etree import ElementTree
@@ -54,6 +56,13 @@ ACTIONS = {
     460: "sync edit undo redo restore",
 }
 ENDPOINT = "POST /api/documents/{key}/office"
+SUBSCRIPTIONS = {
+    "Microsoft 365",
+    "O365ProPlusRetail",
+    "O365BusinessRetail",
+    "O365ProPlusEEANoTeamsRetail",
+    "O365BusinessEEANoTeamsRetail",
+}
 
 
 def inputs():
@@ -92,11 +101,23 @@ def probes(record) -> Iterator[tuple[dict, dict]]:
             dict(
                 issue=459,
                 ac=1,
-                name="無編集・部分編集・双方向の再編集",
+                format="docx",
+                name="出張規程の校閲・目次更新・文書の新規作成",
+                success=details["wordAccepted"]
+                and details["wordUpdated"]
+                and details["finalPages"] == 4
+                and data["reverse"]["accepted"] == 2,
+            ),
+        )
+        yield (
+            details,
+            dict(
+                issue=459,
+                ac=1,
+                name="旅費台帳の無編集・部分編集・双方向の再編集",
                 success=(
                     details["afterRefresh"] == [7000, 4000, 7000, 7000]
                     and details["restored"] == [6500, 6500, 3500]
-                    and details["wordUpdated"]
                     and data["reverse"]["values"] == [4000, 500]
                 ),
             ),
@@ -109,6 +130,11 @@ def probes(record) -> Iterator[tuple[dict, dict]]:
                 ac=2,
                 name="原本との比較とOpen XML SDKの追加指摘",
                 success=all(
+                    item["alerts"] and not item["readOnly"]
+                    for action in ("unmodified", "review", "created")
+                    for item in data[action]["normalOpen"]
+                )
+                and all(
                     finding == checks["source.xlsx"]
                     if key in {"unchanged.xlsx", "edited.xlsx", "returned.xlsx"}
                     else key == "source.xlsx" or not finding["count"]
@@ -142,7 +168,21 @@ def probes(record) -> Iterator[tuple[dict, dict]]:
         )
     else:
         for row in data["checks"]:
-            yield data["desktop"], row
+            secondary = suite == "excel" and (
+                row["issue"] in {461, 462, 463, 464, 469} or row["ac"] == 3 and row["issue"] in {465, 466, 470}
+            )
+            yield data["books" if secondary else "desktop"], row
+
+
+def recorded(when, files):
+    try:
+        return bool(
+            datetime.fromisoformat(when).tzinfo
+            and files
+            and all(re.fullmatch("[0-9a-f]{64}", v) for v in files.values())
+        )
+    except TypeError, ValueError:
+        return False
 
 
 def measurements(root):
@@ -169,8 +209,7 @@ def measurements(root):
             app = "Excel" if fmt in {"xlsx", "xltx"} else "Word"
             usable = bool(
                 current
-                and observations["files"]
-                and machine.get("utc")
+                and recorded(machine.get("utc"), observations["files"])
                 and machine.get(app, {}).get("build")
                 and machine.get(app.lower() + "Font")
                 and all(environment.values())
@@ -178,7 +217,10 @@ def measurements(root):
             target = (
                 usable
                 and source == "実機"
-                and all(environment[k] == v for k, v in TARGET.items())
+                and environment["edition"] in SUBSCRIPTIONS
+                and all(environment[k] == v for k, v in TARGET.items() if k != "edition")
+                and fmt in {"xlsx", "docx"}
+                and row.get("standard", "Transitional") == "Transitional"
                 and machine[app].get("language") == 1041
             )
             proof = dict(
@@ -189,6 +231,11 @@ def measurements(root):
                 utc=machine["utc"],
                 current=current,
                 name=row["name"],
+                application=app,
+                format=fmt,
+                standard=row.get("standard", "Transitional"),
+                font=machine.get(app.lower() + "Font"),
+                appBuild=machine.get(app, {}).get("build"),
                 success=row["success"],
                 target=target,
                 complete=row.get("complete") is True,
@@ -206,6 +253,7 @@ def measurements(root):
                             evidence=path.name if usable else None,
                             success=row["success"],
                             id=cid,
+                            probe=row["name"],
                         )
                     )
     return records, [r | {"grade": grade(r, samples)} for r in samples]
@@ -278,7 +326,11 @@ def assemble(requirements, results, root) -> dict:
                 )
             )
     totals = {field: counts(rows, field) for field in ("ci", "desktop", "target")}
-    builds = {r["environment"]["build"] for r in measurements_by_test if r["target"] and r["complete"]}
+    builds = {
+        (r["environment"]["edition"], r["environment"]["build"])
+        for r in measurements_by_test
+        if r["target"] and r["complete"]
+    }
     ready = len(builds) == 1 and all(totals[k]["合格"] == len(rows) == 84 for k in ("ci", "target"))
     return dict(
         target=TARGET,
@@ -344,18 +396,24 @@ def write(out, requirements, root=RECEIPTS):
     lines += [
         "",
         "記録の保存先は tests/office_evidence です。実装と検体の測定時点が異なる場合は集計から外し、旧記録として明記します。",
-        "原本に含まれるExcelのグラフ拡張2件はSDKの指摘位置を照合しています。Officeの通常読込と再編集を検査し、警告ダイアログの有無は未検証です。",
+        "実機試験は警告を有効にして通常モードで開きます。Open XML SDKの指摘は元の検体とExcelで再保存した検体ごとに部品・位置・種類を照合します。",
+        "Windows日本語版の実測を追加するには、WSLで `python -m tests.office_trials 検証先 --sdk 検証用DLL` を実行します。検査にはOpen XML SDK 2.20.0、PDFの比較にはpdftoppmを使います。",
+        "製品名は[Microsoftの製品ID一覧](https://learn.microsoft.com/en-us/microsoft-365/troubleshoot/installation/product-ids-supported-office-deployment-click-to-run)と照合します。テンプレートとStrictは通常形式と区別します。",
         "詳細は [操作・入力項目・実装・試験・実機の観測値と互換判定](office.json) を参照してください。",
         "",
         "| 条件 | 受入条件 | 回帰 | 実機の検体 | 対象版 | 画面・検査結果 |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for row in data["rows"]:
-        links = row["screens"] + row["evidence"]
+        links = [
+            f"[{s}](screenshots/{s}.png)" if (out / "screenshots" / (s + ".png")).is_file() else s
+            for s in row["screens"]
+        ] + row["evidence"]
         for check in row["observations"]:
             env = check["environment"]
             links.append(
-                f"{env['edition']} {env['build']} {check['name']}" + ("" if check["current"] else "（旧記録）")
+                f"{env['edition']} {env['build']} {check['application']} {check['name']}"
+                + ("" if check["current"] else "（旧記録）")
             )
         cols = [
             f"#{row['issue']} AC-{row['ac']:02d} {row['id']}",

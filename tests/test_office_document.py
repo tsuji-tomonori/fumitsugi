@@ -63,6 +63,21 @@ def test_office_471_1_document_structure(client):
 
 def test_office_471_2_markdown(client, expected_error):
     """見出し・太字・斜体・取消線を原文と整形表示で往復し、書き出し時の欠落を位置別に示して、表や画像の参照の移動・削除を拒否する。"""
+    from packages.model.src import office_references as refs
+    from packages.model.src.office_document import edit_text
+
+    plain = opened(document([(0, "用語")]), "docx")
+    text = plain.paragraph(1)
+    edit_text(text, "用語", "用語")
+    with expected_error(ValueError, match="分割"):
+        edit_text(text, "用語", "長" * 32768)
+    with expected_error(ValueError, match="単純"):
+        edit_text(text, "別の文字列", "取り替え")
+    with expected_error(ValueError, match="段落の範囲"):
+        plain.markdown("0:2")
+    plain.pkg.edit(plain.pkg.main)
+    refs.simple(text, 'XE "用語"', "")
+    assert inspect(plain.pkg.save(), "索引.docx")["locked"]
     data = policy()
     doc = opened(data, "docx")
     md = doc.markdown("1:")

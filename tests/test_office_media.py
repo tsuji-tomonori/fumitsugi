@@ -1,6 +1,7 @@
 """Wordの同じ図を画像と編集対象とに分け、配置と機密範囲を照合する。"""
 
 from base64 import b64decode, b64encode
+from copy import deepcopy
 from io import BytesIO
 
 from docx import Document
@@ -10,6 +11,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 from packages.model.src import office_media as m
+from packages.model.src import office_shapes as shapes
 from packages.model.src import office_word_chart as wc
 from packages.model.src.office_create import document
 from packages.model.src.office_package import ROOTS, Package, R, q
@@ -120,6 +122,19 @@ def test_office_477_2_shapes(client, expected_error):
     d = edit(d, "wordLayer", 1, layer="back")
     assert "確認済" in d.view("1:")["illustrations"][1]["text"]
     assert "図形" in d.paper("-")["source"]
+    compatible = shapes_policy(group=False)
+    frame = m.which(compatible, 3)
+    drawing = frame.getparent()
+    mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    wrapper = xml.Element(q(mc, "AlternateContent"))
+    drawing.addprevious(wrapper)
+    xml.SubElement(wrapper, q(mc, "Choice")).append(drawing)
+    fallback = xml.SubElement(wrapper, q(mc, "Fallback"))
+    with expected_error(ValueError, match="代替図"):
+        shapes.adjust_text(compatible, frame, "確認済", {})
+    fallback.append(deepcopy(frame.find(".//{*}txbxContent")))
+    shapes.adjust_text(compatible, frame, "確認済", {})
+    assert [v.text for v in wrapper.iter("{*}t")] == ["確認済", "確認済"]
     d = edit(shapes_policy(group=False), "alignShapes", "2,3", action="left")
     assert m.position(m.which(d, 2))[2] == m.position(m.which(d, 3))[2]
     d = edit(d, "wordShape", 2, "精算", shape="ellipse", rotate=22, width=20)

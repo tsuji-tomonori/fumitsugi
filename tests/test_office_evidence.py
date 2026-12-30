@@ -30,6 +30,7 @@ def test_office_459_1_business_journeys(client):
         assert row["Word"]["build"] and row["Excel"]["build"]
         if name != "source":
             assert {r["mode"] for r in row["normalOpen"]} == {"xlNormalLoad", "OpenAndRepair=False"}
+            assert all(r["alerts"] for r in row["normalOpen"])
             assert not any(r["readOnly"] for r in row["normalOpen"])
     assert len(set(data["files"].values())) == 12 and all(
         len(bytes.fromhex(x)) == 32 for x in data["files"].values()
@@ -56,9 +57,37 @@ def test_office_459_1_business_journeys(client):
 
 def test_office_459_2_oracle():
     """式の値化、型・キャッシュ・図・参照先・番号・コメント・改ページの欠損を個別に位置まで判別できる。"""
+    from tests.office_excel_checks import check_excel, sdk_differences
     from tests.office_feature_checks import check_word
 
+    excel = json.loads((MEASURED / "excel.json").read_text())["observations"]
+    assert list(check_excel(excel)) == excel["checks"] and len(excel["files"]) == 42
+    assert len(excel["checks"]) == 26 and [(r["issue"], r["ac"]) for r in excel["checks"] if not r["success"]] == [
+        (463, 2),
+        (463, 3),
+    ]
+    assert excel["books"]["expanded"] == ["#NAME?"] * 5 and excel["returned"]["unsupported"]
+    assert excel["returned"]["retained"] == [
+        "_xlfn.SEQUENCE(A3,2,1,2)",
+        "SUM(_xlfn.ANCHORARRAY(G1))",
+        "_xlfn.LET(n,10,n+1)",
+        "_xlfn.LAMBDA(_xlpm.y,_xlpm.y*2)(5)",
+    ]
+    validations = excel["sdk"]["validations"]
+    assert not list(sdk_differences(validations))
+    assert list(sdk_differences(validations | {"rules.xlsx": validations["openpyxl.xlsx"]})) == ["rules.xlsx"]
+    assert all(
+        v["count"] == 0
+        for k, v in validations.items()
+        if k in {"rules.xlsx", "rich.xlsx", "print.xlsx", "analysis.xlsx"}
+    )
+    assert len(excel["books"]["normalOpen"]) == 11 and len(excel["desktop"]["normalOpen"]) == 9
+    for name in ("desktop", "books"):
+        assert excel[name]["Excel"]["language"] == 1041 and excel[name]["excelFont"] and excel[name]["version"]
+        assert all(r["alerts"] and not r["readOnly"] for r in excel[name]["normalOpen"])
     measured = json.loads((MEASURED / "word.json").read_text())["observations"]
+    assert len(measured["desktop"]["normalOpen"]) == 26
+    assert all(row["alerts"] and not row["readOnly"] for row in measured["desktop"]["normalOpen"])
     assert list(check_word(measured)) == measured["checks"]
     assert len(measured["checks"]) == 32 and all(row["success"] for row in measured["checks"])
     assert len(measured["files"]) == 50
@@ -188,7 +217,7 @@ def test_office_459_3_scope(tmp_path, expected_error, monkeypatch):
         system="Windows",
         suite="fixture",
         code=report.inputs(),
-        observations=dict(desktop=desktop, checks=[probe], files={"fixture": "識別子"}),
+        observations=dict(desktop=desktop, checks=[probe], files={"fixture": "ab" * 32}),
     )
     for kind, valid in (("実機", True), ("代替ソフト", False), ("エミュレーション", False)):
         (absent / "sample.json").write_text(json.dumps(receipt | {"kind": kind}))
@@ -196,6 +225,16 @@ def test_office_459_3_scope(tmp_path, expected_error, monkeypatch):
         assert records[0]["target"] is valid and samples[1]["grade"] == "未検証"
         assert (samples[0]["grade"] == "編集可能") is valid
         assert report.outcome(records, True) == ("合格" if valid else "未測定")
+    for change, valid in [
+        ({"product": "O365BusinessRetail"}, True),
+        ({"product": "HomeBusiness2019Retail"}, False),
+        ({"language": "en-US"}, False),
+        ({"utc": "不正"}, False),
+    ]:
+        updated = receipt["observations"] | {"desktop": desktop | change}
+        (absent / "sample.json").write_text(json.dumps(receipt | {"observations": updated}))
+        assert report.measurements(absent)[0][0]["target"] is valid
+    assert not report.recorded(desktop["utc"], {"fixture": "識別子"})
     (absent / "sample.json").write_text(json.dumps(receipt | {"code": "旧版"}))
     assert report.outcome(report.measurements(absent)[0], True) == "未測定"
     monkeypatch.setitem(report.IMPLEMENTATION, 455, "missing")

@@ -3,15 +3,12 @@
 import base64
 from io import BytesIO
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Protection
-from openpyxl.workbook.defined_name import DefinedName
-from openpyxl.workbook.protection import WorkbookProtection
-from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl import load_workbook
 
 from packages.model.src.office_create import workbook
 from packages.model.src.office_workspace import book_analysis, opened
 from tests.office_fixtures import Client, analysis_book, edit, files, modify, roundtrip
+from tests.office_workbooks import template
 
 
 def test_office_470_1_analysis(client, expected_error):
@@ -87,26 +84,21 @@ def test_office_470_2_formula_diagnostics(client, expected_error):
     with expected_error(ValueError, match="データテーブル"):
         edit(broken, "recalculate", "-")
     assert broken.pkg.raw == variant
-
-
-def template():
-    w = Workbook()
-    s = w.active
-    s.title = "旅費"
-    s.append([500, 3, "=A1*B1"])
-    w.defined_names.add(DefinedName("数量", attr_text="'旅費'!$B$1"))
-    s.print_area = "A1:C1"
-    s.page_setup.orientation = "landscape"
-    validation = DataValidation(type="whole", operator="greaterThan", formula1="0")
-    validation.add("B1")
-    s.add_data_validation(validation)
-    s["B1"].protection = Protection(locked=False)
-    s.protection.sheet = True
-    w.security = WorkbookProtection(lockStructure=True)
-    w.template = True
-    buffer = BytesIO()
-    w.save(buffer)
-    return buffer.getvalue()
+    for before, after, location in (
+        (b'dt2D="1"', b'del1="1" dt2D="1"', "売上!E2"),
+        (b'r2="A2"', b'r2="A1"', "売上!E2"),
+        (b"E2:F3", b"E2:I3", "売上!I2"),
+        (b"<f>A3</f>", b"", ""),
+        (b"<f>A3</f>", b'<f>"X"</f>', ""),
+        (b"<f>A1*A2</f>", b"<f>I3</f>", ""),
+    ):
+        invalid = modify(book.pkg.raw, "xl/worksheets/sheet1.xml", before, after)
+        damaged = opened(invalid, "xlsx")
+        if location:
+            assert damaged.pkg.unknown and damaged.pkg.findings[0]["position"] == location
+        with expected_error(ValueError, match="データテーブル|未検証"):
+            edit(damaged, "recalculate", "-")
+        assert damaged.pkg.raw == invalid
 
 
 def test_office_470_3_template(client):

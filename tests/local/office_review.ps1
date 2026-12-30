@@ -203,6 +203,7 @@ function Test-TravelPivot($excel,$folder,$proof) {
         $proof.calculated=$p.CalculatedFields().Count
         $proof.first=@($p.TableRange1.Cells.Item($p.TableRange1.Rows.Count,2).Value2,$monthly.TableRange1.Cells.Item($monthly.TableRange1.Rows.Count,2).Value2)
         $monthly.PivotFields("数量").ClearAllFilters()
+        Start-Sleep -Milliseconds 500
         $monthly.PivotFields("月").Orientation=1
         $monthly.PivotFields("部署").Orientation=2
         $p.PivotFields("月").Orientation=2
@@ -225,20 +226,9 @@ function Test-TravelGroups($excel,$folder,$proof) {
         try {
             $sheet=$book.Worksheets.Item("集計")
             $p=$sheet.PivotTables("部署別")
-            $p.RefreshTable()
-            $proof[$kind]=@($p.TableRange1.Rows.Count,$p.TableRange1.Cells.Item($p.TableRange1.Rows.Count,2).Value2)
-        } finally { $book.Close($false) }
-    }
-}
-
-function Test-CreatedPivot($excel,$folder,$proof) {
-    foreach ($file in Get-ChildItem -Path $folder -Filter "native-*.xlsx") {
-        $book=Open-Book $excel $file.FullName
-        try {
-            $sheet=$book.Worksheets.Item("集計")
-            $pivot=$sheet.PivotTables(1)
-            $pivot.RefreshTable()
-            $proof[$file.BaseName]=@($book.PivotCaches().Count,$sheet.PivotTables().Count,$sheet.Range("B4").Value2,$sheet.Range("B6").Value2,$sheet.Range("B7").Value2)
+            Update-SyntheticPivot $excel $p
+            $range=$p.TableRange1
+            $proof[$kind]=@($range.Address(),$range.Cells.Item($range.Rows.Count,2).Value2)
         } finally { $book.Close($false) }
     }
 }
@@ -403,66 +393,20 @@ function Test-TravelAnalysis($excel,$folder,$proof) {
     } finally { $book.Close($false) }
 }
 
-function Test-PolicyType($word,$folder,$proof) {
-    $doc=Open-Policy $word (Join-Path $folder "type.docx")
-    try {
-        $first=$doc.Paragraphs.Item(1).Range.Characters.Item(1)
-        $heading=$doc.Paragraphs.Item(3).Range
-        $label=$heading.Characters.Item(1)
-        $other=$heading.Characters.Item(4)
-        $proof.typeBefore=@($first.Font.Size,$label.Font.Size,$other.Font.Size,$first.Font.NameFarEast,$first.Font.NameAscii)
-        $p=$doc.Paragraphs.Item(2).Range
-        $r=$p.Characters.Item(2)
-        $proof.typeText=@($r.Bold,$r.Italic,$r.Underline,$r.Font.StrikeThrough,$r.Font.Superscript,$r.Font.Spacing,$r.HighlightColorIndex)
-        $para=$p.ParagraphFormat
-        $proof.typeParagraph=@($para.Alignment,$para.SpaceBefore,$para.SpaceAfter,$para.LeftIndent,$para.RightIndent,$para.FirstLineIndent,$para.LineSpacing,$para.TabStops.Count)
-        $doc.Styles.Item(-2).Font.Size=19
-        $proof.typeAfter=@($first.Font.Size,$label.Font.Size,$other.Font.Size)
-        [IO.File]::WriteAllText((Join-Path $folder "type-returned.flat"),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
-    } finally { $doc.Close(0) }
+function New-ExcelExamples($excel,$folder,$proof) {
+    New-TravelPivot $excel $folder $proof
+    New-Months $excel $folder $proof
+    New-Groups $excel $folder $proof
+    New-TravelCharts $excel $folder $proof
+    New-TravelAnalysis $excel $folder $proof
 }
-
-function Test-PolicySections($word,$folder,$proof) {
-    $doc=Open-Policy $word (Join-Path $folder "section.docx")
-    try {
-        $doc.Repaginate()
-        $proof.layoutPages=$doc.ComputeStatistics(2)
-        $proof.layoutSections=$doc.Sections.Count
-        $proof.layout=@()
-        foreach($sec in $doc.Sections) {
-            $setup=$sec.PageSetup
-            $f=$sec.Footers.Item(1)
-            $h=$sec.Headers.Item(1)
-            $proof.layout+=,@($setup.Orientation,$setup.TextColumns.Count,$setup.TopMargin,$setup.LeftMargin,$setup.Gutter,$f.LinkToPrevious,$h.Shapes.Count,$f.Range.Fields.Count)
-        }
-        $proof.anchors=@()
-        foreach ($p in $doc.Paragraphs) {
-            $r=$p.Range.Duplicate
-            $r.Collapse(1)
-            $proof.anchors+=,@($r.Information(3),$r.Information(5),$r.Information(6))
-        }
-        [IO.File]::WriteAllText((Join-Path $folder "section-returned.flat"),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
-    } finally { $doc.Close(0) }
-}
-
-function Test-PolicyJapanese($word,$folder,$proof) {
-    $doc=Open-Policy $word (Join-Path $folder "japanese.docx")
-    try {
-        $doc.Repaginate()
-        $proof.noticePages=$doc.ComputeStatistics(2)
-        $proof.noticePositions=@()
-        foreach($p in $doc.Paragraphs) {
-            $r=$p.Range.Duplicate
-            $r.Collapse(1)
-            $proof.noticePositions+=,@($r.Information(3),$r.Information(5),$r.Information(6),$p.Range.ComputeStatistics(1))
-        }
-        $proof.noticeRuns=@($doc.WordOpenXML.Contains("ふみつぎ"),$doc.WordOpenXML.Contains("tbRl"),$doc.Content.Text.Contains("株式会社"))
-        $proof.noticeFonts=@($doc.Paragraphs.Item(1).Range.Font.NameFarEast,$doc.Paragraphs.Item(1).Range.Font.NameAscii)
-        $proof.noticeRenders=@()
-        try {
-            $pages=$doc.Windows.Item(1).Panes.Item(1).Pages
-            foreach ($page in $pages) { $proof.noticeRenders+=$page.EnhMetaFileBits.Length }
-        } catch { $proof.noticeRenders=@() }
-        [IO.File]::WriteAllText((Join-Path $folder "japanese-returned.flat"),$doc.WordOpenXML,[Text.UTF8Encoding]::new($false))
-    } finally { $doc.Close(0) }
+function Test-ExcelFeatures($excel,$folder,$proof) {
+    foreach ($check in @("TravelPivot","TravelGroups","TravelTable","CreatedCharts","TravelCharts","TravelNotes","TravelPrint","TravelAnalysis")) {
+        $result = @{normalOpen=@()}
+        & ("Test-" + $check) $excel $folder $result
+        $proof.normalOpen += $result.normalOpen
+        $proof.excelFont = $result.excelFont
+        $result.Remove("normalOpen")
+        $proof[$check] = $result
+    }
 }

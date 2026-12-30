@@ -1,5 +1,5 @@
 {
-  "code": "f8a6e19b27c747df39a71ac67e5481d805f49e5b24aa8fed72ff16c74644c47f",
+  "code": "fda35f0e6169b7ed846918b3e12404fdcab18ec6ee9a5407a87fc1894ea0d0fb",
   "kind": "実機",
   "observations": {
     "created": {
@@ -27,18 +27,21 @@
       "language": "ja-jp",
       "normalOpen": [
         {
+          "alerts": true,
           "mode": "xlNormalLoad",
           "name": "created.xlsx",
           "readOnly": false
         },
         {
+          "alerts": true,
           "mode": "OpenAndRepair=False",
           "name": "created.docx",
           "readOnly": false
         }
       ],
       "product": "HomeBusiness2019Retail",
-      "utc": "2026-12-30T02:40:25.6262010Z",
+      "retries": 0,
+      "utc": "2026-12-30T03:15:15.2610323Z",
       "version": "16.0.19127.21032",
       "wordAfter": [
         2,
@@ -141,16 +144,16 @@
     "files": {
       "created.docx": "97b2ff7d26792a641e6d07ec34964ca682a4a60dd39b9dc90cd9b8a628e8fa3a",
       "created.xlsx": "00a3a4b5b26dd03ed78f3a17d2c6933a9c3c979489f2d9920ee1234792099be4",
-      "edited.docx": "3c000a53a10b958358686564e6e854a8467b33150d24bf110cf2858a868057f4",
-      "edited.xlsx": "33cdb9afd266f2570114fd96d3ecc95e20cf518690a3ee3525e62ec5e1d5d7d7",
-      "returned.docx": "a9c5264f9c3ef37f35c6548f8d331ece7efe9ef3ab336730f680f0d219974d97",
-      "returned.xlsx": "50c4bc068b32bfe01df69bcd86a1e2c019a06e1483676aa0fee2c1401b5a0938",
-      "reverse.docx": "3e2291c57f2463635e74f63821a2b566e96e7e8e31d9ffbdffaaa68271289601",
-      "reverse.xlsx": "41bb26e4e2e41b0808b2040c534f164eb7985ec409c15a8280fff14d87330d5b",
-      "source.docx": "3d6a5b87032bf07977c224ee4b32147f94ffbce925a52ef151ab7b5a9857d180",
-      "source.xlsx": "69b3ab28bf6fb2add469b0201f6182658c07341337fa5ba1c4e997689c8efe9a",
-      "unchanged.docx": "4fb7ae983bcc23b06ed1cf62b2b3b44c3c5728ffee72e6217aaf45c86c54e4d4",
-      "unchanged.xlsx": "a8b3d94b793f9c6cb6c69f775870077abb329f99196f537cf0eb91818ebfca69"
+      "edited.docx": "3c1d4420ae61134155a9371b8743e25ae3ca88a8c4cec391e780ddf5b17c75f5",
+      "edited.xlsx": "d9c941d90a19aa227ecafe1276ca9d00c39d85282ac60a2e2658a96ac1607c1d",
+      "returned.docx": "c4226fd406f532753e70e5b26db61f7322b35029b7336508f2cc0c1d57238137",
+      "returned.xlsx": "56ca59e96ac3c1613567518206fb1fbc36982240bee8f3b091b290856c0b0910",
+      "reverse.docx": "d574039ad47bdd4ca2597b886eb0220d7dfa6f3344160cd8966bfb0fe7beb1a7",
+      "reverse.xlsx": "d964f3cc6fef87632350cb474c78cb2cfe6841fd2b375e4eeba72c1b254934f6",
+      "source.docx": "113644a72e1c9d314a1294a901752b4b9c238c6c13f7db3d6959fb9da241575c",
+      "source.xlsx": "ee8b12032f1f5184715dffcbaefdd274f616bde9a786a52cb3e849e740cd1268",
+      "unchanged.docx": "092e90da0a85709da2ded868a0867608df9342cdc29113643c522784d147244b",
+      "unchanged.xlsx": "ca41451ba03f784bca687c1757ca864bf43f09600ff8a5ba6e204a79e5fbeb7d"
     },
     "reverse": {
       "accepted": 2,
@@ -193,11 +196,13 @@
       "names": 5,
       "normalOpen": [
         {
+          "alerts": true,
           "mode": "xlNormalLoad",
           "name": "edited.xlsx",
           "readOnly": false
         },
         {
+          "alerts": true,
           "mode": "OpenAndRepair=False",
           "name": "edited.docx",
           "readOnly": false
@@ -211,7 +216,8 @@
         6500,
         3500
       ],
-      "utc": "2026-12-30T02:40:14.5228830Z",
+      "retries": 0,
+      "utc": "2026-12-30T03:15:06.7999436Z",
       "validation": [
         "1",
         "99"
@@ -234,9 +240,10 @@
       "language": "ja-jp",
       "normalOpen": [],
       "product": "HomeBusiness2019Retail",
+      "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T02:40:33.3279963Z",
+      "utc": "2026-12-30T03:15:23.8999105Z",
       "validations": {
         "created.docx": {
           "count": 0,
@@ -358,7 +365,8 @@
       "normalOpen": [],
       "pages": 4,
       "product": "HomeBusiness2019Retail",
-      "utc": "2026-12-30T02:39:52.9527016Z",
+      "retries": 0,
+      "utc": "2026-12-30T03:14:45.9787790Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝"
     },
@@ -375,11 +383,13 @@
       "language": "ja-jp",
       "normalOpen": [
         {
+          "alerts": true,
           "mode": "xlNormalLoad",
           "name": "unchanged.xlsx",
           "readOnly": false
         },
         {
+          "alerts": true,
           "mode": "OpenAndRepair=False",
           "name": "unchanged.docx",
           "readOnly": false
@@ -396,7 +406,8 @@
         1
       ],
       "product": "HomeBusiness2019Retail",
-      "utc": "2026-12-30T02:40:06.4164443Z",
+      "retries": 0,
+      "utc": "2026-12-30T03:14:59.1293651Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝"
     },

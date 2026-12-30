@@ -56,7 +56,12 @@ def test_office_455_1_evidence(client, expected_error):
     key = rows[3]
     assert grade(key, complete) == "編集可能"
     assert grade(key, complete[:-1]) == "未検証"
-    assert grade(key, [row | {"source": "代替ソフト"} for row in complete]) == "未検証"
+    for label in ("evidence", "id", "probe"):
+        split = [*complete[:-1], complete[-1] | {label: "別の検体"}]
+        assert grade(key, split) == "未検証"
+    assert grade(key, [row | {"source": "代替ソフト"} for row in complete]) == "未検証", (
+        "[office-desktop] 代替ソフトだけで編集可能にしない"
+    )
     assert grade(key, complete[:-1] + [complete[-1] | {"success": False}]) == "未検証"
     assert grade(key, [complete[0] | {"success": False}, *complete]) == "未検証"
     assert grade(key, [complete[0] | {"mode": "拒否"}, *complete]) == "未検証"

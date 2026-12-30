@@ -85,6 +85,25 @@ def test_office_481_1_template(client, expected_error):
     assert not inspect(unsafe, "履歴あり.dotx")["original"]
     with expected_error(ValueError, match="履歴"):
         opened(unsafe, "dotx").pkg.instantiate()
+    basic = opened(document([(0, "規程")]), "docx")
+    for unsafe_doc in [
+        edit(fresh(basic), "reference", 1, "前回の表示", type="DATE"),
+        edit(fresh(basic), "propose", 1, "変更後", old="規程"),
+    ]:
+        with expected_error(ValueError, match="参照結果|履歴"):
+            templates.prepare(unsafe_doc, "dotx")
+    hidden = Document()
+    hidden.add_paragraph().add_run("前の記入値").font.hidden = True
+    with expected_error(ValueError, match="履歴"):
+        templates.prepare(opened(pack_document(hidden), "docx"), "dotx")
+    dirty = fresh(basic)
+    dirty.pkg.edit(dirty.pkg.main)
+    with expected_error(ValueError, match="検査済み"):
+        templates.validate(dirty, [])
+    with expected_error(ValueError, match="識別子"):
+        templates.validate(application(), [])
+    with expected_error(ValueError, match="初期化"):
+        templates.validate(application(), [{"kind": "外部"}] * 7)
     with expected_error(ValueError):
         templates.prepare(agreement("comments"), "dotx", title="過長" * 41)
 

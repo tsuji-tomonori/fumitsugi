@@ -94,17 +94,17 @@ def grade(key, samples):
         and row.get("source") == "実機"
         and row.get("evidence")
     ]
-    matched = {row["operation"]: row for row in rows}
-    if key["operation"] not in matched or any(
-        row.get("success") is not True or row.get("mode") != matched[row["operation"]].get("mode") for row in rows
-    ):
+    candidates = [r for r in rows if r["operation"] == key["operation"]]
+    if not candidates or any(row.get("success") is not True for row in rows):
         return "未検証"
-    result = matched[key["operation"]].get("mode")
-    if result not in MODES:
+    result = candidates[0].get("mode")
+    if result not in MODES or any(row.get("mode") != result for row in rows):
         return "未検証"
-    if result == "編集可能" and not (
-        REQUIRED <= matched.keys() and all(matched[n].get("mode") == result for n in REQUIRED)
-    ):
+    trials: dict[tuple, set[str]] = {}
+    for row in rows:
+        trial = row["evidence"], row.get("id"), row.get("probe")
+        trials.setdefault(trial, set()).add(row["operation"])
+    if result == "編集可能" and not any(REQUIRED | {key["operation"]} <= seen for seen in trials.values()):
         return "未検証"
     return result
 

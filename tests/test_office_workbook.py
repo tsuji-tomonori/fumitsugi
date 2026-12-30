@@ -2,27 +2,17 @@
 
 from io import BytesIO
 
-from lxml import etree as xml
-from openpyxl import Workbook, load_workbook
-from openpyxl.worksheet.hyperlink import Hyperlink
+from openpyxl import load_workbook
 
 from packages.model.src.office_create import workbook
-from packages.model.src.office_package import SHEET, X, q
 from packages.model.src.office_workspace import book_analysis, opened, project, status
-from tests.office_fixtures import Client, edit, export, files, roundtrip, travel
+from tests.office_fixtures import Client, edit, files, roundtrip, travel
+from tests.office_workbooks import grouped, named, with_ruby
 
 
-def test_office_461_1_whole_book(
-    client,
-):
+def test_office_461_1_whole_book(client):
     """範囲の配布とブック全体の編集を使い分け、シート順、表示状態、タブ色、固定位置、列幅、行高とアウトラインを保持できる。"""
-    source = load_workbook(BytesIO(travel()))
-    source.active = 2
-    data = source["明細"]
-    data.column_dimensions.group("G", "I", outline_level=1, hidden=True)
-    data.row_dimensions.group(5, 7, outline_level=2, hidden=True)
-    source["集計"].sheet_state = "veryHidden"
-    raw = export(source)
+    raw = grouped()
     book = opened(raw, "xlsx")
     assert book.hidden_position(("集計", "A1")) and book.hidden_position(("明細", "I3"))
     assert book.hidden_position(("明細", "A7")) and not book.hidden_position(("明細", "J3"))
@@ -36,7 +26,9 @@ def test_office_461_1_whole_book(
     assert edited["明細"].row_dimensions[1].height == 21
     assert edited["明細"].row_dimensions[5].outlineLevel == 2
     assert edited["明細"].column_dimensions["G"].hidden is True
-    assert edited["明細"].sheet_properties.tabColor == data.sheet_properties.tabColor
+    assert (
+        edited["明細"].sheet_properties.tabColor == load_workbook(BytesIO(raw))["明細"].sheet_properties.tabColor
+    )
     assert edited["明細"]["C4"].value == 4 and edited["明細"]["E4"].value == "=C4*D4"
     assert edited["明細"]["C4"].comment.text == "原本だけのメモ"
     assert len(edited["提出用"]._charts) == 1
@@ -52,22 +44,7 @@ def test_office_461_1_whole_book(
 
 def test_office_461_2_references(client, expected_error):
     """移動・改名・複製・削除前に参照元を確認し、空白や引用符を含む名前、内部リンクと、同名のブック定義・シート定義を区別できる。"""
-    source = Workbook()
-    page = source.active
-    page.title = "東京 駅"
-    page["A1"] = 5
-    page["C1"] = "='東京 駅'!A1+1"
-    page["B1"].hyperlink = Hyperlink(ref="B1", location="'東京 駅'!A1")
-    other = source.create_sheet("名簿")
-    other["A1"] = "='東京 駅'!A1"
-    other["B1"] = '="東京 駅!"'
-    other["C1"] = f"""="{page["C1"].value[1:]}" """
-    other["D1"].hyperlink = Hyperlink(ref="D1", location="'東京 駅'!C1")
-    data = opened(export(source), "xlsx")
-    book = edit(data, "define", "旅費", "=10", scope="book")
-    book = edit(book, "define", "旅費", "='東京 駅'!$A$1", scope="sheet")
-    book = edit(book, "cell", "A2", "=旅費", type="formula")
-    book = edit(book, "cell", "A2", "=旅費", "名簿", type="formula")
+    book = named()
     assert "define" in roundtrip(client, book)["commands"]
     info = book_analysis(book, "東京 駅", dict(kind="sheetImpact", target="東京 駅"))
     assert info["references"] == 5 and "名簿 ・ D1" in info["source"] and "旅費" in info["source"]
@@ -122,23 +99,8 @@ def test_office_461_2_references(client, expected_error):
 
 def test_office_461_3_rich_cells(client):
     """共有文字列の部分書式・ふりがなと空白・書式だけのセルを残し、全シート取得の権限がない編集者には公開範囲の配布を案内する。"""
-    book = opened(workbook({"本文": [["東京", None, 1]], "別紙": [["非公開"]]}), "xlsx")
-    table = xml.fromstring(
-        f"""<sst xmlns="{X}" count="1" uniqueCount="1">
-        <si><r><rPr><b/></rPr><t>東</t></r><r><t>京</t></r>
-        <rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="0"/></si>
-        </sst>""".encode()
-    )
+    raw = with_ruby()
     path = "xl/sharedStrings.xml"
-    pkg = book.pkg
-    pkg.attach(pkg.main, path, table, SHEET + "sharedStrings+xml", "sharedStrings")
-    cell = book.ensure_cell(("本文", "A1"))
-    cell.remove(cell[0])
-    cell.set("t", "s")
-    xml.SubElement(cell, q(X, "v")).text = "0"
-    book.ensure_cell(("本文", "B1")).set("s", "0")
-    book.ensure_cell(("本文", "D1"))
-    raw = pkg.save()
     changed = edit(opened(raw, "xlsx"), "cell", "C1", 5, type="number")
     assert changed.projection("本文", "A1:D1") == [["東京", None, 5, None]]
     assert changed.pkg.files[path] == files(raw)[path]

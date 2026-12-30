@@ -147,14 +147,18 @@ def bind(wiki, doc, previous, body, revision, binding):
 
 
 def verify(body, revision):
+    require(isinstance(body, dict), 409, MISSING)
     manifest = body.get("office")
     if manifest is None and "office_stamp" not in revision:
         return None
     require(
         isinstance(manifest, dict)
         and revision.get("office_stamp") == fingerprint([revision["id"], manifest])
-        and manifest["document"] == revision["document"]
-        and manifest["content"] == fingerprint(body["sections"][-manifest["count"] :]),
+        and manifest.get("document") == revision["document"]
+        and isinstance(body.get("sections"), list)
+        and type(manifest.get("count")) is int
+        and 0 < manifest["count"] <= len(body["sections"])
+        and manifest.get("content") == fingerprint(body["sections"][-manifest["count"] :]),
         409,
         MISSING,
     )

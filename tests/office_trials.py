@@ -111,21 +111,24 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("directory", type=Path)
     cli.add_argument("--sdk", type=Path, required=True)
-    cli.add_argument("--suites", nargs="+", default=["journeys", "formulas"])
+    cli.add_argument("--suites", nargs="+", default=["journeys", "formulas", "excel", "word"])
     args = cli.parse_args()
     if not __debug__ or oracle.fingerprint(args.sdk.read_bytes()) != VALIDATOR:
         raise ValueError("通常の Python と検査用の Open XML SDK 2.20.0 を使ってください。")
     args.directory.mkdir(parents=True, exist_ok=True)
     for suite in args.suites:
         print("開始", suite, flush=True)
+        snapshot = inputs()
         with TemporaryDirectory(dir=args.directory) as name:
             folder = Path(name)
             shutil.copyfile(args.sdk, folder / SDK)
             evidence = run(folder, suite)
+            if snapshot != inputs():
+                raise ValueError("検証中に実装が変わったため、対象の検体を再実行してください。")
             result = {
                 "kind": "実機",
                 "system": "Windows",
-                "code": inputs(),
+                "code": snapshot,
                 "suite": suite,
                 "observations": evidence,
             }

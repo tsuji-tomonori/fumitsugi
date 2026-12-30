@@ -91,4 +91,8 @@ def identifiers(folder, names):
 def run_feature(folder, suite):
     if suite == "word":
         return word(folder)
+    if suite == "excel":
+        from tests.office_excel_trials import excel
+
+        return excel(folder)
     raise ValueError("実機検査の種類を確認してください。")

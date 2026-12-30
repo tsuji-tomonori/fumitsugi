@@ -1,5 +1,6 @@
 """コメント、変更履歴と申請版を別々に照合する。"""
 
+from copy import deepcopy
 from io import BytesIO
 
 from docx import Document
@@ -52,6 +53,28 @@ def test_office_478_1_comment_threads(client, expected_error):
     agreed = edit(edit(changed, "reply", "0", "採用します"), "accept", "*")
     assert agreed.lines[2] == "出張の5営業日前に申請します。"
     assert all(r["anchored"] for r in agreed.review.summary()["comments"])
+    for old, new, why in [("5営業日", "5営業日", "既存"), ("見当たらない", "改訂", "一意")]:
+        with expected_error(ValueError, match=why):
+            edit(opened(agreed.pkg.raw, "docx"), "propose", 2, new, old=old)
+    duplicate = opened(agreed.pkg.raw, "docx")
+    comments = duplicate.review.part("comments")
+    comments.append(deepcopy(comments[0]))
+    with expected_error(ValueError, match="重複"):
+        opened(duplicate.pkg.save(), "docx")
+    orphan = opened(agreed.pkg.raw, "docx")
+    comments = orphan.review.part("comments")
+    comments.remove(comments[0])
+    with expected_error(ValueError, match="関連先"):
+        opened(orphan.pkg.save(), "docx")
+    unassigned = opened(agreed.pkg.raw, "docx")
+    with expected_error(ValueError, match="対象"):
+        unassigned.review.add_comment("単独の注釈")
+    for kind in ("commentsIds", "commentsExtensible"):
+        unassigned.review.part(kind)
+    unassigned.review.add_comment("公開前の確認", paragraph=unassigned.paragraph(1))
+    ids = unassigned.review.part("commentsIds")
+    metadata = unassigned.review.part("commentsExtensible")
+    assert len(ids) == len(metadata) == 1 and set(ids[0].attrib.values()) & set(metadata[0].attrib.values())
     _, public = project(agreed, None, "1:")
     assert public["sections"][0]["text"] == "出張規程\n出張の5営業日前に申請します。"
 
@@ -176,3 +199,13 @@ def test_office_478_3_compare(client, expected_error):
         with expected_error(ValueError):
             compare(current, other, "*", {}, preview=False)
     assert list(spans("a" * 1300, "b" * 1300)) == [(0, 1300, "b" * 1300)]
+    blank = opened(document([(1, "申請"), (0, "")]), "docx")
+    filled = opened(document([(1, "申請書"), (0, "新規")]), "docx")
+    check = compare(blank, filled, "*", {}, preview=True)
+    compare(blank, filled, "*", {"cells": check["cells"]}, preview=False)
+    compared = opened(blank.pkg.save(), "docx")
+    assert compared.lines == {1: "申請書", 2: "新規"} and len(compared.review.changes) == 2
+    assert list(edit(compared, "reject", "*").lines.values()) == ["申請", ""]
+    other = edit(source(), "hyperlink", 2, "外部", url="https://example.invalid/")
+    mismatch = compare(source(), other, "*", {}, preview=True)
+    assert mismatch["conflicts"] == 1 and "構造" in mismatch["source"]

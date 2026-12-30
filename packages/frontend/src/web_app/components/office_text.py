@@ -112,7 +112,7 @@ def paragraph(button, item, style, add):
 def ruler(group, key, label, add):
     if key not in RULERS:
         return
-    slider = browser.document.createElement("input")
+    slider = add(group, "input")
     slider.setAttribute("aria-label", label + "のルーラー")
     slider.type = "range"
     slider.min = "0"
@@ -120,7 +120,6 @@ def ruler(group, key, label, add):
     slider.step = "3"
     slider.value = "0"
     slider.dataset.ruler = key
-    group.appendChild(slider)
     add(group, "small", "0　　　　　216　　　　　432 pt", "office-ruler")
 
 

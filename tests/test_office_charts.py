@@ -146,7 +146,14 @@ def test_office_467_3_drawing(client, expected_error):
     assert illustrations(p, "表")[1]["anchor"] == "oneCell"
     p = edit(p, "drawing", 2, "", layer="backward")
     assert illustrations(p, "表")[0]["alt"] == "精算額"
-    for data in ("?", "YmFk", b64encode(b"A" * 66).decode()):
+    invalid_images = [
+        b"A" * 66,
+        png()[:16] + b"\x00" * 8 + png()[24:],
+        b"\xff\xd8\xff\xc0\x00\x00" + bytes(18) + b"\xff\xd9",
+        b"\xff\xd8\xff\xc0\x00\x11\x08\xff\xff\xff\xff" + bytes(18) + b"\xff\xd9",
+        b"\xff\xd8\xff\xe0\x00\x18" + bytes(22) + b"\xff\xd9",
+    ]
+    for data in ("?", "YmFk", *(b64encode(value).decode() for value in invalid_images)):
         with expected_error(ValueError, match="画像|画素"):
             edit(opened(p.pkg.raw, "xlsx"), "shape", "A1:C4", data, shape="picture", alt="図")
     with expected_error(ValueError, match="図番号"):

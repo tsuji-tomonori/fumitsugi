@@ -38,7 +38,9 @@ def test_office_download_permissions(client, checked_response):
     app.dependency_overrides[principal] = lambda: ("writer", False)
     with checked_response("denied", path, json=original) as response:
         assert response.json() == {"detail": "原本の取得には文書の管理権限が必要です。"}
-    assert client.post(path, json=original | {"action": "editable"}).status_code == 403
+    assert client.post(path, json=original | {"action": "editable"}).status_code == 403, (
+        "[office-original] 他の編集者へ全体を取得させない"
+    )
     app.dependency_overrides[principal] = lambda: ("owner", False)
     source = client.post(path, json=original).json()
     assert base64.b64decode(source["file"]["data"]) == blank("docx")
@@ -65,7 +67,9 @@ def test_office_download_permissions(client, checked_response):
     public = client.post(path, json=distribution)
     assert public.status_code == 200
     assert public.json()["file"]["name"] == "配布用.docx"
-    assert client.post(path, json=distribution | {"revision": "f" * 32}).status_code == 404
+    assert client.post(path, json=distribution | {"revision": "f" * 32}).status_code == 404, (
+        "[office-version] 指定した公開版以外は配布しない"
+    )
 
 
 def test_office_456_3_failed_import(client):

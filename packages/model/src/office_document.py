@@ -79,15 +79,6 @@ def enabled(node, ns):
     return node is not None and node.get(q(ns, "val"), "1") not in {"false", "off", "0"}
 
 
-def first(parent, tag):
-    ns = xml.QName(parent).namespace
-    node = parent.find(q(ns, tag))
-    if node is None:
-        node = xml.Element(q(ns, tag))
-        parent.insert(0, node)
-    return node
-
-
 def run_text(run):
     return "".join(n.text or "" for n in run.iterchildren("{*}t"))
 

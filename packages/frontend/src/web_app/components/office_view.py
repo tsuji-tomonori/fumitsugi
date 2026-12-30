@@ -281,18 +281,18 @@ def parameters(op):
         group = add(panel, "div")
         add(group, "label", spec["label"]).htmlFor = identifier
         if spec["choices"]:
-            field = browser.document.createElement("select")
+            field = add(group, "select")
             for key, label in spec["choices"].items():
                 option(field, key, label)
         else:
-            field = browser.document.createElement(
-                "textarea" if spec["key"] == "list" and value("operation") == "addControl" else "input"
-            )
+            if spec["key"] == "list" and value("operation") == "addControl":
+                field = add(group, "textarea")
+            else:
+                field = add(group, "input")
             field.placeholder = spec["sample"]
             field.maxLength = 8192
         field.id = identifier
         field.dataset.option = spec["key"]
-        group.appendChild(field)
         if value("operation") == "paragraphFormat":
             office_text.ruler(group, spec["key"], spec["label"], add)
     node("target-label").textContent = op["target"]

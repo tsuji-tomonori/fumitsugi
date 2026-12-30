@@ -13,6 +13,7 @@ from packages.model.src.office_pdf import render
 from packages.model.src.office_print import preview
 from packages.model.src.office_workspace import book_analysis, opened
 from tests.office_fixtures import Client, edit, notes_book, print_book, roundtrip, travel
+from tests.office_workbooks import grouped
 
 
 def test_office_468_1_page_setup(client, expected_error):
@@ -116,6 +117,14 @@ def text_of(page):
 
 def test_office_468_3_print_pdf(client, expected_error):
     """A4縦2ページと横1ページのプレビューとPDFで、改ページ・繰り返し見出し・全明細を確認し、権限を再確認して公開部分だけを取得できる。"""
+    schedule = opened(grouped(), "xlsx")
+    with expected_error(ValueError, match="再計算"):
+        preview(schedule, "明細", "A1:C4")
+    schedule = edit(schedule, "recalculate", "-")
+    header = preview(schedule, "明細", "A1:C4")["pages"][0]["lines"]
+    assert header[1][0] - header[0][0] == 18 * 5.25
+    with expected_error(ValueError, match="印刷範囲"):
+        preview(schedule, "明細", "I1:I3")
     p = print_book()
     for sheet, n in (("縦", 2), ("横", 1)):
         plan = preview(p, sheet, "-")

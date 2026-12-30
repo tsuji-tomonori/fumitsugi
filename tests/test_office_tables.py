@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 
 from packages.model.src.office_create import workbook
 from packages.model.src.office_workspace import book_analysis, opened
-from tests.office_fixtures import Client, edit, export, roundtrip, sales_row, table_sample, travel
+from tests.office_fixtures import Client, edit, export, modify, roundtrip, sales_row, table_sample, travel
 
 
 def small(data):
@@ -112,6 +112,16 @@ def test_office_465_2_filters(client, expected_error):
     clear = edit(sales, "filter", "Travel", filter="clear")
     assert clear.hidden == {("明細", 3)} and not clear.filtered
     assert matrix(clear, "G1:G2") == [[6500], [3500]]
+    mixed = small([["年", "金額"], ["未記入", 0], [45400, 2], [45401, 3]])
+    selected = edit(mixed, "filter", "A1:B6", "2024", filter="date", column=1)
+    assert selected.filtered == {("表", 2), ("表", 5), ("表", 6)}
+    assert matrix(selected, "B2:B6") == [[2], [3]]
+    top = edit(small([["金額"], [5], [60], [20], [80]]), "filter", "A1:A5", 2, filter="top")
+    sheet = "xl/worksheets/sheet1.xml"
+    percent = modify(top.pkg.raw, sheet, b'val="2"', b'percent="1" val="50"')
+    assert opened(percent, "xlsx").filtered == {("表", 2), ("表", 4)}
+    unsupported = opened(modify(percent, sheet, b"top10", b"dynamicFilter"), "xlsx")
+    assert unsupported.pkg.unknown and any("抽出条件" in r["reason"] for r in unsupported.pkg.findings)
     grid = [["月", "値", "備考"], [45292, 10, "甲"], [45323, 40, None], [45351, 20, "乙"], [45352, 15, "甲"]]
     for mode, idx, value, wanted in (
         ("date", 1, "2024-02", [40, 20]),
