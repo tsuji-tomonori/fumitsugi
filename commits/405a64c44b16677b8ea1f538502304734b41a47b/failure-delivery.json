@@ -1,0 +1,29 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "405a64c44b16677b8ea1f538502304734b41a47b",
+    "run": "52724018785",
+    "pr": "",
+    "event": "push"
+  },
+  "attempt": 1,
+  "scope": "synthetic Moto SNS/SQS/StepFunctions; actual AWS and email delivery not evaluated",
+  "template_sha256": "cc1360c7f9db7ad9826964a40c69e07d5ca3686da7b8fd728248d6d63fbf975d",
+  "measurements": {
+    "filter_selected": [
+      1,
+      2,
+      3
+    ],
+    "execution_statuses": [
+      "SUCCEEDED"
+    ],
+    "queue_messages": 1,
+    "duplicates": 0,
+    "topic_bound": true,
+    "subject_matches": true,
+    "correlation_present": true,
+    "private_body_present": false,
+    "log_link_present": true
+  }
+}

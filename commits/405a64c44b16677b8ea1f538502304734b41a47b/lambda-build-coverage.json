@@ -1,0 +1,1982 @@
+{
+  "source": "405a64c44b16677b8ea1f538502304734b41a47b",
+  "inputs": {
+    "packages/agent/src/candidates.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "c3a220caf0f94de79581f921493caea99d5097fe4536d96174abb34eac6ea623"
+    },
+    "packages/agent/src/embeddings.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "ca38358ca819ab5773be91dc0cf2df283f3deaa6c729efe3fff27c473527f39e"
+    },
+    "packages/agent/src/retrieval.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "619ef7c1df67f2c6f33943415d8d2d6f5b5677579e2ab79b5672e0384aba4b0f"
+    },
+    "packages/agent/src/semantic.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "730bc571c9530ff5773422eb9f67dd2044013870e9205a3c1d02bb13033c7ad4"
+    },
+    "packages/backend/src/activity.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8785b4e3dd64361e9c768be3cd3c110ee87c88a19376b2ca685d5fda166e7f57"
+    },
+    "packages/backend/src/api.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "dd4a77f8631aa61e43c5a16da7bc61c210cce68d0877cb8410cb6cfabf6474e3"
+    },
+    "packages/backend/src/apis/announcements.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "85acc3739f32c0f3dbdfc66c208ba7d6629f63fcb1f9c92a1c0545913729f153"
+    },
+    "packages/backend/src/apis/approvals.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "201f2dc56030431e5dee8dd064bda4c55293bfcd1fe123e101771a63d693c6bb"
+    },
+    "packages/backend/src/apis/documents.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f51b66747eeae45625170a6d311063f32c1e6d3215c9ee5a1823ba394c013d1d"
+    },
+    "packages/backend/src/apis/inquiries.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b445553f55000dd0313a322a3e37daacc2990aadc45b38406ee0377d0c95e0ae"
+    },
+    "packages/backend/src/apis/knowledge.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "835e5f0c3906db5a34435e48e8bc94b622a10cef90cfc9b2b0ba6c82d2edcae1"
+    },
+    "packages/backend/src/apis/organizations.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "c66ab47fca744930c6e9457bd89ae8afb3f7aa681a074c51bf6ea81791b4a28c"
+    },
+    "packages/backend/src/apis/profiles.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "9f06831555646ac1f93720e1c64aebabd90fafce5ceff46a8b20e8c13ea5b396"
+    },
+    "packages/backend/src/apis/publication.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b8dc8184788fbba90cc47a481cc3c0ce0224641d3632540b6a1a569bbc9b8691"
+    },
+    "packages/backend/src/apis/regulations.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e36bf8b6a0a7fa822675acdb8359ae0e3af2c3f0dbcf54f0510b2437b9e839f4"
+    },
+    "packages/backend/src/apis/reports.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "054885e15e7752efb628f70e4257144a6c6fc59f65482585843116a52fa0dfb9"
+    },
+    "packages/backend/src/approval_graph.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "a032c6ef548b0ddb7ee936f5077a584faf1b722c539016c36140c2ed01a01e13"
+    },
+    "packages/backend/src/authentication.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f709775c8d90e5b9eb94bebc151da7f829c587fabe5d3cc9f9cf5dacbd33f1f9"
+    },
+    "packages/backend/src/browser_session.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f2a3d08c3ff2a9556e4d600361cbfda381feedce36927d82162869ffc70a8ace"
+    },
+    "packages/backend/src/catalog.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "80e3589a0960c2953122156d79797416bfa29737965a64bfea194478f0b96ea1"
+    },
+    "packages/backend/src/core/citations.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b049e2913580709c1b4c41cc6da07359ebef64ef7b4d5949b5afbbec3d7dc719"
+    },
+    "packages/backend/src/cover_image.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "d731e944e94f1912ffb4d93d5a1a39e2bc89301f08b59f2510774f94bb817722"
+    },
+    "packages/backend/src/directory.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "ef1ce4de659339c416528e3c2857e290bffd2fc9f6856c2c86c74aacd68cf3d4"
+    },
+    "packages/backend/src/errors.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "922df6ef9050cf94488dfe3f9dc5d9150342014926894636d49375df7de33ddc"
+    },
+    "packages/backend/src/event_log.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2e25c23cb26cf9d1607fa00ee3412e8e7b90d99a7cc102d34563578003fb5c88"
+    },
+    "packages/backend/src/governance.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2f45cc21b66e61cf464feacee071c977a70d0e00ac5af01d6df779f8d4da1a22"
+    },
+    "packages/backend/src/insights.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "a20c4f1f29602179748496deca17547c733d8ca36822ebdaeb565dbba82d0ac4"
+    },
+    "packages/backend/src/messages.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "60b8b04219d1cff5fe6400ad29b7a1429ae3116384c015d0cf09729d65766c63"
+    },
+    "packages/backend/src/native_activation.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "796e471b50248b4ede4f51613ca0f54be42cea25defea716a6f4e1eca4ccd734"
+    },
+    "packages/backend/src/native_evidence.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "d4bb162e588b0ef1f318311d047de12c4b07da8769618e68ee593adcae4bde2b"
+    },
+    "packages/backend/src/native_review.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "cea593b3ac3ca1c662b3df0ce797cfe317e4a65f20a0cd7071c986cb1c14fa99"
+    },
+    "packages/backend/src/office.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "7b21f871d87cf243c7da608522945b4b149ebe12dc6a483bfd94569e4334831c"
+    },
+    "packages/backend/src/office_letters.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b876cfb91b19e63ad708ff9e50b68719920324495da832532f5ae54a7b1b80a6"
+    },
+    "packages/backend/src/office_versions.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2aed21cf8b5d2ce77c6f7359b3c20082c7eabbfb801ac5e5df478334948c705e"
+    },
+    "packages/backend/src/operations.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2cee9924d33a7226159b0a9b937cb12e7331418f0c8df2712d37a68009d9e5d0"
+    },
+    "packages/backend/src/organization_changes.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f810610c7b00e5596b5c158be1f40e08230fbd3e6cb9121303f1d282dc9f4a9f"
+    },
+    "packages/backend/src/outbox.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "62c1463becbb7aff848658e8862f99fcede50e3b28f9c13e39f2a239e33ece22"
+    },
+    "packages/backend/src/publication_review_data.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "67c359d8050cab79f1027d93bcbb23399d12eec1042cee6673b1ae5455fbc88c"
+    },
+    "packages/backend/src/responses/common.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "9b39b553f3b346a44cc394b2bafbfdb089f46a989fd178f97871952e3eb52c8e"
+    },
+    "packages/backend/src/responses/documents.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f8f6293abd0fbee969000f892b94f5d49743af5d054acaa47d26737a23cf3826"
+    },
+    "packages/backend/src/responses/governance.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "c4dde26d2a6fcc3ede41f9f60e79e135e7918b3cef653ed9f03fa9cd24679107"
+    },
+    "packages/backend/src/responses/knowledge.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3936b073ff2b78c5018c72dd7d9a605e2c2d7eed3049f07916894968aa9f9e46"
+    },
+    "packages/backend/src/responses/permissions.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "fb6d7eb0cd5d3cd18586ce22f5b095b87accc61dada26f4bd80ddb7372843d5f"
+    },
+    "packages/backend/src/responses/security.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "29722bca6db5a561febf7d0f9b86cd048d35370b635e84926b06c3c953011bc5"
+    },
+    "packages/backend/src/reviews.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e086c8ded86df8e004e9b05b7bc923796c977e4f9e7fc8f5c6b876fa3f81d69b"
+    },
+    "packages/backend/src/schemas.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "28fd703ef57ca36103a498a4e61ffa3103086c90456b6764a582161cf2d50b5b"
+    },
+    "packages/backend/src/spreadsheet.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "6caa8e9668b9a21b74cbd109c445b1faf96bc8d3241224fe3db192e255e74989"
+    },
+    "packages/backend/src/verification_cleanup.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "c1fce340416df237d86d6d018aeda547d7caab4f8bd6fe5b0b44e93097affefc"
+    },
+    "packages/backend/src/wiki.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "12a47cbc817a820cbd247f9aa0b49c53ffcf90490979cff167875a400891b202"
+    },
+    "packages/backend/src/worker.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8a5091c58e2da00db4c41c7de1c06f2fe13318be3df3d6b510c767b70e645768"
+    },
+    "packages/database/src/objects.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "857e77ad77136637ed8e1db28994d5bc8abaca5ba3c685e65520213bf79f7df0"
+    },
+    "packages/database/src/store.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "1604367ec17500e6d4cf2f4efe0e6119ff54d354b45d20ee297d7b2dc7fb544c"
+    },
+    "packages/model/src/decision.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2f00b52435a0c127d722fc8de41fc97e8aadc1669abcb481e29437131c381143"
+    },
+    "packages/model/src/fonts/NotoSansMath-Regular.ttf": {
+      "extension": ".ttf",
+      "role": "別計測の業務配布物",
+      "sha256": "3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d"
+    },
+    "packages/model/src/fonts/OFL.txt": {
+      "extension": ".txt",
+      "role": "別計測の業務配布物",
+      "sha256": "5b18c06210e575a638ec293b5c824a4e1084a7ec5a3d67098b15dae51d2df24b"
+    },
+    "packages/model/src/office_analysis.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "5d75ca1f848a5e745b769698c0d1a8f467ab426dda85f1b07f98a6cd943d4051"
+    },
+    "packages/model/src/office_arrays.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "68ecba9c18594aec0d95c3af64031194f42bbe175242db296d82b1f5a974e325"
+    },
+    "packages/model/src/office_bibliography.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "769ad98c3d00b2a0cf792f793d75255155277cb6615db50678660767d5fbc3d0"
+    },
+    "packages/model/src/office_book.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "be4caa9c1b42f7d27b9aec395e71cb4b7030b56897d276b90cec3bf65e8fabce"
+    },
+    "packages/model/src/office_catalog.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "4cd70b92810da1c2003a3ed9f9da4eb25d84359a1cfc78c658456dc6ea0b4e08"
+    },
+    "packages/model/src/office_changes.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "7bd0c1d20e18b2bf3184d7c6809105adbea5fab98f9c9c33da59331ddffdcafe"
+    },
+    "packages/model/src/office_chart.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "d69fecfc8ccccf748a5f2a7a39db9ae08858ce3056a72a15405e204c69166cb4"
+    },
+    "packages/model/src/office_chartx.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "70d59eb7d9a78cfc2253bcf9bac9439b172176f43c9ec542da902315cf097fca"
+    },
+    "packages/model/src/office_clipboard.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "ccd5bfbf65d6b78b872a545ae3e54999ce9c27a085bdd78f9043ef4c3f1dc5da"
+    },
+    "packages/model/src/office_comparison.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3e92f7cea77ab6177a6c0e1108781f73afbdb70ab44df7d3d2b2492586a73c41"
+    },
+    "packages/model/src/office_compatibility.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "229121319c902931a0b2eec4efe76bb20124f45e572dbcd67195cfd97b3d1a69"
+    },
+    "packages/model/src/office_create.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b32c14b62c8f7775cc3eebbed3da28e7dd1d733b068ad067d2bd4c426c2ebb4d"
+    },
+    "packages/model/src/office_document.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "22f62e3b649101e0899b6c8b717885503ec8e6034f193850537a2779aa0983bd"
+    },
+    "packages/model/src/office_drawing.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3f57e43ad5cb9588aca9dab85952e877d5c4168ce7394178c2a7ef69e1b447ff"
+    },
+    "packages/model/src/office_elements.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3debc4896ef3b344065fb89fe857d9640ff613715c0b13e412d57fed24b5cea5"
+    },
+    "packages/model/src/office_embedded.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3a133e957e34fa2f623515401eb864d38ae4437a91bc315a7ba8eb6592290233"
+    },
+    "packages/model/src/office_equation.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "6df2880762ac209cf4604a21b9377d77ad26f73e6b1bd3f0408e97e4fff96e1e"
+    },
+    "packages/model/src/office_external.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2addccf512e4f0c99443755352ba239aaf340f6e4636437950be3bdb95ba2963"
+    },
+    "packages/model/src/office_field_update.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "9d6e52e152f3d5f8257a3b1b0d941fbefc7c07024a2cf48d6ed2772f276fe32b"
+    },
+    "packages/model/src/office_fields.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f1727f636cb6b63bcb3346fcc8ae6dfe0257c5fdfb501427e8e849bafd1ba65d"
+    },
+    "packages/model/src/office_filter.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "466929752e7b5e8f5fdb5f6fd229c91d2d9a4e53127de68cb7248ff6f6c38782"
+    },
+    "packages/model/src/office_footnotes.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b253633eeef99192b636f12bd6c2fc2388cfa78cd0e249fe399edab949e37a6d"
+    },
+    "packages/model/src/office_form.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "a598e7a5540143572fad25d230e9b43338247603741706bb160bd5223880bdd2"
+    },
+    "packages/model/src/office_formula.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "7f175e155d5d13764178212ad2aa5403aa293160a736a9b55968ef5917a0f60e"
+    },
+    "packages/model/src/office_functions.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8ab83464658beeced74fd20515ef34f47efbbf32d01d4f7ff1b26ba4ae002052"
+    },
+    "packages/model/src/office_index.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "826ebcfadd5e851c02b91290b44bde9130e6e1c082a3912482aec168e77d792f"
+    },
+    "packages/model/src/office_japanese.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "5a750b40226038289a60b89bd2e84e6a3a29d75eb6c6dca65517a01e19444488"
+    },
+    "packages/model/src/office_local.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "7f5eb917f15eb1c948eadf79d31e6b1e9ff7718228d074760ceb6059c0250deb"
+    },
+    "packages/model/src/office_lookup.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3cd3bfdde03099d263c9424365713e48f9de66176422c13284396f030517aefb"
+    },
+    "packages/model/src/office_markdown.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "4cf3c4ac9278c72ecdf93a3e7b6d4f5346c99a0ebf63b5a0ea9a683da1eba507"
+    },
+    "packages/model/src/office_math_picture.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "ff4349ea26e7ddc4d754e47284be53957fb3f0b20596578c142396f07013d945"
+    },
+    "packages/model/src/office_media.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "49acff8c49a104614d9a50821f770e805bee9c35f6e2b3add76ed8bc1b68752b"
+    },
+    "packages/model/src/office_merge.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2ff7d5b49fe108e3c23cdaa4a055d015ffa53c2baae8c5a73ed4637bc4ee77b9"
+    },
+    "packages/model/src/office_notes.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "426c33a42c3b6db4a74ec271a362708a81959215afbb036c1978cd60e1809b30"
+    },
+    "packages/model/src/office_opc.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "aa11f1b81cddc68b8d6c9ab1b68cb9d318e9657c8d8de04f4840a56e60898e9a"
+    },
+    "packages/model/src/office_outline.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "25a471f2fee0241d625213021e387e7b7e972efee521c1bdbad00a41e689ed0e"
+    },
+    "packages/model/src/office_package.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "4264a0c35f8b9af4d62acb55e50332a9599ffbd6f13b0cf0208e69b1ba728dc1"
+    },
+    "packages/model/src/office_paper.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e36ae16041b82f1cd0e43422f5e6c7b3e9f191d56e10f4afad51f0c38d488d38"
+    },
+    "packages/model/src/office_paste.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e85968fd49fd3e98852028d81873d22cf9aeb5cdd9894487018fcaa0a2e2d6ac"
+    },
+    "packages/model/src/office_pdf.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "24016754fc58eb7b44db4769306ae475e919aa4d5f244f4fd14de7cb165acca8"
+    },
+    "packages/model/src/office_pdf_page.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e0e119dd5f4d6e8c22d04d17da1370841ca44766a808a339e1f9479ecfe6ef39"
+    },
+    "packages/model/src/office_pivot.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "a2e8430f4c8e6c3399f547922bbf2a24dd495fc1304bb343debe024578a664ee"
+    },
+    "packages/model/src/office_pivot_fields.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "ba90ec38028dcbc094e577f39e28ba2856878415dd6f8a19b6a93c1086110e78"
+    },
+    "packages/model/src/office_print.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "11624bb7e22768bd92660770ecd4c38fc420ff905e923bee7141c8f337e90829"
+    },
+    "packages/model/src/office_proof.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "b3501318e51208ffbc92298b4e547a8590dd677539023a962c6bb174342336e5"
+    },
+    "packages/model/src/office_protection.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "495ca454a4ade49d5f8c8714749047598498bc60a3d950ef860e320410b104b0"
+    },
+    "packages/model/src/office_raster.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "070116ae70f2798a06c5ee29b4b83d4a2f4c6440d088c1224679ab9725f7069b"
+    },
+    "packages/model/src/office_recipients.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e426890ff8b37383438ff64f5988492d4e2739f553649379f29150833f9a48e5"
+    },
+    "packages/model/src/office_references.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "36389a080a2c4a829da7914bf449a99b445f86cbcfa2500af5fa7c148de8ce80"
+    },
+    "packages/model/src/office_review.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "bcf2598eb43b2edf08a24ae7e468ed90012b56e0287d1f20524565241a35d40a"
+    },
+    "packages/model/src/office_rules.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8003475c80f89f0626d0014fa08a62df4ee1e60c5cfe40675aef7e58f995b85a"
+    },
+    "packages/model/src/office_search.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "52522778206ebbabb14c43349fe8cd53fe75ed075a7dce21ff4623168e327816"
+    },
+    "packages/model/src/office_sections.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "96f9e233e38da02c62ce23757b95d9ce2a5f8b6358f36f83f48309502e11de01"
+    },
+    "packages/model/src/office_sensitivity.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "54d9a0467888d852efe723d7b959088f21a3fd04590cd02c535ae645fda4745a"
+    },
+    "packages/model/src/office_shapes.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "f0a380443f927e2e6dc11c6a9cc87f7bfaa03522f1e4d9bb3c8a4f93d0724fb1"
+    },
+    "packages/model/src/office_sheet.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "4d060a4220d98e421fca2b3ad79f8ed3bc66a3160c53f6498ea2cd01c021b09c"
+    },
+    "packages/model/src/office_slicer.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8b46c6086b0ece97a8806f79ecd8f77c18304e9f86a972fff8882abd3b9d0bd9"
+    },
+    "packages/model/src/office_sources.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2d8ca20d0a3832251a8f6e9790e05ca632dba7e3a75d8431ee99d1f990f3a688"
+    },
+    "packages/model/src/office_styles.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "8530e24005ade568dd8ffbbc0204dd49d253b15e5f437809bd4bd8e35d358839"
+    },
+    "packages/model/src/office_table_paper.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "1c5ab889a545b0f2fbdd9237d1dd40f7ae03f2319f6521eea5f845ec975ce713"
+    },
+    "packages/model/src/office_table_style.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "96ba77b4116ed8d970ad653edeb925677e2c049221d80d237c5fce8d81c11a51"
+    },
+    "packages/model/src/office_table_text.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "d7bec5e5a34e0f95ee1597b410870ce86de8fc86441dd7696f66c59c97e7e123"
+    },
+    "packages/model/src/office_tables.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3ef67e81ff2b42cbc59513302de21603f4dec287d42da3881b3f195431d24e55"
+    },
+    "packages/model/src/office_template.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "a87045af00a7fe7433b473c41e33ea1365bc87e2d3c8381dc0eedeb8b0a8356d"
+    },
+    "packages/model/src/office_tracking.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "40089098e34997bab93501f27f03c4781e1380d9e4c074bc3c4fbbb48a1ecfd7"
+    },
+    "packages/model/src/office_typography.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "269d5407c907e21896a185936d80454f5bca45cc66c2af4fb479123999a9c934"
+    },
+    "packages/model/src/office_word.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "00895d505d7da9de5ad947b3b7b228384bd8c48ca1103dbadd57055c9ff74e16"
+    },
+    "packages/model/src/office_word_catalog.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "777b13959bf33d472e178183c247f26c55a95b4e720e660f5e2de9ca64a25593"
+    },
+    "packages/model/src/office_word_chart.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "1c9a55a22fe1a821ea48dae3430e50ee216dfb25581d25bcf625b638a309be4d"
+    },
+    "packages/model/src/office_word_paste.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "1411dd137416dc40c45282ca7b855e58838c0e9ee0527c2436cae92cdd0f512f"
+    },
+    "packages/model/src/office_word_table.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "50c77c048c1fc8554bb2f9abed04c253e66054027505fc05e497c2842557cc52"
+    },
+    "packages/model/src/office_workspace.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "80e7cf71fb4bb11c5f81533c5c27339326c3ac333005440dab8bd47e58373d74"
+    },
+    "packages/model/src/spreadsheet_chart.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "007b6f1d262d292fa7abd1aef7e27eba636ded72798a299d530110dabceb0dc3"
+    },
+    "packages/model/src/spreadsheet_data_table.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "60dde39388acd8c5fad1c8b2a7d32f6b797736eeb61128432a8ab8ac248a2bce"
+    },
+    "packages/model/src/spreadsheet_display.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e9103f2db8692b19f5eea2af20fd72e2fd1e9e5198b3662b7140f320fbd48e1f"
+    },
+    "packages/model/src/spreadsheet_export.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "569c45a33fa1162ec7bd34954344d1a818c6e1a9eb9eb8088ded2b8a2e06e624"
+    },
+    "packages/model/src/spreadsheet_formula.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "fd37fa1023d13574ba0bfa1e7a8109d5415aed0885cb03a0dd36cd6f89b61293"
+    },
+    "packages/model/src/spreadsheet_functions.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "9b27d6d935f7d451598082bfcd338b6e93426f9790c4d5f13514a2eccfaa1380"
+    },
+    "packages/model/src/spreadsheet_import.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "3ae2e67701ba9f9f0aa6f0a9126f09168727da32c2aa468d3f99e6da29523c12"
+    },
+    "packages/model/src/spreadsheet_layout.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "2f5ec3b1079a72981faeaea20953610f2d000ea650f54d161091435991aa13d7"
+    },
+    "packages/model/src/spreadsheet_limits.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "1e01c71faf0233fae850a4e95901ad64ea41010f8d7ebdd083f02b39a2482e4f"
+    },
+    "packages/model/src/spreadsheet_pivot.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "e77a0bb90d17b7f913031fd67822a0b226e23eb6c3fc3a63ffe26727b497aa1d"
+    },
+    "packages/model/src/spreadsheet_rules.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "dd27c026b92f0e1dfd1946873c7e4c111a9c69d98e52c57d46a83646ba24a736"
+    },
+    "packages/model/src/spreadsheet_workbook.py": {
+      "extension": ".py",
+      "role": "別計測の業務配布物",
+      "sha256": "667819cdddd2fb0914de12397550b09bb765be58873947a91a3e4ebe6a3293cb"
+    },
+    "packages/tools/build_lambda.py": {
+      "extension": ".py",
+      "role": "測定",
+      "sha256": "ef5db0cd67810407bc02c682f4c458d071257ad2a7d7d812689bc9d8443bbdbb"
+    },
+    "pyproject.toml": {
+      "extension": ".toml",
+      "role": "ビルド設定・依存ロック",
+      "sha256": "839034aeb6e7cae4c3104e7f5886b36f6c036ddcf8fd303625eb059c8ff79f1a"
+    },
+    "uv.lock": {
+      "extension": ".lock",
+      "role": "ビルド設定・依存ロック",
+      "sha256": "d279541cff294649af951e8ba55fe25ce734ef5ed2e9a0aa8fbae259fbd8d8aa"
+    }
+  },
+  "exclusions": {
+    "runtime": "同梱する業務コードは各パッケージの測定範囲。生成コードの分母に混ぜない。",
+    "config": "TOMLとロックはGit・配布版を照合する入力。実行されるPython行ではない。",
+    "dependency": "外部wheel・ネイティブライブラリ・CAは固定ロックで取得する依存物。Gitの自筆Pythonではない。",
+    "other": "別のCDK、エンコーダー、ブラウザー、AWS本番はこの配布生成と別の測定範囲。"
+  },
+  "unit": {
+    "cases": [
+      "test_lambda_sources",
+      "test_dsql_layer"
+    ],
+    "coverage": {
+      "line": {
+        "covered": 55,
+        "total": 55,
+        "minimum": 90,
+        "passed": true,
+        "missing": []
+      },
+      "branch": {
+        "covered": 22,
+        "total": 22,
+        "minimum": 85,
+        "passed": true,
+        "missing": []
+      }
+    },
+    "details": {
+      "meta": {
+        "format": 3,
+        "version": "7.17.4",
+        "timestamp": "2026-12-30T10:09:42.053918",
+        "branch_coverage": true,
+        "show_contexts": false
+      },
+      "files": {
+        "packages/tools/build_lambda.py": {
+          "executed_lines": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            30,
+            31,
+            32,
+            33,
+            34,
+            39,
+            40,
+            41,
+            42,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83
+          ],
+          "summary": {
+            "covered_lines": 55,
+            "num_statements": 55,
+            "percent_covered": 100.0,
+            "percent_covered_display": "100",
+            "missing_lines": 0,
+            "excluded_lines": 0,
+            "percent_statements_covered": 100.0,
+            "percent_statements_covered_display": "100",
+            "num_branches": 22,
+            "num_partial_branches": 0,
+            "covered_branches": 22,
+            "missing_branches": 0,
+            "percent_branches_covered": 100.0,
+            "percent_branches_covered_display": "100"
+          },
+          "missing_lines": [],
+          "excluded_lines": [],
+          "executed_branches": [
+            [
+              13,
+              14
+            ],
+            [
+              13,
+              16
+            ],
+            [
+              14,
+              13
+            ],
+            [
+              14,
+              15
+            ],
+            [
+              18,
+              19
+            ],
+            [
+              18,
+              26
+            ],
+            [
+              19,
+              18
+            ],
+            [
+              19,
+              20
+            ],
+            [
+              20,
+              21
+            ],
+            [
+              20,
+              22
+            ],
+            [
+              26,
+              -11
+            ],
+            [
+              26,
+              27
+            ],
+            [
+              63,
+              64
+            ],
+            [
+              63,
+              66
+            ],
+            [
+              66,
+              67
+            ],
+            [
+              66,
+              68
+            ],
+            [
+              72,
+              -1
+            ],
+            [
+              72,
+              73
+            ],
+            [
+              77,
+              -1
+            ],
+            [
+              77,
+              78
+            ],
+            [
+              81,
+              82
+            ],
+            [
+              81,
+              83
+            ]
+          ],
+          "missing_branches": [],
+          "functions": {
+            "database_layer": {
+              "executed_lines": [
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27
+              ],
+              "summary": {
+                "covered_lines": 16,
+                "num_statements": 16,
+                "percent_covered": 100.0,
+                "percent_covered_display": "100",
+                "missing_lines": 0,
+                "excluded_lines": 0,
+                "percent_statements_covered": 100.0,
+                "percent_statements_covered_display": "100",
+                "num_branches": 12,
+                "num_partial_branches": 0,
+                "covered_branches": 12,
+                "missing_branches": 0,
+                "percent_branches_covered": 100.0,
+                "percent_branches_covered_display": "100"
+              },
+              "missing_lines": [],
+              "excluded_lines": [],
+              "start_line": 11,
+              "executed_branches": [
+                [
+                  13,
+                  14
+                ],
+                [
+                  13,
+                  16
+                ],
+                [
+                  14,
+                  13
+                ],
+                [
+                  14,
+                  15
+                ],
+                [
+                  18,
+                  19
+                ],
+                [
+                  18,
+                  26
+                ],
+                [
+                  19,
+                  18
+                ],
+                [
+                  19,
+                  20
+                ],
+                [
+                  20,
+                  21
+                ],
+                [
+                  20,
+                  22
+                ],
+                [
+                  26,
+                  -11
+                ],
+                [
+                  26,
+                  27
+                ]
+              ],
+              "missing_branches": []
+            },
+            "build": {
+              "executed_lines": [
+                31,
+                32,
+                33,
+                34,
+                39,
+                40,
+                41,
+                42,
+                61,
+                62,
+                63,
+                64,
+                65,
+                66,
+                67,
+                68,
+                69
+              ],
+              "summary": {
+                "covered_lines": 17,
+                "num_statements": 17,
+                "percent_covered": 100.0,
+                "percent_covered_display": "100",
+                "missing_lines": 0,
+                "excluded_lines": 0,
+                "percent_statements_covered": 100.0,
+                "percent_statements_covered_display": "100",
+                "num_branches": 4,
+                "num_partial_branches": 0,
+                "covered_branches": 4,
+                "missing_branches": 0,
+                "percent_branches_covered": 100.0,
+                "percent_branches_covered_display": "100"
+              },
+              "missing_lines": [],
+              "excluded_lines": [],
+              "start_line": 30,
+              "executed_branches": [
+                [
+                  63,
+                  64
+                ],
+                [
+                  63,
+                  66
+                ],
+                [
+                  66,
+                  67
+                ],
+                [
+                  66,
+                  68
+                ]
+              ],
+              "missing_branches": []
+            },
+            "": {
+              "executed_lines": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                11,
+                30,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                82,
+                83
+              ],
+              "summary": {
+                "covered_lines": 22,
+                "num_statements": 22,
+                "percent_covered": 100.0,
+                "percent_covered_display": "100",
+                "missing_lines": 0,
+                "excluded_lines": 0,
+                "percent_statements_covered": 100.0,
+                "percent_statements_covered_display": "100",
+                "num_branches": 6,
+                "num_partial_branches": 0,
+                "covered_branches": 6,
+                "missing_branches": 0,
+                "percent_branches_covered": 100.0,
+                "percent_branches_covered_display": "100"
+              },
+              "missing_lines": [],
+              "excluded_lines": [],
+              "start_line": 1,
+              "executed_branches": [
+                [
+                  72,
+                  -1
+                ],
+                [
+                  72,
+                  73
+                ],
+                [
+                  77,
+                  -1
+                ],
+                [
+                  77,
+                  78
+                ],
+                [
+                  81,
+                  82
+                ],
+                [
+                  81,
+                  83
+                ]
+              ],
+              "missing_branches": []
+            }
+          },
+          "classes": {
+            "": {
+              "executed_lines": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                30,
+                31,
+                32,
+                33,
+                34,
+                39,
+                40,
+                41,
+                42,
+                61,
+                62,
+                63,
+                64,
+                65,
+                66,
+                67,
+                68,
+                69,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                82,
+                83
+              ],
+              "summary": {
+                "covered_lines": 55,
+                "num_statements": 55,
+                "percent_covered": 100.0,
+                "percent_covered_display": "100",
+                "missing_lines": 0,
+                "excluded_lines": 0,
+                "percent_statements_covered": 100.0,
+                "percent_statements_covered_display": "100",
+                "num_branches": 22,
+                "num_partial_branches": 0,
+                "covered_branches": 22,
+                "missing_branches": 0,
+                "percent_branches_covered": 100.0,
+                "percent_branches_covered_display": "100"
+              },
+              "missing_lines": [],
+              "excluded_lines": [],
+              "start_line": 1,
+              "executed_branches": [
+                [
+                  13,
+                  14
+                ],
+                [
+                  13,
+                  16
+                ],
+                [
+                  14,
+                  13
+                ],
+                [
+                  14,
+                  15
+                ],
+                [
+                  18,
+                  19
+                ],
+                [
+                  18,
+                  26
+                ],
+                [
+                  19,
+                  18
+                ],
+                [
+                  19,
+                  20
+                ],
+                [
+                  20,
+                  21
+                ],
+                [
+                  20,
+                  22
+                ],
+                [
+                  26,
+                  -11
+                ],
+                [
+                  26,
+                  27
+                ],
+                [
+                  63,
+                  64
+                ],
+                [
+                  63,
+                  66
+                ],
+                [
+                  66,
+                  67
+                ],
+                [
+                  66,
+                  68
+                ],
+                [
+                  72,
+                  -1
+                ],
+                [
+                  72,
+                  73
+                ],
+                [
+                  77,
+                  -1
+                ],
+                [
+                  77,
+                  78
+                ],
+                [
+                  81,
+                  82
+                ],
+                [
+                  81,
+                  83
+                ]
+              ],
+              "missing_branches": []
+            }
+          }
+        }
+      },
+      "totals": {
+        "covered_lines": 55,
+        "num_statements": 55,
+        "percent_covered": 100.0,
+        "percent_covered_display": "100",
+        "missing_lines": 0,
+        "excluded_lines": 0,
+        "percent_statements_covered": 100.0,
+        "percent_statements_covered_display": "100",
+        "num_branches": 22,
+        "num_partial_branches": 0,
+        "covered_branches": 22,
+        "missing_branches": 0,
+        "percent_branches_covered": 100.0,
+        "percent_branches_covered_display": "100"
+      }
+    }
+  },
+  "build": {
+    "entries": [
+      "python -m packages.tools.build_lambda",
+      "python -m packages.tools.build_lambda --check-rebuild"
+    ],
+    "coverage": {
+      "line": {
+        "covered": 53,
+        "total": 55,
+        "minimum": 90,
+        "passed": true,
+        "missing": [
+          15,
+          82
+        ]
+      },
+      "branch": {
+        "covered": 19,
+        "total": 22,
+        "minimum": 85,
+        "passed": true,
+        "missing": [
+          [
+            14,
+            15
+          ],
+          [
+            72,
+            -1
+          ],
+          [
+            81,
+            82
+          ]
+        ]
+      }
+    },
+    "details": {
+      "meta": {
+        "format": 3,
+        "version": "7.17.4",
+        "timestamp": "2026-12-30T10:09:49.374901",
+        "branch_coverage": true,
+        "show_contexts": false
+      },
+      "files": {
+        "packages/tools/build_lambda.py": {
+          "executed_lines": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            11,
+            12,
+            13,
+            14,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            30,
+            31,
+            32,
+            33,
+            34,
+            39,
+            40,
+            41,
+            42,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            83
+          ],
+          "summary": {
+            "covered_lines": 53,
+            "num_statements": 55,
+            "percent_covered": 93.50649350649351,
+            "percent_covered_display": "94",
+            "missing_lines": 2,
+            "excluded_lines": 0,
+            "percent_statements_covered": 96.36363636363636,
+            "percent_statements_covered_display": "96",
+            "num_branches": 22,
+            "num_partial_branches": 3,
+            "covered_branches": 19,
+            "missing_branches": 3,
+            "percent_branches_covered": 86.36363636363636,
+            "percent_branches_covered_display": "86"
+          },
+          "missing_lines": [
+            15,
+            82
+          ],
+          "excluded_lines": [],
+          "executed_branches": [
+            [
+              13,
+              14
+            ],
+            [
+              13,
+              16
+            ],
+            [
+              14,
+              13
+            ],
+            [
+              18,
+              19
+            ],
+            [
+              18,
+              26
+            ],
+            [
+              19,
+              18
+            ],
+            [
+              19,
+              20
+            ],
+            [
+              20,
+              21
+            ],
+            [
+              20,
+              22
+            ],
+            [
+              26,
+              -11
+            ],
+            [
+              26,
+              27
+            ],
+            [
+              63,
+              64
+            ],
+            [
+              63,
+              66
+            ],
+            [
+              66,
+              67
+            ],
+            [
+              66,
+              68
+            ],
+            [
+              72,
+              73
+            ],
+            [
+              77,
+              -1
+            ],
+            [
+              77,
+              78
+            ],
+            [
+              81,
+              83
+            ]
+          ],
+          "missing_branches": [
+            [
+              14,
+              15
+            ],
+            [
+              72,
+              -1
+            ],
+            [
+              81,
+              82
+            ]
+          ],
+          "functions": {
+            "database_layer": {
+              "executed_lines": [
+                12,
+                13,
+                14,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27
+              ],
+              "summary": {
+                "covered_lines": 15,
+                "num_statements": 16,
+                "percent_covered": 92.85714285714286,
+                "percent_covered_display": "93",
+                "missing_lines": 1,
+                "excluded_lines": 0,
+                "percent_statements_covered": 93.75,
+                "percent_statements_covered_display": "94",
+                "num_branches": 12,
+                "num_partial_branches": 1,
+                "covered_branches": 11,
+                "missing_branches": 1,
+                "percent_branches_covered": 91.66666666666667,
+                "percent_branches_covered_display": "92"
+              },
+              "missing_lines": [
+                15
+              ],
+              "excluded_lines": [],
+              "start_line": 11,
+              "executed_branches": [
+                [
+                  13,
+                  14
+                ],
+                [
+                  13,
+                  16
+                ],
+                [
+                  14,
+                  13
+                ],
+                [
+                  18,
+                  19
+                ],
+                [
+                  18,
+                  26
+                ],
+                [
+                  19,
+                  18
+                ],
+                [
+                  19,
+                  20
+                ],
+                [
+                  20,
+                  21
+                ],
+                [
+                  20,
+                  22
+                ],
+                [
+                  26,
+                  -11
+                ],
+                [
+                  26,
+                  27
+                ]
+              ],
+              "missing_branches": [
+                [
+                  14,
+                  15
+                ]
+              ]
+            },
+            "build": {
+              "executed_lines": [
+                31,
+                32,
+                33,
+                34,
+                39,
+                40,
+                41,
+                42,
+                61,
+                62,
+                63,
+                64,
+                65,
+                66,
+                67,
+                68,
+                69
+              ],
+              "summary": {
+                "covered_lines": 17,
+                "num_statements": 17,
+                "percent_covered": 100.0,
+                "percent_covered_display": "100",
+                "missing_lines": 0,
+                "excluded_lines": 0,
+                "percent_statements_covered": 100.0,
+                "percent_statements_covered_display": "100",
+                "num_branches": 4,
+                "num_partial_branches": 0,
+                "covered_branches": 4,
+                "missing_branches": 0,
+                "percent_branches_covered": 100.0,
+                "percent_branches_covered_display": "100"
+              },
+              "missing_lines": [],
+              "excluded_lines": [],
+              "start_line": 30,
+              "executed_branches": [
+                [
+                  63,
+                  64
+                ],
+                [
+                  63,
+                  66
+                ],
+                [
+                  66,
+                  67
+                ],
+                [
+                  66,
+                  68
+                ]
+              ],
+              "missing_branches": []
+            },
+            "": {
+              "executed_lines": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                11,
+                30,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                83
+              ],
+              "summary": {
+                "covered_lines": 21,
+                "num_statements": 22,
+                "percent_covered": 89.28571428571429,
+                "percent_covered_display": "89",
+                "missing_lines": 1,
+                "excluded_lines": 0,
+                "percent_statements_covered": 95.45454545454545,
+                "percent_statements_covered_display": "95",
+                "num_branches": 6,
+                "num_partial_branches": 2,
+                "covered_branches": 4,
+                "missing_branches": 2,
+                "percent_branches_covered": 66.66666666666667,
+                "percent_branches_covered_display": "67"
+              },
+              "missing_lines": [
+                82
+              ],
+              "excluded_lines": [],
+              "start_line": 1,
+              "executed_branches": [
+                [
+                  72,
+                  73
+                ],
+                [
+                  77,
+                  -1
+                ],
+                [
+                  77,
+                  78
+                ],
+                [
+                  81,
+                  83
+                ]
+              ],
+              "missing_branches": [
+                [
+                  72,
+                  -1
+                ],
+                [
+                  81,
+                  82
+                ]
+              ]
+            }
+          },
+          "classes": {
+            "": {
+              "executed_lines": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                11,
+                12,
+                13,
+                14,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                30,
+                31,
+                32,
+                33,
+                34,
+                39,
+                40,
+                41,
+                42,
+                61,
+                62,
+                63,
+                64,
+                65,
+                66,
+                67,
+                68,
+                69,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                83
+              ],
+              "summary": {
+                "covered_lines": 53,
+                "num_statements": 55,
+                "percent_covered": 93.50649350649351,
+                "percent_covered_display": "94",
+                "missing_lines": 2,
+                "excluded_lines": 0,
+                "percent_statements_covered": 96.36363636363636,
+                "percent_statements_covered_display": "96",
+                "num_branches": 22,
+                "num_partial_branches": 3,
+                "covered_branches": 19,
+                "missing_branches": 3,
+                "percent_branches_covered": 86.36363636363636,
+                "percent_branches_covered_display": "86"
+              },
+              "missing_lines": [
+                15,
+                82
+              ],
+              "excluded_lines": [],
+              "start_line": 1,
+              "executed_branches": [
+                [
+                  13,
+                  14
+                ],
+                [
+                  13,
+                  16
+                ],
+                [
+                  14,
+                  13
+                ],
+                [
+                  18,
+                  19
+                ],
+                [
+                  18,
+                  26
+                ],
+                [
+                  19,
+                  18
+                ],
+                [
+                  19,
+                  20
+                ],
+                [
+                  20,
+                  21
+                ],
+                [
+                  20,
+                  22
+                ],
+                [
+                  26,
+                  -11
+                ],
+                [
+                  26,
+                  27
+                ],
+                [
+                  63,
+                  64
+                ],
+                [
+                  63,
+                  66
+                ],
+                [
+                  66,
+                  67
+                ],
+                [
+                  66,
+                  68
+                ],
+                [
+                  72,
+                  73
+                ],
+                [
+                  77,
+                  -1
+                ],
+                [
+                  77,
+                  78
+                ],
+                [
+                  81,
+                  83
+                ]
+              ],
+              "missing_branches": [
+                [
+                  14,
+                  15
+                ],
+                [
+                  72,
+                  -1
+                ],
+                [
+                  81,
+                  82
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "totals": {
+        "covered_lines": 53,
+        "num_statements": 55,
+        "percent_covered": 93.50649350649351,
+        "percent_covered_display": "94",
+        "missing_lines": 2,
+        "excluded_lines": 0,
+        "percent_statements_covered": 96.36363636363636,
+        "percent_statements_covered_display": "96",
+        "num_branches": 22,
+        "num_partial_branches": 3,
+        "covered_branches": 19,
+        "missing_branches": 3,
+        "percent_branches_covered": 86.36363636363636,
+        "percent_branches_covered_display": "86"
+      }
+    }
+  },
+  "outputs": {
+    "layer_sha256": "62b43e54bd4b6f31fd56884e27ba123836ea01269d0a047b0bfa8e361cc74c10",
+    "layer_members": 134,
+    "modules": 139,
+    "boot": {
+      "module": "task/packages/backend/src/api.py",
+      "driver": "python/psycopg/__init__.py",
+      "origin": 403,
+      "anonymous": 401,
+      "routes": 59,
+      "office": [
+        "post"
+      ]
+    }
+  }
+}

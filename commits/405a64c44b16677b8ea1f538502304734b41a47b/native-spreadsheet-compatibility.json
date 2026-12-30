@@ -1,0 +1,55 @@
+{
+  "legacy": "24c7be9abd3eadaf5758fadb8d899649563cd2d6",
+  "candidate": "405a64c44b16677b8ea1f538502304734b41a47b",
+  "joint": {
+    "previous": "408b919de50df6892a4c5beb08f2f5605d59a9f9",
+    "candidate": "405a64c44b16677b8ea1f538502304734b41a47b",
+    "replay_previous": "408b919de50df6892a4c5beb08f2f5605d59a9f9",
+    "replay_kind": "cross-source",
+    "reader_contract": "041f30abca9c5bda2b40f460a94743b600ba58d0d2203ed4d9a7640deae85d17",
+    "previous_reader_contract": "041f30abca9c5bda2b40f460a94743b600ba58d0d2203ed4d9a7640deae85d17",
+    "production_activation": false,
+    "scope": "synthetic-only",
+    "status": "verified",
+    "cases": [
+      "joint-seed",
+      "joint-write",
+      "joint-rollback",
+      "joint-read"
+    ],
+    "immutable_versions": 2,
+    "audited_reads": 3,
+    "rejected_operations": 7
+  },
+  "scope": "synthetic-only",
+  "reader_contract": "041f30abca9c5bda2b40f460a94743b600ba58d0d2203ed4d9a7640deae85d17",
+  "native_reader_format": 2,
+  "legacy_reader": "56f3fffff6cf35a6848fca66206f8e7fc4e75914",
+  "legacy_reader_negative": "published, working and personal workbook read refused without data mutation",
+  "legacy_reader_http_statuses": [
+    409,
+    409,
+    409
+  ],
+  "extended_contract": [
+    "time",
+    "datetime",
+    "style",
+    "hidden-axis",
+    "managed-formula",
+    "clock-context"
+  ],
+  "production_activation": false,
+  "cases": [
+    "legacy",
+    "off",
+    "on",
+    "old-client",
+    "pending",
+    "rollback-off",
+    "restore-on"
+  ],
+  "verified_immutable_versions": 3,
+  "legacy_api_negative": "old API accepts a body-only revision and loses the current table projection",
+  "old_api_pin": "must reject after shared floor registration"
+}
