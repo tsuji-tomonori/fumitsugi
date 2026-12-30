@@ -1,5 +1,5 @@
 {
-  "code": "0345e5770c81747caf34000aec4f9b043199a030ea99608295385c1be59b6463",
+  "code": "7471ad16b2846e9e31d8e4b83837d9b7ecf756dc2d2379fc9412328e9fb15685",
   "kind": "実機",
   "observations": {
     "checks": [
@@ -3593,7 +3593,7 @@
         2,
         3
       ],
-      "utc": "2026-12-30T06:13:43.6461718Z",
+      "utc": "2026-12-30T06:58:52.9958864Z",
       "version": "16.0.19127.21032"
     },
     "expressions": [
@@ -4462,7 +4462,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T06:14:01.5345944Z",
+      "utc": "2026-12-30T06:59:05.1921269Z",
       "validations": {
         "arguments.xlsx": {
           "count": 0,

@@ -2,6 +2,7 @@
 
 from packages.model.src.office_notes import notes_view
 from packages.model.src.office_workspace import opened
+from tests import office_excel_returns
 from tests.office_feature_checks import sample
 from tests.office_fixtures import edit
 from tests.office_workbooks import preview
@@ -29,6 +30,7 @@ def again(folder):
     dynamic = book("dynamic")
     notes = notes_view(book("notes"), "表")
     return dict(
+        **office_excel_returns.inspect(book),
         total=numbers(rows, "明細", "E7")[0],
         pivot=[numbers(pivot, "集計", r)[0] for r in ("B6", "B15")],
         charts=[cache(charts, i, 2) for i in (1, 2)],
@@ -140,6 +142,7 @@ def sdk_differences(records, order=None):
         ("openpyxl.xlsx", "rows named grouped append trim"),
         ("large-original.xlsx", "large"),
         ("source.xltx", "template"),
+        ("native-charts-returned.xlsx", "bars-returned bars-app line-app bars-final line-final"),
         ("xl-native.xlsx", "analysis-returned"),
     ]:
         for stem in names.split():
@@ -166,6 +169,7 @@ def check_excel(record):
     p = record["desktop"]
     q = record["books"]
     r = record["returned"]
+    reopened = record["reopened"]
     rows = p["TravelTable"]
     pivot = p["TravelPivot"]
     groups = p["TravelGroups"]
@@ -182,7 +186,7 @@ def check_excel(record):
         and not list(sdk_differences(results, record["order"]))
         and all(
             x["mode"] == "xlNormalLoad" and x["alerts"] and not x["readOnly"]
-            for machine in (p, q)
+            for machine in (p, q, reopened["desktop"])
             for x in machine["normalOpen"]
         ),
     )
@@ -231,15 +235,26 @@ def check_excel(record):
         464,
         1,
         "ユーザー定義書式、縦書き、斜線",
-        "#,##0" in q["format"][0] and q["format"][1:] == [-4166, True, "游ゴシック", True, -4119],
+        "#,##0" in q["format"][0]
+        and q["format"][1:] == [-4166, True, "游ゴシック", True, -4119]
+        and q["revisedRule"][0]
+        and r["style"] == [True, True, True, True, "up"],
         "styles",
+        editable=True,
     )
     yield book(
         464,
         2,
         "条件付き書式4件と数量の上下限",
-        q["conditions"] == [2, 3, True, 2] and rows["valid"] == [False, True, True, False],
+        q["conditions"] == [2, 3, True, 2]
+        and rows["valid"] == [False, True, True, False]
+        and rows["bounds"] == ["1", "99", "1", "90"]
+        and r["allowed"] == [False, True, True, False, True]
+        and q["revisedRule"][1:] == ["=A2>1", False, 32768]
+        and r["stop"] == ["0"]
+        and r["rulesAfter"] == {"bar": 50, "barColor": "#117733", "fill": "#FF0000", "color": "#008000"},
         "worksheet styles",
+        editable=True,
     )
     yield book(
         464,
@@ -261,7 +276,14 @@ def check_excel(record):
         "table",
         editable=True,
     )
-    yield book(465, 2, "営業の抽出と解除", rows["sales"] == 4000 and rows["cleared"] == 7000, "table")
+    yield book(
+        465,
+        2,
+        "営業の抽出と解除",
+        rows["sales"] == 4000 and rows["cleared"] == 7000 and r["filters"] == [[6, 7000], [5, 4000], [6, 7000]],
+        "table",
+        editable=True,
+    )
     yield book(
         465,
         3,
@@ -293,8 +315,14 @@ def check_excel(record):
         466,
         3,
         "追記と削除後の再集計・集計値のみの配布",
-        q["append"] == [1, 3, 7200, 7200] and q["trim"] == [1, 2, 6500, 6500] and q["selection"] == [1, 0, 6500],
+        q["append"] == [1, 3, 7200, 7200]
+        and q["trim"] == [1, 2, 6500, 6500]
+        and q["selection"] == [1, 0, 6500]
+        and q["appendRevised"] == [7700, 7700]
+        and q["trimRevised"] == [7000, 7000]
+        and r["caches"] == [[[7700, 7700], [7200, 7200]], [[7000, 7000], [6500, 6500]]],
         "pivotCacheRecords",
+        editable=True,
     )
     yield book(
         467,
@@ -303,8 +331,17 @@ def check_excel(record):
         created["types"] == [51, 57, 52, 58, 65, 1, 5, 74, -4111, -4120, 15, 118, 119]
         and created["secondary"] == 2
         and created["spark"] == chart["spark"] == 1
-        and chart["extended"] == [118, 119],
+        and chart["extended"] == [118, 119]
+        and created["chartEdit"][:2] == ["ヒストグラム", "ウォーターフォール"]
+        and created["chartEdit"][3:5] == ["訪問件数", "営業経費"]
+        and all(
+            reopened["first"][key][:3] == [kind, "訪問件数", "営業経費"]
+            and reopened["desktop"][key][:3] == [code, "度数分布", "旅費増減"]
+            and reopened["final"][key][:3] == [kind, "利用件数", "旅費増減"]
+            for key, kind, code in (("bars", "縦棒", 51), ("line", "折れ線", 4))
+        ),
         "chart chartEx",
+        editable=True,
     )
     yield book(
         467,
@@ -328,8 +365,25 @@ def check_excel(record):
         chart["alt"] == "新しい説明"
         and chart["position"] == "$H$4"
         and created["alt"] == "明細画像"
-        and created["shapes"] == 15,
-        "drawing image",
+        and created["shapes"] == 15
+        and created["chartEdit"][2] == "$N$6"
+        and created["chartEdit"][5:] == ["$Q$6", "確認済み明細"]
+        and all(
+            reopened["first"][key][3:] == ["Q6:S8", "確認済み明細"]
+            and reopened["desktop"][key][3:] == ["$O$7", "追記明細"]
+            and reopened["final"][key][3:] == ["O7:Q9", "追記明細"]
+            for key in ("bars", "line")
+        ),
+        "drawing",
+        editable=True,
+    )
+    yield book(
+        467,
+        3,
+        "図の移動と説明の変更後も画像データを保持",
+        len(reopened["images"]) == 7 and len(set(reopened["images"])) == 1,
+        "image",
+        mode="変更せず保持",
     )
     yield book(
         468,
@@ -337,8 +391,11 @@ def check_excel(record):
         "印刷設定、繰返し見出し、中央揃えとグリッド",
         all(
             p["TravelPrint"][key][:6] == [9, n, "$1:$1", "$A$1:$C$41", True, True]
+            and [round(m * 25.4 / 72) for m in p["TravelPrint"][key + "Margins"]] == [18, 22]
             for n, key in enumerate(("portrait", "landscape"), 1)
-        ),
+        )
+        and r["leftMM"] == [22, 22],
+        editable=True,
     )
     yield book(
         468,
@@ -356,7 +413,12 @@ def check_excel(record):
         468,
         3,
         "縦2ページ・横1ページのPDF全40行",
-        all(page_matches(key, record["printComparison"][key]) for key in ["portrait", "landscape"]),
+        all(
+            page_matches(key, record[stage][key])
+            for key in ["portrait", "landscape"]
+            for stage in ["printComparison", "reprinted"]
+        ),
+        editable=True,
     )
     yield book(
         469,
@@ -377,7 +439,15 @@ def check_excel(record):
         and r["sensitivity"] == [1950, 2600],
         editable=True,
     )
-    yield book(470, 2, "2セルのウォッチ", analysis["watchCount"] == 2)
+    yield book(
+        470,
+        2,
+        "2セルのウォッチに感度表のセルを追加",
+        analysis["watchCount"] == 2
+        and analysis["newWatchCount"] == 3
+        and r["monitors"] == ["売上!A3　1800", "売上!I3　2400", "確認!A1　1900"],
+        editable=True,
+    )
     yield sample(
         470,
         3,

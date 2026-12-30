@@ -411,7 +411,8 @@ def data_points(book, element):
 
 def preview(book, tree):
     chart = tree.find("{*}chart")
-    title = "".join(chart.find("{*}title").itertext()) if chart.find("{*}title") is not None else ""
+    text = chart.find("{*}title/{*}tx")
+    title = "".join(node.text or "" for node in text.iter("{*}t", "{*}v")) if text is not None else ""
     series = []
     pivot = pivot_data(book, tree)
     if tree.tag == q(CX, "chartSpace"):

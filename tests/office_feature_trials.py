@@ -64,7 +64,7 @@ def word_samples(folder):
 
 def word(folder):
     original, docs, inputs = word_samples(folder)
-    outputs = "fonts outline form images drawings graph artcheck track choice note cite cite-index equations text controls filled instance readonly mail-template mail-letter".split()
+    outputs = "fonts outline form images drawings graph artcheck track choice note cite cite-index equations text controls filled instance readonly mail-template mail-letter mail-label mail-envelope accepted japanese section".split()
     saved = [n + "-returned.docx" for n in outputs]
     desktop = native.desktop(
         folder, "office_word.ps1", ["", "Test-WordFeatures"], list(inputs), [*saved, "template.dotx"]

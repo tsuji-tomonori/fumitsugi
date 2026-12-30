@@ -131,6 +131,68 @@ def check_ledger(rounds):
             assert list(sdk_differences(rounds["sdk"]["validations"], damaged)) == [filename]
 
 
+def check_reimport(record, checks, cases):
+    from copy import deepcopy
+
+    for issue, ac, path, wrong in cases:
+        observed = deepcopy(record)
+        target = observed
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = wrong
+        damaged = [(r["issue"], r["ac"]) for r in checks(observed) if not r["success"] and r["issue"] != 463]
+        assert damaged == [(issue, ac)], path
+
+
+def check_revisions(excel, word):
+    from tests.office_excel_checks import check_excel
+    from tests.office_feature_checks import check_word
+
+    check_reimport(
+        excel,
+        check_excel,
+        [
+            (464, 1, ("returned", "style", 1), False),
+            (464, 2, ("returned", "allowed", 3), True),
+            (465, 2, ("returned", "filters", 1, 1), 7000),
+            (466, 3, ("returned", "caches", 0, 1, 1), 7700),
+            (467, 1, ("reopened", "first", "bars", 1), "訪問件数訪問件数"),
+            (467, 1, ("reopened", "final", "line", 2), "営業経費"),
+            (467, 3, ("reopened", "final", "line", 3), "Q6:S8"),
+            (467, 3, ("reopened", "images", 1), "画像の変更"),
+            (468, 1, ("returned", "leftMM", 0), 18),
+            (468, 3, ("reprinted", "portrait", "app", "pages", 0, "title"), 0),
+            (470, 2, ("returned", "monitors", 1), "売上!I3　2000"),
+        ],
+    )
+    check_reimport(
+        word,
+        check_word,
+        [
+            (472, 1, ("returned", "format", "size"), 11.5),
+            (472, 2, ("returned", "format", "after"), "180"),
+            (473, 1, ("returned", "japanese", "spacing"), True),
+            (473, 2, ("returned", "japanese", "ruby", 1), ""),
+            (474, 1, ("returned", "layout", "top"), 70.85),
+            (474, 2, ("returned", "layout", "watermark"), ""),
+            (474, 3, ("returned", "layout", "kept"), False),
+            (475, 1, ("returned", "outlineInfo", "titles", 0), "第1章"),
+            (475, 2, ("returned", "outlineInfo", "targets", 0), "総則"),
+            (475, 3, ("returned", "outlineInfo", "contents", 0), "第1章 旅費"),
+            (476, 2, ("returned", "cells", "split", 1), ""),
+            (476, 3, ("returned", "cells", "heading"), False),
+            (478, 1, ("returned", "accepted", "comments", 0, 1), False),
+            (478, 2, ("returned", "accepted", "pending"), 1),
+            (479, 2, ("returned", "citations", 1, 0), " [1, p. 12]"),
+            (480, 3, ("returned", "pastedStyle", 1), False),
+            (481, 3, ("returned", "exceptions"), []),
+            (482, 1, ("returned", "regenerated", 1), "説明会のご案内"),
+            (482, 2, ("returned", "mail", "mail-label", "names", 0), "田中秋 先生"),
+            (482, 3, ("returned", "mail", "mail-letter", "external"), True),
+        ],
+    )
+
+
 def test_office_459_2_oracle():
     """式の値化、型・キャッシュ・図・参照先・番号・コメント・改ページの欠損を個別に位置まで判別できる。"""
     from tests.office_excel_checks import check_excel, sdk_differences
@@ -154,8 +216,8 @@ def test_office_459_2_oracle():
     assert rounds["qualification"]["実機"]["target"] == "未測定"
 
     excel = json.loads((MEASURED / "excel.json").read_text())["observations"]
-    assert list(check_excel(excel)) == excel["checks"] and len(excel["files"]) == 44
-    assert len(excel["checks"]) == 27 and [(r["issue"], r["ac"]) for r in excel["checks"] if not r["success"]] == [
+    assert list(check_excel(excel)) == excel["checks"] and len(excel["files"]) == 52
+    assert len(excel["checks"]) == 28 and [(r["issue"], r["ac"]) for r in excel["checks"] if not r["success"]] == [
         (463, 2),
         (463, 3),
     ]
@@ -187,6 +249,13 @@ def test_office_459_2_oracle():
         for k, v in validations.items()
         if k in {"rules.xlsx", "rich.xlsx", "print.xlsx", "analysis.xlsx"}
     )
+    new_charts = excel["reopened"]["desktop"]
+    assert len(new_charts["normalOpen"]) == 2 and new_charts["Excel"]["language"] == 1041
+    for key in ("bars-returned", "bars-app", "line-app", "bars-final", "line-final"):
+        assert validations[key + ".xlsx"] == validations["native-charts-returned.xlsx"]
+    assert list(sdk_differences(validations | {"bars-final.xlsx": validations["charts.xlsx"]}, orders)) == [
+        "bars-final.xlsx"
+    ]
     assert len(excel["books"]["normalOpen"]) == 11 and len(excel["desktop"]["normalOpen"]) == 9
     for name in ("desktop", "books"):
         assert excel[name]["Excel"]["language"] == 1041 and excel[name]["excelFont"] and excel[name]["version"]
@@ -194,12 +263,13 @@ def test_office_459_2_oracle():
     measured = json.loads((MEASURED / "word.json").read_text())["observations"]
     assert measured["art"]["wordSaved"] == ["art-returned.docx"]
     saved = measured["art"]["wordSaved"] + measured["desktop"]["wordSaved"]
-    assert len(saved) == 21 and set(saved) == {n for n in measured["files"] if n.endswith("-returned.docx")}
-    assert len(measured["desktop"]["normalOpen"]) == 26
+    assert len(saved) == 26 and set(saved) == {n for n in measured["files"] if n.endswith("-returned.docx")}
+    assert len(measured["desktop"]["normalOpen"]) == 28
     assert all(row["alerts"] and not row["readOnly"] for row in measured["desktop"]["normalOpen"])
     assert list(check_word(measured)) == measured["checks"]
     assert len(measured["checks"]) == 33 and all(row["success"] for row in measured["checks"])
-    assert len(measured["files"]) == 50
+    assert len(measured["files"]) == 55
+    check_revisions(excel, measured)
     assert measured["printComparison"]["countsMatch"]
     assert measured["printComparison"]["pdfPages"] == {"japanese": 2, "section": 4, "form": 3}
     book = edit(pivot_book(), "cell", "C4", 4, type="number").pkg.raw
@@ -247,7 +317,7 @@ def test_office_459_2_oracle():
 
 def verify_scope(report, baseline, claims, monkeypatch):
     records, _ = report.measurements(baseline)
-    assert len(records) == sum(report.TRIALS.values()) == 112
+    assert len(records) == sum(report.TRIALS.values()) == 113
     assert all(row["usable"] and not row["target"] for row in records)
     assert report.inputs("browser") != report.inputs()
     expected = {n: "合格" for n in claims}

@@ -88,6 +88,31 @@ EXTRA_TYPES = {
 }
 
 
+def negative_fill(ext):
+    # Excel が負の棒の色だけを保存した場合に限り、書式をそのまま残す。
+    c14 = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart"
+    if ext.attrib != {"uri": "{6F2FDCE9-48DA-4B69-8628-5D25D57E5C99}"}:
+        return False
+    node = ext
+    for tag in (q(C, "ext"), q(C, "extLst"), q(C, "ser")):
+        if node is None or node.tag != tag:
+            return False
+        node = node.getparent()
+    node = ext
+    for tag in (q(c14, "invertSolidFillFmt"), q(c14, "spPr"), q(A, "solidFill"), q(A, "srgbClr")):
+        if len(node) != 1 or node[0].tag != tag or (node.text or "").strip():
+            return False
+        node = node[0]
+        if (node.tag != q(A, "srgbClr") and node.attrib) or (node.tail or "").strip():
+            return False
+    return (
+        not len(node)
+        and not node.text
+        and set(node.attrib) == {"val"}
+        and bool(re.fullmatch("[0-9a-fA-F]{6}", node.get("val", "")))
+    )
+
+
 def budgets():
     return {
         "office": LIMITS.copy(),
@@ -407,14 +432,18 @@ class Package:
                 and local(tree) == "chartSpace"
             ):
                 continue
-            if ext.get("uri") and (
-                not len(ext)
-                or any(
-                    local(child) not in EXTENSIONS
-                    or not (xml.QName(child).namespace or "").startswith(
-                        ("http://schemas.microsoft.com/office/", "http://schemas.openxmlformats.org/")
+            if (
+                ext.get("uri")
+                and not negative_fill(ext)
+                and (
+                    not len(ext)
+                    or any(
+                        local(child) not in EXTENSIONS
+                        or not (xml.QName(child).namespace or "").startswith(
+                            ("http://schemas.microsoft.com/office/", "http://schemas.openxmlformats.org/")
+                        )
+                        for child in ext.iterchildren("*")
                     )
-                    for child in ext.iterchildren("*")
                 )
             ):
                 self.warn(name, "未検証の拡張要素")

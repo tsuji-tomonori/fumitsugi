@@ -18,9 +18,84 @@ def sample():
     return opened(workbook({"表": [["間隔", "人数", "人数B"], [1, 10, 20], [2, 15, 25], [3, 20, 30]]}), "xlsx")
 
 
+def saved_titles(chart, expected_error):
+    from packages.model.src.office_opc import A
+    from tests.office_fixtures import package
+
+    pieces = files(chart.pkg.raw)
+    name = chart_at(chart, "集計", 12)
+    root = xml.fromstring(pieces[name])
+    title = root.find("{*}chart/{*}title")
+    title.find("{*}tx").clear()
+    data = child(title.find("{*}tx"), "txData")
+    child(data, "v").text = "利用件数"
+    paragraph = xml.SubElement(child(title, "txPr"), q(A, "p"))
+    for label in ("利用", "件数"):
+        run = child(paragraph, "r")
+        child(run, "rPr", b="1")
+        child(run, "t").text = label
+
+    def read():
+        return opened(package(pieces | {name: xml.tostring(root)}), "xlsx")
+
+    book = read()
+    assert illustrations(book, "集計")[11]["title"] == "利用件数"
+    revised = edit(book, "chart", 12, "訪問件数")
+    assert illustrations(revised, "集計")[11]["title"] == "訪問件数"
+    result = revised.pkg.trees[name].find("{*}chart/{*}title")
+    assert result.findtext("{*}tx/{*}txData/{*}v") == "訪問件数"
+    assert "".join(result.find("{*}txPr").itertext()) == "訪問件数"
+    assert result.find(".//{*}rPr").get("b") == "1"
+    child(data, "f").text = "'集計'!$B$1"
+    with expected_error(ValueError, match="参照元"):
+        edit(read(), "chart", 12, "合計")
+
+
+def saved_fill(chart, expected_error):
+    from packages.model.src.office_opc import A
+    from tests.office_fixtures import package
+
+    pieces = files(chart.pkg.raw)
+    name = chart_at(chart, "集計", 1)
+    root = xml.fromstring(pieces[name])
+    series = root.find(".//{*}ser")
+    code = "{6F2FDCE9-48DA-4B69-8628-5D25D57E5C99}"
+    ext = child(child(series, "extLst"), "ext", uri=code)
+    fill = xml.SubElement(
+        ext, q("http://schemas.microsoft.com/office/drawing/2007/8/2/chart", "invertSolidFillFmt")
+    )
+    solid = xml.SubElement(child(fill, "spPr"), q(A, "solidFill"))
+    color = child(solid, "srgbClr", val="A055FF")
+    raw = xml.tostring(root)
+    book = opened(package(pieces | {name: raw}), "xlsx")
+    assert not book.pkg.unknown
+    edited = edit(book, "chart", 1, "月別")
+    assert edited.pkg.trees[name].find(".//{*}invertSolidFillFmt//{*}srgbClr").get("val") == "A055FF"
+    for before, after in [
+        (b"A055FF", b"123"),
+        (b'A055FF"', b'A055FF" other="1"'),
+        (b"2007/8/2/chart", b"2007/8/2/drawing"),
+        (b"invertSolidFillFmt", b"customFormat"),
+        (b"6F2FDCE9", b"6F2FDCE0"),
+    ]:
+        invalid = opened(package(pieces | {name: raw.replace(before, after)}), "xlsx")
+        assert invalid.pkg.unknown
+        with expected_error(ValueError, match="未検証"):
+            edit(invalid, "chart", 1, "変更")
+    color.text = "変更"
+    assert opened(package(pieces | {name: xml.tostring(root)}), "xlsx").pkg.unknown
+    color.text = None
+    fill.set("type", "other")
+    assert opened(package(pieces | {name: xml.tostring(root)}), "xlsx").pkg.unknown
+    root.append(ext)
+    assert opened(package(pieces | {name: xml.tostring(root)}), "xlsx").pkg.unknown
+
+
 def test_office_467_1_chart_kinds(client, expected_error):
     """縦横棒・積み上げ・折れ線・面・円・散布図・複合と第2軸・ドーナツ・バブル・ヒストグラム・ウォーターフォールを系列付きで作成し、スパークラインを編集できる。"""
     p = chart_book()
+    saved_titles(p, expected_error)
+    saved_fill(p, expected_error)
     assert "newChart" in roundtrip(client, p)["commands"]
     raw = p.pkg.raw
     view = status(p, "集計", "A1:B4")["view"]

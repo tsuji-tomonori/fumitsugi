@@ -38,12 +38,22 @@ def defined(book, expr):
 def title(book, chart, text):
     a = book.pkg.namespaces["a"]
     item = ordered(chart, "title", ["title", "plotArea", "legend", "extLst"])
+    text = limited(text, 500)
+    data = item.find("{*}tx/{*}txData")
+    if data is not None and data.find("{*}f") is not None:
+        raise ValueError("セルを参照するタイトルは参照元を変更してください。")
+    # Excelは同じ見出しを表示値と書式付き文字列の両方に保存する。
+    for i, run in enumerate(item.findall("{*}txPr//{*}t")):
+        run.text = text if i == 0 else ""
+    if data is not None:
+        ordered(data, "v", ["f", "v"]).text = text
+        return
     item.attrib.update({"pos": "t", "align": "ctr", "overlay": "0"})
     discard(item, "tx")
     rich = child(ordered(item, "tx", ["tx", "spPr", "txPr", "extLst"]), "rich")
     sub(rich, a, "bodyPr")
     sub(rich, a, "lstStyle")
-    sub(sub(sub(rich, a, "p"), a, "r"), a, "t").text = limited(text, 500)
+    sub(sub(sub(rich, a, "p"), a, "r"), a, "t").text = text
 
 
 def extended(book, kind, columns, text):

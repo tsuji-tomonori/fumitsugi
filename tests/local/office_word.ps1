@@ -32,6 +32,18 @@ function Test-PolicyOutline($word,$folder,$proof) {
         foreach ($f in $doc.Fields) {
             if ($f.Code.Text -match "Travel") { $proof.references+=@($f.Result.Text) }
         }
+        $mark=$doc.Bookmarks.Item("Travel").Range
+        $mark.ListFormat.ListTemplate.ListLevels.Item(1).StartAt=3
+        $mark.Text="出張旅費"
+        $null=$doc.Bookmarks.Add("Travel",$mark)
+        $null=$doc.Fields.Update()
+        $doc.Repaginate()
+        $doc.TablesOfContents.Item(1).Update()
+        $proof.revisedContents=$doc.TablesOfContents.Item(1).Range.Text
+        $proof.revisedRefs=@()
+        foreach ($field in $doc.Fields) {
+            if ($field.Code.Text -match "Travel") { $proof.revisedRefs+=@($field.Result.Text) }
+        }
         Save-Generated $doc $folder "outline"
     } finally { $doc.Close(0) }
 }
@@ -61,7 +73,10 @@ function Test-PolicyForm($word,$folder,$proof) {
         $tab.Cell(26,2).Range.Text="5"
         $null=$doc.Fields.Update()
         $proof.formAfter=@($tab.Rows.Count,$tab.Cell(29,2).Range.Text.Trim([char]13,[char]7))
+        $proof.splitWidths=@($tab.Cell(23,4).Width)
         $tab.Cell(23,4).Split(1,2)
+        $tab.Cell(23,5).Range.Text="済"
+        $proof.splitWidths+=@($tab.Cell(23,4).Width,$tab.Cell(23,5).Width)
         Save-Generated $doc $folder "form"
     } finally { $doc.Close(0) }
 }
@@ -178,6 +193,11 @@ function Test-PolicyChanges($word,$folder,$proof) {
             $proof[$name+"Scope"]=$doc.Comments.Item(1).Scope.Text
             Save-Generated $doc $folder $name
             $doc.Revisions.AcceptAll()
+            if ($name -eq "choice") {
+                $doc.Comments.Item(1).Range.Text="締切日を確認"
+                $proof.accepted=@($doc.Revisions.Count,$doc.Comments.Item(1).Range.Text,$doc.Comments.Item(1).Scope.Text)
+                Save-Generated $doc $folder "accepted"
+            }
             $proof[$name+"End"]=@($doc.Paragraphs.Item(4).Range.Text,$doc.Paragraphs.Item(6).Range.Text,$doc.Tables.Item(1).Rows.Count,$doc.Revisions.Count)
         } finally { $doc.Close(0) }
     }
@@ -215,6 +235,10 @@ function Test-PolicyCitation($word,$folder,$proof) {
             foreach ($field in $doc.Fields) {
                 $proof[$name+"Text"]+=@($field.Result.Text)
             }
+            $field=$doc.Fields.Item(1)
+            $field.Code.Text=$field.Code.Text.Replace("12","14")
+            $null=$doc.Fields.Update()
+            $proof[$name+"Revised"]=$field.Result.Text
             Save-Generated $doc $folder $name
         } finally { $doc.Close(0) }
     }
@@ -341,10 +365,15 @@ function Test-PolicyLetters($word,$folder,$proof) {
             if ($stem -eq "mail-template") {
                 $proof.fields=@()
                 foreach ($f in $doc.Fields) { $proof.fields+=@($f.Code.Text.Trim()) }
+                $r=$doc.Paragraphs.Item(4).Range
+                $r.Characters.Item(1).Text="研"
+                $r.Characters.Item(2).Text="修"
+            } else {
+                $r=$doc.Paragraphs.Item(2).Range
+                $r.Characters.Item(3).Text="夏"
             }
-            if ($stem -in @("mail-template","mail-letter")) {
-                Save-Generated $doc $folder $stem
-            }
+            $proof[$stem].revised=$r.Text.Trim()
+            Save-Generated $doc $folder $stem
         } finally { $doc.Close(0) }
     }
 }
@@ -362,7 +391,39 @@ function Test-PolicyFonts($word,$folder,$proof) {
             if ($size -eq 18) { $doc.Styles.Item(-2).Font.Size=18 }
             $proof.sizes+=,@($doc.Paragraphs.Item(1).Range.Characters.Item(1).Font.Size,$doc.Paragraphs.Item(3).Range.Characters.Item(1).Font.Size)
         }
+        $r.Font.Size=14
+        $r.ParagraphFormat.SpaceAfter=12
+        $proof.revisedFormat=@($r.Font.Size,$r.ParagraphFormat.SpaceAfter)
         Save-Generated $doc $folder "fonts"
+    } finally { $doc.Close(0) }
+}
+
+function Test-PolicyLayout($word,$folder,$proof) {
+    $doc=Open-Generated $word (Join-Path $folder "section.docx")
+    try {
+        $s=$doc.Sections.Item(2)
+        $r=$s.Headers.Item(1).Range
+        $f=$doc.Paragraphs.Item(3).Range.ParagraphFormat
+        $proof.pageSetup=@($s.PageSetup.TopMargin,$r.Text.Trim(),$f.KeepTogether)
+        $s.PageSetup.TopMargin=$word.CentimetersToPoints(2.7)
+        $r.Characters.Item(1).Text="旅"
+        $r.Characters.Item(2).Text="費"
+        $f.KeepTogether=-1
+        $doc.Repaginate()
+        $proof.pageSetup+=@($s.PageSetup.TopMargin,$r.Text.Trim(),$f.KeepTogether,$doc.ComputeStatistics(2))
+        Save-Generated $doc $folder "section"
+    } finally { $doc.Close(0) }
+
+    $doc=Open-Generated $word (Join-Path $folder "japanese.docx")
+    try {
+        $p=$doc.Paragraphs.Item(2).Range.ParagraphFormat
+        $e=$doc.Paragraphs.Item(5).Range.Characters.Item(1).Font
+        $proof.spacing=@($p.AddSpaceBetweenFarEastAndAlpha,$e.EmphasisMark)
+        $p.AddSpaceBetweenFarEastAndAlpha=0
+        $e.EmphasisMark=1
+        $doc.Repaginate()
+        $proof.spacing+=@($p.AddSpaceBetweenFarEastAndAlpha,$e.EmphasisMark,$doc.ComputeStatistics(2))
+        Save-Generated $doc $folder "japanese"
     } finally { $doc.Close(0) }
 }
 
@@ -382,4 +443,5 @@ function Test-WordFeatures($word,$folder,$proof) {
     Test-PolicyControls $word $folder $proof
     Test-PolicyTemplate $word $folder $proof
     Test-PolicyLetters $word $folder $proof
+    Test-PolicyLayout $word $folder $proof
 }

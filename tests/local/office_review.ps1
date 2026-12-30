@@ -116,6 +116,11 @@ function Test-TravelTable($excel,$folder,$proof) {
         $excel.CalculateFullRebuild()
         $proof.renamed=$sheet.Range("E5").Formula
         $proof.cleared=$sheet.Range("E6").Value2
+        $rule=$sheet.Range("C4").Validation
+        $proof.bounds=@($rule.Formula1,$rule.Formula2)
+        $rule.Modify(1,1,1,"1","90")
+        $rule.ErrorMessage="数量の範囲は1から90です。"
+        $proof.bounds+=@($rule.Formula1,$rule.Formula2)
         $book.SaveCopyAs((Join-Path $folder "rows-returned.xlsx"))
     } finally { $book.Close($false) }
 }
@@ -293,6 +298,16 @@ function Test-CreatedCharts($excel,$folder,$proof) {
         $proof.trend=$chart.SeriesCollection(1).Trendlines().Count
         $proof.error=$chart.SeriesCollection(1).HasErrorBars
         $proof.secondary=$sheet.ChartObjects(9).Chart.SeriesCollection(2).AxisGroup
+        $histogram=$sheet.ChartObjects(12).Chart
+        $waterfall=$sheet.ChartObjects(13).Chart
+        $image=$sheet.Shapes.Item($sheet.Shapes.Count)
+        $proof.chartEdit=@($histogram.ChartTitle.Text,$waterfall.ChartTitle.Text,$image.TopLeftCell.Address())
+        $histogram.ChartTitle.Text="訪問件数"
+        $waterfall.ChartTitle.Text="営業経費"
+        $image.AlternativeText="確認済み明細"
+        $image.Left=$sheet.Range("Q6").Left
+        $proof.chartEdit+=@($histogram.ChartTitle.Text,$waterfall.ChartTitle.Text,$image.TopLeftCell.Address(),$image.AlternativeText)
+        $book.SaveCopyAs((Join-Path $folder "bars-returned.xlsx"))
         $chart.ChartType=4
         $chart.SeriesCollection(1).Values=$sheet.Range("C2:C5")
         $sheet.Range("C3").Formula="70"
@@ -300,6 +315,20 @@ function Test-CreatedCharts($excel,$folder,$proof) {
         $proof.after=@($chart.SeriesCollection(1).Values)
         $book.SaveCopyAs((Join-Path $folder "native-charts-returned.xlsx"))
     } finally { $book.Close($false) }
+}
+
+function Test-ReopenedCharts($excel,$folder,$proof) {
+    foreach ($name in @("bars","line")) {
+        $book=Open-Book $excel (Join-Path $folder ($name+"-app.xlsx"))
+        try {
+            $sheet=$book.Worksheets.Item(1)
+            $image=$sheet.Shapes.Item($sheet.Shapes.Count)
+            $chart=$sheet.ChartObjects(12).Chart
+            $proof[$name]=@($sheet.ChartObjects(1).Chart.ChartType,$chart.ChartTitle.Text,$sheet.ChartObjects(13).Chart.ChartTitle.Text,$image.TopLeftCell.Address(),$image.AlternativeText)
+            $chart.ChartTitle.Text="利用件数"
+            $book.SaveCopyAs((Join-Path $folder ($name+"-final.xlsx")))
+        } finally { $book.Close($false) }
+    }
 }
 
 function Test-TravelCharts($excel,$folder,$proof) {
@@ -344,7 +373,12 @@ function Test-TravelPrint($excel,$folder,$proof) {
             $setup=$sheet.PageSetup
             $proof[$key]=@($setup.PaperSize,$setup.Orientation,$setup.PrintTitleRows,$setup.PrintArea,$setup.CenterHorizontally,$setup.PrintGridlines,$sheet.Range("A2").Font.Name)
             $sheet.ExportAsFixedFormat(0,(Join-Path $folder ($key+"-excel.pdf")),0,$false,$false)
+            $proof[$key+"Margins"]=@($setup.LeftMargin)
+            $setup.LeftMargin=$excel.CentimetersToPoints(2.2)
+            $proof[$key+"Margins"]+=@($setup.LeftMargin)
+            $sheet.ExportAsFixedFormat(0,(Join-Path $folder ($key+"-updated.pdf")),0,$false,$false)
         }
+        $book.SaveCopyAs((Join-Path $folder "print-returned.xlsx"))
     } finally { $book.Close($false) }
 }
 
@@ -389,6 +423,8 @@ function Test-TravelAnalysis($excel,$folder,$proof) {
         $s.Range("A1").Formula="600"
         $excel.CalculateFullRebuild()
         $proof.revised=@($s.Range("A3").Value2,$s.Range("I3").Value2)
+        $null=$excel.Watches.Add($s.Range("I3"))
+        $proof.newWatchCount=$excel.Watches.Count
         $book.SaveCopyAs((Join-Path $folder "analysis-returned.xlsx"))
     } finally { $book.Close($false) }
 }

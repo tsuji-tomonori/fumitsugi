@@ -1,5 +1,5 @@
 {
-  "code": "0345e5770c81747caf34000aec4f9b043199a030ea99608295385c1be59b6463",
+  "code": "7471ad16b2846e9e31d8e4b83837d9b7ecf756dc2d2379fc9412328e9fb15685",
   "kind": "実機",
   "observations": {
     "checks": [
@@ -323,18 +323,18 @@
       ],
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T06:17:42.7848281Z",
+      "utc": "2026-12-30T07:03:04.7245159Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝"
     },
     "docx": {
       "inspection": {
         "application": "Word",
-        "bytes": 22391,
+        "bytes": 22390,
         "changed": 409,
         "damaged": 422,
         "detected": "docx",
-        "expanded": 99972,
+        "expanded": 99970,
         "generation": 1,
         "kinds": 16,
         "mismatched": "拒否",
@@ -346,7 +346,7 @@
           "出力",
           "再取込"
         ],
-        "original": "1963a166950c637cd5df732f31372cb5162edc0859d0e6ff32a10726ddd99ea3",
+        "original": "a21b83b08699da4cf0665d589e546db29af76156fef05327713bda82f54e2f9f",
         "readOnly": 1,
         "standard": "Transitional",
         "suspended": 503
@@ -363,7 +363,7 @@
         },
         "search": 0
       },
-      "sourceBytes": 22391,
+      "sourceBytes": 22390,
       "versions": {
         "back": {
           "denied": {
@@ -387,7 +387,7 @@
             ]
           ],
           "value": "3営業日",
-          "version": "7c9eb45621b24176783a6e992f6c1287315acf2dc196d1c95129e72438ab2149"
+          "version": "6cce811267c41315ffee70f1cb303a0af738957d4275be4aad9417ed0759499e"
         },
         "initial": {
           "denied": {
@@ -411,7 +411,7 @@
             ]
           ],
           "value": "3営業日",
-          "version": "37b616bb8254bb6d20ff6301a09c3fc540f1d9322d2e2388cdc94e4dd171841c"
+          "version": "a4a3fe0eb79ee4074be1e3bc7a93e5c6dff070122c69f8b6d79169a74dd1f734"
         },
         "latest": {
           "denied": {
@@ -439,7 +439,7 @@
             ]
           ],
           "value": "5営業日",
-          "version": "3ba525379c6eb16d43aceeef8de61b63805bed8ab0eac2e328cdb55309d66ba6"
+          "version": "1f1310eca6fcf54d19382576c7fc641d7ff3a86549b193f5b6838e31ec939abe"
         },
         "rejected": {
           "denied": {
@@ -463,7 +463,7 @@
             ]
           ],
           "value": "3営業日",
-          "version": "37b616bb8254bb6d20ff6301a09c3fc540f1d9322d2e2388cdc94e4dd171841c"
+          "version": "a4a3fe0eb79ee4074be1e3bc7a93e5c6dff070122c69f8b6d79169a74dd1f734"
         },
         "waiting": {
           "denied": {
@@ -487,7 +487,7 @@
             ]
           ],
           "value": "3営業日",
-          "version": "37b616bb8254bb6d20ff6301a09c3fc540f1d9322d2e2388cdc94e4dd171841c"
+          "version": "a4a3fe0eb79ee4074be1e3bc7a93e5c6dff070122c69f8b6d79169a74dd1f734"
         }
       }
     },
@@ -496,12 +496,12 @@
       "approved.xlsx": "be466db64dcfea71fd97d2156b5f3cfefd8f2b3b4e79a0197b90816adbeeacc3",
       "first.docx": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
       "first.xlsx": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
-      "recovered.docx": "e747816a579047d3ec3c7a3ced8ef835670cdecb1e903721df863efd78cde48a",
-      "recovered.xlsx": "ed9e02ab58300e6bda05699a386a085d607025ccca9bd84db6608208e04efb81",
+      "recovered.docx": "248686102c2959581bbec15a3653bedf6745697ea5c699235b8dd5a0a2e1d54f",
+      "recovered.xlsx": "2b5525462b09eeb9e84b3f2ff64c00e7918c2bb0855ea410260eeaa7a0e38a22",
       "restored.docx": "ce83b7a4f77a83b2e13133279dd0065b5e0ccdba609bee40862ecf6e74b313a5",
       "restored.xlsx": "c426a12cb14e0623cc9c604c338bd0fa719ba9fdf7d451357ac2c04248a7770d",
-      "source.docx": "1963a166950c637cd5df732f31372cb5162edc0859d0e6ff32a10726ddd99ea3",
-      "source.xlsx": "09bbb8458bfa73dd39b83333b02498a190904f2d1785803a513a7e9645e62127"
+      "source.docx": "a21b83b08699da4cf0665d589e546db29af76156fef05327713bda82f54e2f9f",
+      "source.xlsx": "43192706665fdc9b27d4f81c2c755143cf05438c22f5522529fa1cae99fc777d"
     },
     "sdk": {
       "language": "ja-jp",
@@ -510,7 +510,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T06:18:04.6388509Z",
+      "utc": "2026-12-30T07:03:25.1417243Z",
       "validations": {
         "approved.docx": {
           "count": 0,
@@ -610,7 +610,7 @@
       "pages": 4,
       "product": "HomeBusiness2019Retail",
       "retries": 0,
-      "utc": "2026-12-30T06:17:20.9406667Z",
+      "utc": "2026-12-30T07:02:46.7886006Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝",
       "wordSaved": [
@@ -620,11 +620,11 @@
     "xlsx": {
       "inspection": {
         "application": "Excel",
-        "bytes": 23879,
+        "bytes": 23886,
         "changed": 409,
         "damaged": 422,
         "detected": "xlsx",
-        "expanded": 56962,
+        "expanded": 56950,
         "generation": 1,
         "kinds": 17,
         "mismatched": "拒否",
@@ -636,7 +636,7 @@
           "出力",
           "再取込"
         ],
-        "original": "09bbb8458bfa73dd39b83333b02498a190904f2d1785803a513a7e9645e62127",
+        "original": "43192706665fdc9b27d4f81c2c755143cf05438c22f5522529fa1cae99fc777d",
         "readOnly": 1,
         "standard": "Transitional",
         "suspended": 503
@@ -653,7 +653,7 @@
         },
         "search": 0
       },
-      "sourceBytes": 23879,
+      "sourceBytes": 23886,
       "stop": {
         "afterRetry": 1,
         "extension": "変更せず保持",
@@ -692,7 +692,7 @@
             ]
           ],
           "value": "6500",
-          "version": "e57c316111c0bb549acd36c8481f10b4d0155e9c1bf63fd1cc22fc4f7929c097"
+          "version": "424786a070b21ac31e75382b6434c088d1d543ea3cccdb6d0d73dea75d0c19a0"
         },
         "initial": {
           "denied": {
@@ -716,7 +716,7 @@
             ]
           ],
           "value": "6500",
-          "version": "2d6f6d94af9e8e98e48a2a3bc88360024d3bb4363868d7b3c8d45a9fc67f749f"
+          "version": "0e1172762d79626fbe5057cbc303e3ef010f4061af5542c5271804f19159a90d"
         },
         "latest": {
           "denied": {
@@ -744,7 +744,7 @@
             ]
           ],
           "value": "7000",
-          "version": "ad1a903ad66e145a482842535b21766ea05597f27885b8c8cd89274ed651e4f8"
+          "version": "ec6710fe41ea6b6dc4b4d764fca69541e026943ffe387e3cfa94954d1cd92fb5"
         },
         "rejected": {
           "denied": {
@@ -768,7 +768,7 @@
             ]
           ],
           "value": "6500",
-          "version": "2d6f6d94af9e8e98e48a2a3bc88360024d3bb4363868d7b3c8d45a9fc67f749f"
+          "version": "0e1172762d79626fbe5057cbc303e3ef010f4061af5542c5271804f19159a90d"
         },
         "waiting": {
           "denied": {
@@ -792,7 +792,7 @@
             ]
           ],
           "value": "6500",
-          "version": "2d6f6d94af9e8e98e48a2a3bc88360024d3bb4363868d7b3c8d45a9fc67f749f"
+          "version": "0e1172762d79626fbe5057cbc303e3ef010f4061af5542c5271804f19159a90d"
         }
       }
     }

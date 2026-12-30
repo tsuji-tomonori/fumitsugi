@@ -38,6 +38,11 @@ function Test-ExcelBooks($excel,$folder,$proof) {
                 $f=$s.Range("A2").FormatConditions
                 $proof.conditions=@($f.Count,$f.Item(1).Priority,$f.Item(1).StopIfTrue,$s.Range("B2").FormatConditions.Count)
                 $proof.values=@($s.Range("C1").Value2,$s.Range("D2").Value2,$s.Range("E1").Value2,$s.Range("F1").Value2,$s.Range("G1").MergeArea.Address())
+                $r.Font.Italic=$true
+                $condition=$f.Item(1)
+                $condition.StopIfTrue=$false
+                $condition.Font.Color=32768
+                $proof.revisedRule=@($r.Font.Italic,$condition.Formula1,$condition.StopIfTrue,$condition.Font.Color)
                 $s.Range("A1").Formula="10"
                 $proof.changed=@($s.Range("C1").Value2,$s.Range("E1").Value2)
             }
@@ -80,6 +85,12 @@ function Test-NewPivots($excel,$folder,$proof) {
                 Update-SyntheticPivot $excel $p
                 Update-SyntheticPivot $excel $other
                 $proof[$key]=@($book.PivotCaches().Count,$p.PivotFields("部署").PivotItems().Count,$p.GetPivotData($p.DataFields(1).Name).Value2,$other.GetPivotData($other.DataFields(1).Name).Value2)
+                $book.Worksheets.Item("明細").Range("C4").Formula="4"
+                $excel.CalculateFullRebuild()
+                Update-SyntheticPivot $excel $p
+                Update-SyntheticPivot $excel $other
+                $proof[$key+"Revised"]=@($p.GetPivotData($p.DataFields(1).Name).Value2,$other.GetPivotData($other.DataFields(1).Name).Value2)
+                $book.SaveCopyAs((Join-Path $folder ($key+"-returned.xlsx")))
             }
         } finally { $book.Close($false) }
     }

@@ -1,5 +1,5 @@
 {
-  "code": "0345e5770c81747caf34000aec4f9b043199a030ea99608295385c1be59b6463",
+  "code": "7471ad16b2846e9e31d8e4b83837d9b7ecf756dc2d2379fc9412328e9fb15685",
   "kind": "実機",
   "observations": {
     "checks": [
@@ -226,7 +226,7 @@
         "文系",
         "ぶんけい"
       ],
-      "utc": "2026-12-30T06:18:17.9181491Z",
+      "utc": "2026-12-30T07:03:39.2290633Z",
       "version": "16.0.19127.21032",
       "wordFont": "游明朝",
       "wordSaved": [
@@ -239,25 +239,25 @@
       ]
     },
     "files": {
-      "baseline.xlsx": "12f0bd9140ac5cdeffcdd5b2a709fe331129cb10c709917f52c15f0f4927fd7a",
-      "large-original.xlsx": "c009f79c4a3de4b00d3d3e373e3a1a7b083b561edd23b8f286cdf17ee2885a21",
-      "large.xlsx": "bf7f0bc3192ee34613ad2e9a0cfb62a624781482d6f9e7fd475362a0045e36ac",
-      "linked.xlsx": "cc80351b9a1a13b02544f9f876bcde29db236a60f5abee6349639833fdb7d360",
+      "baseline.xlsx": "c9ad2a877f6d190ce54902f330045333cc2eb5ab5929561f4653aef3f3e259ed",
+      "large-original.xlsx": "7880d40a919f1d10ebd08686af4dfc9074fc112845398dff3f04e8a43ccc23c7",
+      "large.xlsx": "2d2dc7b26408245aa3673a499440aac546d0118be092c9f3ef5507efc871f42f",
+      "linked.xlsx": "21cb9661b580cd96f42cb5f1bdc3c04d5fb509ceeafb3d426cfb1fd5c3d20d5e",
       "literal.xlsx": "0e824d9b823b4d88445984cea1d19a301c16b479feea9a4f556106ce20bcca3c",
-      "long-original.docx": "deccabb65f61ca245a6f33059c20931dc1ff3edcd8b399cd9411498d23565271",
-      "long-return.docx": "a4b44102ef4002ecac1c67bf831c0f8d77072f8b3a07c817242903af227cef23",
+      "long-original.docx": "73b29bd54e929eb2390e8847e88a07233a76c068740cd58787c34d017cbb03a6",
+      "long-return.docx": "e7210adf0e5eca154f2897d4d7cfdc21e4427d54558b0929a62d6eef6ee0d9de",
       "long.docx": "1a525b76f4432c6386723cea31d39b3e62005d293d6e64504cdd102acbfcc6b9",
-      "markup-return.docx": "b4abc4cf6ac7ce5df67966a42b503028cee8591e0e356f54dc2bca41fd887a46",
-      "markup.docx": "4c19a096db50c34a961807d2a64be6b10488d393c11d4149f233612b062634e9",
-      "merged-return.docx": "92af8a26c4691e09bc36c1037516ea043ce347e5af3bf32b8f5d9d7153baa6a4",
-      "merged.docx": "32cba7905280598630267a6bf0e8af9af800d2d3c9daf261dd34808e98e17433",
-      "proofread-return.docx": "531a2499702f46ba8ae3f6ea7047d9ea2cb345bee642ff4355953f9bc78b43dc",
-      "proofread.docx": "70f24bd34b4a9fe7e74d35b6d6c6fc3050ee5cb77aae95aa211c5bfa38fe225d",
-      "recalculated.xlsx": "8e7388f1306505c38f6273666b8e81b67dbc31c0dd1af7085ec459cc00e07294",
-      "replaced-return.docx": "850331489e6aa9036a91f3fb3e07628d41001d5c9b8f96c0929366ae297099ba",
-      "replaced.docx": "ea74dd7a5abfad205521ba0a35b87b7cae580444cd3466f38448bac532ad35d1",
-      "ruby-edit-return.docx": "3305a2ebcd4c57d4144415d81d0f7fdbb702d438aa06a82a2f8be5875de5bca8",
-      "ruby-edit.docx": "25e5cbc013a9cb87763105a2a90602bd44ffe82bf873fc590a12de88dec9b91c"
+      "markup-return.docx": "6a4d9ab53fe725bd3bc64abb0c2c062a18fb6bbadf8bb044df0bfe9255c5a143",
+      "markup.docx": "15998e723437c0ae724138334ce896afe8990348376e3d9828ae2db0672d9b31",
+      "merged-return.docx": "796d4dca43a19293efc81d338344a4cd16cb463401155beb85b249ba7ec52b85",
+      "merged.docx": "cdba850a72187563af136945e1fe5d1c7a41608032debf19119a26abdd8c9086",
+      "proofread-return.docx": "79c66328265ccbc1361da5bd7a5a9555c8c7bfbb9bb504d6f6ab851dcc1e84f1",
+      "proofread.docx": "8c7c0899cf3a94567dd20815da64ec189da365be070e73c974fc354d7f22f0fb",
+      "recalculated.xlsx": "1da9c221d5a34aeb8e7f4c2884049d5ede24e27e3e632a216bf1dd8e7e00b71e",
+      "replaced-return.docx": "429b83176a48e57a923949345b15cece55e3d4006f86a26127b1df846738fec2",
+      "replaced.docx": "c302f4098f7b8268e2e58cacc5b446f497440f38d7d4f60355d325867f3e91e4",
+      "ruby-edit-return.docx": "0651a05c6f789457c04d48a330e184760a35b7e43c249a7902ef8c521e5da3ab",
+      "ruby-edit.docx": "c8469c9c49a320634034a35d6cc5a86ad47b184645edfefc31e321818a44e3a2"
     },
     "markdown": "## 出張規程\n\n経費は**7日**_以内_~~原則~~に清算します。\n\n［構造を保持 P3］\n\n［構造を保持 P4］\n\n［構造を保持 P5］\n\n［構造を保持 P6］",
     "pages": 100,
@@ -387,7 +387,7 @@
       "retries": 0,
       "schema": "Office2019",
       "sdkVersion": "2.20.0.0",
-      "utc": "2026-12-30T06:18:45.8207764Z",
+      "utc": "2026-12-30T07:04:09.4104669Z",
       "validations": {
         "baseline.xlsx": {
           "count": 1,

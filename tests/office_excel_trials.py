@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 from pypdf import PdfReader
 
-from packages.model.src import office_pdf, office_print
+from packages.model.src import office_chart, office_pdf, office_print
 from packages.model.src.office_workspace import opened, project
 from tests import office_desktop as native
 from tests import office_fixtures as fixtures
@@ -53,14 +53,14 @@ def pdf(raw):
     return dict(pages=observations, hash=fingerprint(raw))
 
 
-def compare(folder, book):
+def compare(folder, book, suffix="excel"):
     result = {}
     for sheet, key in [("縦", "portrait"), ("横", "landscape")]:
         preview = office_print.preview(book, sheet, "-")
         result[key] = dict(
             preview=len(preview["pages"]),
             app=pdf(office_pdf.render(preview["pages"])),
-            excel=pdf((folder / (key + "-excel.pdf")).read_bytes()),
+            excel=pdf((folder / (key + "-" + suffix + ".pdf")).read_bytes()),
         )
     return result
 
@@ -79,6 +79,46 @@ def array_order(path):
     )
 
 
+def chart_details(book):
+    shapes = office_chart.illustrations(book, "集計")
+    return [
+        shapes[0]["chart"],
+        shapes[11]["title"],
+        shapes[12]["title"],
+        shapes[14]["position"],
+        shapes[14]["alt"],
+    ]
+
+
+def chart_roundtrip(folder):
+    def book(name):
+        return opened((folder / (name + ".xlsx")).read_bytes(), "xlsx")
+
+    def image(b):
+        return fingerprint(b.pkg.files["xl/media/image1.png"])
+
+    first, last = {}, {}
+    images = [image(book("native-charts"))]
+    entries = {"bars": "bars-returned", "line": "native-charts-returned"}
+    inputs = [key + "-app.xlsx" for key in entries]
+    outputs = [key + "-final.xlsx" for key in entries]
+    for key, source in entries.items():
+        model = book(source)
+        first[key] = chart_details(model)
+        images.append(image(model))
+        model = edit(model, "chart", 12, "度数分布")
+        model = edit(model, "chart", 13, "旅費増減")
+        model = edit(model, "drawing", 15, "O7:Q9", alt="追記明細")
+        images.append(image(model))
+        (folder / (key + "-app.xlsx")).write_bytes(model.pkg.raw)
+    result = native.desktop(folder, "office_review.ps1", ["Test-ReopenedCharts", ""], inputs, outputs)
+    for key in entries:
+        model = book(key + "-final")
+        last[key] = chart_details(model)
+        images.append(image(model))
+    return dict(desktop=result, first=first, final=last, images=images), [*inputs, *outputs]
+
+
 def excel(folder):
     source = native.desktop(folder, "office_source.ps1", ["New-TravelWorkbook", ""], [], ["source.xlsx"])
     cases = ["pivot.xlsx", "groups.xlsx", "months.xlsx", "charts.xlsx", "xl-native.xlsx"]
@@ -87,27 +127,33 @@ def excel(folder):
     samples = {k + ".xlsx": v.pkg.raw for k, v in objects.items()}
     for name, content in samples.items():
         (folder / name).write_bytes(content)
-    returned = [n + "-returned.xlsx" for n in ["rows", "pivot", "charts", "native-charts", "notes", "analysis"]]
+    returned = [
+        n + "-returned.xlsx"
+        for n in ["rows", "pivot", "charts", "native-charts", "notes", "analysis", "print", "bars"]
+    ]
     desktop = native.desktop(
         folder,
         "office_review.ps1",
         ["Test-ExcelFeatures", ""],
         list(samples),
-        [*returned, "portrait-excel.pdf", "landscape-excel.pdf"],
+        [*returned, "portrait-excel.pdf", "landscape-excel.pdf", "portrait-updated.pdf", "landscape-updated.pdf"],
     )
+    charts, revised = chart_roundtrip(folder)
     more, extra = additional(folder)
     (folder / "openpyxl.xlsx").write_bytes(fixtures.travel())
-    names = ["source.xlsx", "source.xltx", "openpyxl.xlsx", *cases, *samples, *returned, *extra]
+    names = ["source.xlsx", "source.xltx", "openpyxl.xlsx", *cases, *samples, *returned, *extra, *revised]
     sdk = native.desktop(folder, "office_validate.ps1", [], names, [])
     result = dict(
         source=source,
         original=original,
         desktop=desktop,
+        reopened=charts,
         books=more,
         sdk=sdk,
         order={name: array_order(folder / name) for name in ("array-control.xlsx", "dynamic-returned.xlsx")},
         returned=again(folder),
         printComparison=compare(folder, opened(samples["print.xlsx"], "xlsx")),
+        reprinted=compare(folder, opened((folder / "print-returned.xlsx").read_bytes(), "xlsx"), "updated"),
         files={n: fingerprint((folder / n).read_bytes()) for n in names},
     )
     result["checks"] = list(check_excel(result))
@@ -129,6 +175,8 @@ def additional(folder):
     for name, data in (("append", appended.pkg.raw), ("trim", trimmed.pkg.raw), ("selection", selection)):
         files.append(name + ".xlsx")
         (folder / (name + ".xlsx")).write_bytes(data)
-    outputs.extend(["native-template-returned.xlsx", "array-control.xlsx"])
+    outputs.extend(
+        ["native-template-returned.xlsx", "array-control.xlsx", "append-returned.xlsx", "trim-returned.xlsx"]
+    )
     desktop = native.desktop(folder, "office_excel.ps1", ["Test-ExcelBooks", ""], [*files, "source.xltx"], outputs)
     return desktop, [*files, *outputs]

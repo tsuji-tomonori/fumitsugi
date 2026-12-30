@@ -63,7 +63,7 @@ TRIALS = {
     "journeys": 3,
     "formulas": 3,
     "arguments": 8,
-    "excel": 27,
+    "excel": 28,
     "word": 33,
     "release": 23,
     "round": 12,
