@@ -159,7 +159,11 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
           await busy.waitFor();
           const phaseLoading = await inlineStates.evaluateAll(nodes=>nodes.map(n=>n.dataset.fileTransfer));
           const visibleWhileLoading = await inViewport();
-          const busyAliases = await page.locator("button[aria-busy=true][disabled]").allTextContents();
+          const busyButtons = page.locator("button[aria-busy=true][disabled]");
+          const busyAliases = await busyButtons.allTextContents();
+          assert.equal(await sideButton.getAttribute("aria-busy"),"true");
+          assert.ok(await sideButton.isDisabled());
+          assert.equal(await sideButton.locator("small").innerText(),data.length+" B");
           await snapshot("01-loading");
           await page.keyboard.press("Enter");
           const failed = page.waitForResponse(reply=>fileURL(new URL(reply.url())));
@@ -172,7 +176,7 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
           assert.ok(await focused(),width+"px: 失敗後に本文内の添付ボタンへ焦点を戻していない");
           assert.deepEqual(phaseLoading,["loading","loading"],"本文のすべての入口が同じ取得中になる");
           assert.ok(visibleWhileLoading,width+"px: 取得中を本文のリンクの位置で読める");
-          assert.deepEqual(new Set(busyAliases),new Set([link,alt,"添付 · "+name]));
+          assert.deepEqual(busyAliases.sort(),[link,alt,"添付 · "+name+data.length+" B"].sort());
           await state("failed","取得できませんでした。ボタンから再試行できます。");
           assert.ok(await inViewport(),width+"px: 失敗を本文のリンクの位置で読める");
           assert.ok(await sideButton.isEnabled());

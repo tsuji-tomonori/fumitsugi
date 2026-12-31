@@ -105,6 +105,13 @@ module.exports = async function officeEditing(browser, origin, guideCapture) {
     await cell("B1").dblclick();
     assert.ok(await node("value").evaluate(e=>e===document.activeElement),"[office-edit-formula]");
     assert.equal(await node("value").inputValue(),"=A1+500");
+    for (const width of [390,320]) {
+      await page.setViewportSize({width,height:844});
+      const formula = await node("value").boundingBox();
+      assert.ok(formula.width >= width/2 && formula.x+formula.width<=width,"[office-mobile-formula]");
+      assert.equal(await node("value").inputValue(),"=A1+500");
+    }
+    await page.setViewportSize({width:1280,height:900});
     await guideCapture(page,"454-office-book",cell("B1"),{centerTarget:true});
     await cell("A1").press("Control+ArrowRight");
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.officeTarget),"B1");
