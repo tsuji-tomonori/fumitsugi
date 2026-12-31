@@ -162,6 +162,7 @@ def routes_for(owner, method, route, spec):
 # request の既知のシグネチャ。省略既定値・位置引数とキーワードの表記差を正規化する。
 REQUEST_DEFAULTS = {"method": "'GET'", "data": "None", "binary": "False", "answer_proof": "None", "fresh": "False"}
 FORWARDED_REQUEST = {
+    ("components.document_editor", "attachment_bytes", "fetch_attachment"),
     ("pages.workspace", "fetch_file", "fetch_attachment"),
     ("pages.workspace", "download", "transfer_attachment"),
     ("actions.attachment_download", "transfer_attachment", "fetch_attachment"),
@@ -814,7 +815,7 @@ MANUAL_SOURCE_BASELINE = {
     "app.read_notice PUT /api/messages/{key}/read": (
         "1dd9aa8fdda1d47c324a47908928d0634aa1c39ac87daa12b96878334664da80",
     ),
-    "app.shelf_change PUT /api/shelf/{key}": ("bdd271456f6adcab566ce361fcd11949e7caf6df4700f829b7ccb23d831ede7e",),
+    "app.shelf_change PUT /api/shelf/{key}": ("cb787f065baf22efd5eb82c512afae7113e7299540cdc580334c2f4c6a65f04d",),
     "app.show_event GET /api/activity/{trace}": (
         "e98ceb27d27ee1e525f9a13bb4b79b9aec3957700d8426d06e0fe6bdd44bbba0",
     ),
@@ -836,7 +837,7 @@ MANUAL_SOURCE_BASELINE = {
         "d9db79b09bc71ce343715880c3edefa49b9a4923dc675498145298abd87fc0c3",
     ),
     "pages.governance_ui.apply_access POST /api/documents/{key}/access-requests": (
-        "1013d1ef75cba2c9f610e8559dfa09ebe562bbb20203e9de9170643da36ef51c",
+        "cb7e8f4fc85073bc2dcea099cc6bcf59475ad22de8992c66f36d22d8c42ee121",
     ),
     "pages.governance_ui.revoke POST /api/access-requests/{key}/revocation": (
         "b2e4fdb1bf550021094faedc37e6c19b6d5980180982cc5419f231c963086241",
@@ -857,7 +858,7 @@ MANUAL_SOURCE_BASELINE = {
         "aaab04d6d0018471e18fdd996bd7ed98734e7d8d1495e38e09069b1b4c295d8a",
     ),
     "actions.reader_ai.ask_reader POST /api/answers": (
-        "707af486ba6b713dcfeb187176ef24a34d303ffeb4aef2429dfb7a215687d861",
+        "5812ebf9530a0c16a7957b52a10a644f112129604471d21e7a59a6644e818be4",
     ),
     "actions.reader_ai.recheck_reader_citations GET /api/catalog": (
         "e9d7a33fb64747f722daa4b0362f6f8c5d6156a8e21c2e0deeeb6f7af89bb51d",

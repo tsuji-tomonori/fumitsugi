@@ -63,15 +63,26 @@ module.exports=async function editorStructure145(browser,origin,folder=process.e
         await activate(button("やり直す"));await truth(confirmed,"変換確定のやり直し");
         await activate(button("元に戻す"));await truth(original,"構造編集前へ復帰");
         await session.detach();
-        await focus("p");await activate(button("小見出し"));
+        async function applyStyle(name) {
+          const options=page.locator("#rich-tools .style-list");
+          await activate(options.locator("summary"));
+          await activate(options.getByRole("button",{name,exact:true}));
+          assert.equal(await options.evaluate(el=>el.open),false);
+        }
+        await focus("p");await applyStyle("小見出し");
         await truth(original.replace(paragraph,"### "+paragraph),"小見出しへ変換");assert.equal(await target("h3").innerText(),paragraph);
         await capture("heading");
         await activate(button("元に戻す"));await truth(original,"見出し取り消し");await activate(button("やり直す"));await truth(original.replace(paragraph,"### "+paragraph),"見出しやり直し");
         await focus("h3");await activate(button("箇条書き"));await truth(original.replace(paragraph,"- "+paragraph),"箇条書き");assert.equal(await target("list").getAttribute("data-marker"),"-");
-        await focus("list");await activate(button("番号付きリスト"));await truth(original.replace(paragraph,"1. "+paragraph),"[rich-structure-controls] 番号付きリスト");assert.equal(await target("list").getAttribute("data-marker"),"1.");
+        await focus("list");await applyStyle("番号付きリスト");await truth(original.replace(paragraph,"1. "+paragraph),"[rich-structure-controls] 番号付きリスト");assert.equal(await target("list").getAttribute("data-marker"),"1.");
         if(guideCapture&&!touch)await guideCapture(page,"100-rich-structure-tools",page.locator("#rich-tools"));
         await capture("numbered-list");
-        await focus("list");await activate(button("節見出し"));await truth(original.replace(paragraph,"## "+paragraph),"節見出し");assert.equal(await target("h2").innerText(),paragraph);
+        for(const [marker,state] of [["[ ]","todo"],["[x]","done"],["[ ]","todo"]]){
+          await focus("list");await activate(button("チェックリスト"));
+          await truth(original.replace(paragraph,"- "+marker+" "+paragraph),"[rich-checklist] 完了状態を切り替える");
+          assert.equal(await target("list").getAttribute("data-list-kind"),state);
+        }
+        await focus("list");await applyStyle("節見出し");await truth(original.replace(paragraph,"## "+paragraph),"節見出し");assert.equal(await target("h2").innerText(),paragraph);
         await focus("h2");await activate(button("標準"));await truth(original,"標準本文に戻す");
         await focus("p");await activate(button("表を挿入"));
         const table=body.locator("table");await table.waitFor();

@@ -529,6 +529,14 @@ async function readerAnchorFlow(browser, origin, guideCapture) {
       assert.match(new URL(page.url()).hash,new RegExp("revision="+doc.revision+"&section=2$"));
       assert.ok(await panel.getByText(quote,{exact:true}).isVisible(),"同じ文書で前の回答を保持");
       if(width===1440){
+        const view=await page.evaluate(()=>({
+          top:document.querySelector(".mast").getBoundingClientRect().top,
+          article:document.querySelector(".reader-paper").scrollTop,
+          chat:document.querySelector(".chat-window").getBoundingClientRect().bottom,
+          height:innerHeight,
+        }));
+        assert.ok(view.top>=0 && view.article>0 && view.chat<=view.height,
+          "[citation-split-scroll] 本文だけを送り検索と回答を画面に保つ "+JSON.stringify(view));
         const answer=panel.locator(".reader-turn").last().locator("h3 + p");
         assert.equal(await answer.innerText(),deepQuote);
         await clickable(answer,"[reader-answer-alongside-quote] 長い節の末尾でも右側に引用した回答が見える");

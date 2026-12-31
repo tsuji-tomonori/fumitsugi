@@ -22,7 +22,6 @@ SPECIAL = {
     "native_pivot_ui.py",
     "native_rule_ui.py",
     "native_table_ui.py",
-    "rich_editor.py",
 }
 RISK = re.compile("取消を確定|取り下げ|削除|掲載停止|利用停止|受付停止|破棄|失効|権限を解除|^解除$")
 
@@ -126,7 +125,7 @@ def inspect(trees):
     names = register(trees[FACTORY])
     special = exceptions(trees)
     signature = hashlib.sha256(repr(special).encode()).hexdigest()
-    if signature != "4069e6e498df08f6ed8297b295c28b9034fdb3c4053890dd00c80b17b6b88f0c":
+    if signature != "18915c62782af552c3b6ff44c9380473074dde7960d58097ae1c03ca5329878f":
         raise ValueError("編集とグリッドに固有の操作の範囲が異なります。")
     rows = []
     for path, tree in sorted(trees.items()):

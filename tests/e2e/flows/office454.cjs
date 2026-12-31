@@ -102,6 +102,9 @@ module.exports = async function officeEditing(browser, origin, guideCapture) {
     await changeCell("B1","formula","=A1+500");
     await generation(3);
     assert.equal(await cell("B1").innerText(),"7000","[office-calculation]");
+    await cell("B1").dblclick();
+    assert.ok(await node("value").evaluate(e=>e===document.activeElement),"[office-edit-formula]");
+    assert.equal(await node("value").inputValue(),"=A1+500");
     await guideCapture(page,"454-office-book",cell("B1"),{centerTarget:true});
     await cell("A1").press("Control+ArrowRight");
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.officeTarget),"B1");
@@ -133,7 +136,14 @@ module.exports = async function officeEditing(browser, origin, guideCapture) {
     const edited = await download("編集用ファイルを取得");
     await ready();
     assert.equal(edited.name,"編集用.xlsx");
-    await node("file").setInputFiles(edited);
+    await button("本文の編集に戻る").click();
+    await page.locator("#files").setInputFiles(edited);
+    await button(edited.name+"を編集").click();
+    await node("file").waitFor();
+    const staged = await node("file").evaluate(async field=>Array.from(new Uint8Array(await field.files[0].arrayBuffer())));
+    assert.deepEqual(Buffer.from(staged),edited.buffer,"[office-file-handoff] 選択済みの添付と同じ原本を設定する");
+    assert.ok(await node("import").isDisabled(),"形式と差分を確認するまで取り込みを開始しない");
+    await page.locator("#files").setInputFiles([]);
     const inspected = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+excel.id+"/office"&&r.request().method()==="POST"&&r.request().postDataJSON().action==="inspect");
     await button("形式と差分を確認").click();
     assert.equal((await inspected).status(),200);
@@ -279,6 +289,9 @@ module.exports = async function officeEditing(browser, origin, guideCapture) {
     assert.equal(await cell("3").getByText("金額",{exact:true}).evaluate(e=>getComputedStyle(e).fontWeight),"700");
     await cell("1").press("ArrowDown");
     assert.equal(await node("target").inputValue(),"2","[office-keyboard]");
+    await page.keyboard.press("F2");
+    assert.ok(await node("value").evaluate(e=>e===document.activeElement),"[office-edit-paragraph]");
+    assert.equal(await node("value").inputValue(),"支給額");
     await node("marks").check();
     assert.match(await node("paper").innerText(),/¶/,"[office-marks]");
     await node("marks").uncheck();

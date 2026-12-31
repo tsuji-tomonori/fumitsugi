@@ -10,30 +10,39 @@ MARKUP = (
     ("mark", "==", "=="),
     ("code", "`", "`"),
 )
-INLINE = re.compile(
-    r"(?<!\\)(" + "|".join(re.escape(start) + r"[^\n]+?" + re.escape(end) for _, start, end in MARKUP) + r")"
-)
+EMPHASIS = "|".join(re.escape(start) + r"[^\n]+?" + re.escape(end) for _, start, end in MARKUP)
+CELL_MARKUP = re.compile(r"(?<!\\)(?:" + EMPHASIS + ")")
+INLINE = re.compile(r"(?<!\\)(?:" + EMPHASIS + r"|\+\+[^\n]+?\+\+|(?<![a-zA-Z0-9_])_[^_\n]+?_(?![a-zA-Z0-9_]))")
+STYLES = MARKUP + (("u", "++", "++"), ("em", "_", "_"))
 HEADING = re.compile(r"^(#{2,6}) (\S.*)$")
-ITEM = re.compile(r"^([-+*]|[0-9]+[.)]) (\S.*)$")
+ITEM = re.compile(r"^([-+*](?: \[[ xX]\])?|[0-9]+[.)]) (\S.*)$")
 SEPARATOR = re.compile(r":?-{3,}:?")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 LINK = re.compile(r"(?<![!\\])\[([^\[\]\n]+)\]\((?:<([^>\n]+)>|([^()\s]+))\)")
 CODE = re.compile(r"(\x60+)[^\n]*?\1")
 
 
+def styled_ranges(masked, start=0, outer="span", depth=0):
+    position = 0
+    for match in INLINE.finditer(masked):
+        if position < match.start():
+            yield outer, start + position, start + match.start()
+        for kind, opening, closing in STYLES:
+            if match[0].startswith(opening) and match[0].endswith(closing):
+                left, right = match.start() + len(opening), match.end() - len(closing)
+                style = combined_markup(outer, kind)
+                if kind == "code" or depth >= 3:
+                    yield style, start + left, start + right
+                else:
+                    yield from styled_ranges(masked[left:right], start + left, style, depth + 1)
+                break
+        position = match.end()
+    if position < len(masked):
+        yield outer, start + position, start + len(masked)
+
+
 def inline(text):
-    result = []
-    for i, part in enumerate(INLINE.split(text)):
-        if not part:
-            continue
-        if i % 2:
-            for kind, start, end in MARKUP:
-                if part.startswith(start) and part.endswith(end):
-                    result.append((kind, part[len(start) : -len(end)]))
-                    break
-        else:
-            result.append(("span", part))
-    return result
+    return [(kind, text[left:right]) for kind, left, right in styled_ranges(text)]
 
 
 def unmasked_links(text):
@@ -52,20 +61,7 @@ def markup_source(text):
 
 
 def body_inline(text):
-    masked = markup_source(text)
-    result = []
-    position = 0
-    for match in INLINE.finditer(masked):
-        if position < match.start():
-            result.append(("span", text[position : match.start()]))
-        for kind, start, end in MARKUP:
-            if match[0].startswith(start) and match[0].endswith(end):
-                result.append((kind, text[match.start() + len(start) : match.end() - len(end)]))
-                break
-        position = match.end()
-    if position < len(text):
-        result.append(("span", text[position:]))
-    return result
+    return [(kind, text[left:right]) for kind, left, right in styled_ranges(markup_source(text))]
 
 
 def markdown_emphasis_runs(text):
@@ -73,7 +69,7 @@ def markdown_emphasis_runs(text):
     if "**" not in text and "==" not in text:
         return []
     result, position = [], 0
-    for match in INLINE.finditer(markup_source(text)):
+    for match in CELL_MARKUP.finditer(markup_source(text)):
         for kind, start, end in MARKUP:
             if kind not in ("strong", "mark", "strong_mark"):
                 continue
@@ -112,7 +108,8 @@ def combined_markup(outer, inner):
         return inner
     if inner == "span" or outer == inner:
         return outer
-    return "strong_mark"
+    styles = set(outer.split("_") + inner.split("_"))
+    return "_".join(tag for tag in ("strong", "em", "u", "mark") if tag in styles)
 
 
 def external_href(target):
@@ -236,6 +233,15 @@ def cells(line):
     return decode_table_cells(line.strip())
 
 
+def list_kind(raw):
+    marker = ITEM.fullmatch(raw)[1]
+    if marker[0].isdigit():
+        return "number"
+    if marker.endswith("]"):
+        return "todo" if marker[-2] == " " else "done"
+    return "bullet"
+
+
 def source_blocks(text):
     result = []
     for kind, raw, content in visual_blocks(text):
@@ -247,7 +253,7 @@ def source_blocks(text):
                 ("table", [[body_inline(value) for value in row] for row in content[1]], [rows[0], *rows[2:]])
             )
         elif kind == "list":
-            tag = "ul" if content[0] in ("-", "+", "*") else "ol"
+            tag = "ol" if list_kind(raw) == "number" else "ul"
             if not result or result[-1][0] != tag:
                 result.append((tag, [], []))
             result[-1][1].append(body_inline(content[1]))
@@ -274,20 +280,7 @@ def unique_quote(text, excerpt):
 
 def display_offset(source, offset):
     """同じinline規則で原文の位置を表示文字の位置に変換する。"""
-    position = total = 0
-    for match in INLINE.finditer(markup_source(source)):
-        if offset <= match.start():
-            return total + offset - position
-        total += match.start() - position
-        for _, opening, closing in MARKUP:
-            if match[0].startswith(opening) and match[0].endswith(closing):
-                left, right = match.start() + len(opening), match.end() - len(closing)
-                total += max(0, min(offset, right) - left)
-                break
-        if offset <= match.end():
-            return total
-        position = match.end()
-    return total + offset - position
+    return sum(max(0, min(offset, last) - first) for _, first, last in styled_ranges(markup_source(source)))
 
 
 def link_label_projection(label, selected=None):

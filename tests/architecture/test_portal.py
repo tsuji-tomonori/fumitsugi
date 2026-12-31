@@ -2,6 +2,7 @@
 
 import ast
 import json
+from contextlib import ExitStack
 from pathlib import Path
 
 from packages.backend.src.schemas import Group, Revision, Rule
@@ -14,6 +15,19 @@ def load_screen(function, ns):
     path = Path(function.co_filename).resolve()
     assert path.is_relative_to(FRONT.resolve()) and path.is_file()
     exec(function, ns)
+
+
+def screen_call(source, function, label):
+    (call,) = (
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func) == function
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == label
+    )
+    return [ast.unparse(arg) for arg in call.args[1:]], {kw.arg: ast.unparse(kw.value) for kw in call.keywords}
 
 
 def test_required_fields_match_models():
@@ -400,12 +414,15 @@ def test_document_creation_requires_member_project():
     assert descriptor["properties"]["project"]["minLength"] == 1
     assert descriptor["properties"]["project"]["maxLength"] == 200
     workspace = (FRONT / "pages/workspace.py").read_text(encoding="utf-8")
-    assert 'choices("project", "プロジェクト", ' in workspace
-    assert '[(g["id"], g["name"]) for g in state["projects"]], required=True)' in workspace
-    assert (
-        'button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)'
-        in workspace
-    )
+    args, options = screen_call(workspace, "choices", "project")
+    assert args == ["'プロジェクト'", "[(g['id'], g['name']) for g in state['projects']]"]
+    assert options["required"] == "True"
+    assert "blank_options(create_doc, pending_create)" in workspace
+    creation = (FRONT / "pages/intake_ui.py").read_text()
+    args, options = screen_call(creation, "button", "執筆を始める")
+    assert args == ["create_doc", "pending"]
+    assert options["style"] == "'primary'" and options["cancel"] == "True"
+    assert options["validate"] == "'details.create'"
     ui = (FRONT / "components/ui.py").read_text(encoding="utf-8")
     assert 'g["kind"] == "プロジェクト" and g["is_member"]' in ui
     evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
@@ -470,10 +487,9 @@ def test_review_return_uses_vote_reason_length():
 
     for marker in ("return-reason-unavailable", "return-reason-retained", "return-reason-retry-once"):
         assert f"[{marker}]" in Path("tests/e2e/flows/review_diff145.cjs").read_text()
-    assert (
-        'button("差し戻す", vote, False, validate_inline="vote-reason", preserve_on_error=True)'
-        in (FRONT / "pages/workspace.py").read_text()
-    )
+    args, options = screen_call((FRONT / "pages/workspace.py").read_text(), "button", "差し戻す")
+    assert args == ["vote", "False"]
+    assert options["validate_inline"] == "'vote-reason'" and options["preserve_on_error"] == "True"
 
 
 def test_revision_reason_uses_optional_api_contract():
@@ -2433,7 +2449,10 @@ def test_structured_quote_projection():
 
         return add
 
-    ns = {"t": SimpleNamespace(**{name: tag(name) for name in ("span", "strong", "mark", "em", "code")})}
+    ns = {
+        "ExitStack": ExitStack,
+        "t": SimpleNamespace(**{name: tag(name) for name in ("span", "strong", "mark", "em", "u", "code")}),
+    }
     load_screen(
         compile(ast.Module(body=[function], type_ignores=[]), str(FRONT / "actions/reader_ai.py"), "exec"), ns
     )
@@ -2766,6 +2785,7 @@ def test_formatted_link196():
     )
     scope = {
         "t": Tags(),
+        "ExitStack": ExitStack,
         "reader_ranges": reader_ranges,
         "external_href": external_href,
         "link_label_projection": link_label_projection,

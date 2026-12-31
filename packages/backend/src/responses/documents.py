@@ -97,6 +97,7 @@ class DocumentVersion(Output):
     author: str
     created: str
     published_on: str | None = None
+    edit_project: str | None = Field(default=None, exclude_if=lambda value: value is None)
     number: int
     status: str
     sections: list[SectionContent]

@@ -4,11 +4,14 @@ from base64 import b64encode
 
 from actions.markdown_import import FileProblem, check_files, linked_file_problems, name_key, outline
 from components.controls import dom_button
-from components.ui import button, state, value
+from components.ui import button, notify, state, value
+from components.visuals import face, file_icon, file_type, icon
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
 from puepy import t
 from pyodide.ffi import JsException
+
+CHECK_SELECTION = "取り込み内容を確認してください。選択したファイルは保持しています。"
 
 
 def file_bytes(buffer):
@@ -119,17 +122,34 @@ def import_form(start, parse_sections, pending):
             caption = f"{file.name}（{file.size:,}バイト）"
             if file.data is not None:
                 caption += " 読み込み済み"
-            row.append(document.createTextNode(caption + " "))
+            badge = document.createElement("span")
+            badge.className = "file-icon " + file_type(file.name)
+            badge.setAttribute("aria-hidden", "true")
+            row.appendChild(badge)
+            label = document.createElement("span")
+            label.className = "file-label"
+            label.textContent = file.name
+            note = document.createElement("small")
+            note.textContent = caption[len(file.name) :]
+            label.appendChild(note)
+            row.appendChild(label)
+            if file.data is not None:
+                row.dataset.ready = "true"
             action = dom_button("danger", document)
             action.textContent = "外す"
             action.setAttribute("aria-label", f"{file.name}（{index + 1}件目）を外す")
             action.dataset.intakeRemove = str(index)
             row.appendChild(action)
             target.appendChild(row)
-        draw_failures(
-            check_files(descriptors(), IMPORT_LIMITS) + read_failures() + link_failures() if files else []
-        )
+        problems = check_files(descriptors(), IMPORT_LIMITS) + read_failures() + link_failures() if files else []
+        draw_failures(problems)
+        if not problems and state.get("message") == CHECK_SELECTION:
+            notify("")
+        progress = document.getElementById("import-progress")
+        progress.hidden = not files
         if files:
+            progress.max = len(files)
+            progress.value = sum(file.data is not None for file in files)
             state["dirty"] = True
             target.closest("[data-edit]").setAttribute("data-dirty", "true")
 
@@ -152,7 +172,8 @@ def import_form(start, parse_sections, pending):
         event.dataTransfer.dropEffect = "copy"
 
     def leave(event):
-        event.currentTarget.removeAttribute("data-drop-active")
+        if event.type == "drop" or not event.currentTarget.contains(event.relatedTarget):
+            event.currentTarget.removeAttribute("data-drop-active")
 
     def drop(event):
         event.preventDefault()
@@ -164,7 +185,7 @@ def import_form(start, parse_sections, pending):
     def refuse(problems):
         target = draw_failures(problems) or document.getElementById("import-errors")
         target.focus()
-        raise ValueError("取り込み内容を確認してください。選択したファイルは保持しています。")
+        raise ValueError(CHECK_SELECTION)
 
     async def apply():
         project = value("project")
@@ -175,7 +196,7 @@ def import_form(start, parse_sections, pending):
             refuse(errors + read_failures() + link_failures())
         for file in files:
             await file.read()
-        refresh()
+            refresh()
         if errors := read_failures():
             refuse(errors)
         source_index = next(index for index, file in enumerate(files) if name_key(file.name).endswith(".md"))
@@ -206,14 +227,19 @@ def import_form(start, parse_sections, pending):
     ):
         t.h3("文書の取り込み")
         with t.p(classes="import-path"):
-            t.span("保存先　")
+            t.span("全社共有　/　")
             t.strong(state["projects"][0]["name"], id="import-destination", aria_live="polite")
-        t.p("Markdownと添付をまとめてドロップ", classes="drop-prompt")
-        with t.div(classes="import-picker"):
-            t.label("ファイルを選択", for_="import-files")
-            t.input(type="file", id="import-files", multiple=True, on_change=choose)
-        t.small("保存前に文書名・本文・添付を確認できます。")
-        t.ul(id="import-queue", on_click=remove, aria_label="選択中のファイル")
+        with t.div(classes="drop-area"):
+            with t.div(classes="drop-icon"):
+                icon("upload", 42)
+            t.p("ここにファイルをドロップ", classes="drop-prompt")
+            t.ul(id="import-queue", on_click=remove, aria_label="選択中のファイル")
+            t.progress(id="import-progress", hidden=True, aria_label="読み込みの進捗")
+            with t.div(classes="import-picker"):
+                with t.label(for_="import-files"):
+                    face("folder", "ファイルを選択")
+                t.input(type="file", id="import-files", multiple=True, on_change=choose)
+        t.small("Markdown と添付をまとめて選択し、保存前に文書名・本文・添付を確認できます。")
         t.div(id="import-errors", role="alert", tabindex="-1")
         button("取り込んで編集", apply, style="primary", validate="details.create")
 
@@ -237,3 +263,25 @@ def draw_imported_files(intake):
             with t.label(for_=f"import-file-{index}"):
                 t.input(type="checkbox", id=f"import-file-{index}", checked=True)
                 t.span(f" {name}（{size:,}バイト）")
+
+
+def blank_options(create_doc, pending):
+    with t.div(classes="empty-create"):
+        button(
+            "執筆を始める",
+            create_doc,
+            pending,
+            style="primary",
+            validate="details.create",
+            cancel=True,
+            render_label=lambda: face("pen", "執筆を始める"),
+        )
+        t.h3("Excel・Word で作成")
+        for name, fmt in (("Excel ブック", "xlsx"), ("Word 文書", "docx")):
+
+            def label(name=name, fmt=fmt):
+                file_icon("new." + fmt)
+                t(name)
+                icon("right", 18)
+
+            button(name, create_doc, pending, fmt, style="file-row", validate="details.create", render_label=label)

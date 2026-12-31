@@ -1884,6 +1884,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     app.dependency_overrides[principal] = lambda: ("reader", False, False)
     expected_capability = {
         "subject": "reader",
+        "display_name": "reader",
         "auditor": False,
         "admin": False,
         "catalog_paging": True,

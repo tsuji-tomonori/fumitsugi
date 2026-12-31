@@ -130,7 +130,7 @@
         "式／戻り値不使用",
         "—",
         [["'shelf/' + key","'PUT'","{'revision': revision, 'action': action}","False","None","False"],[],[]],
-        [["app","documents","button",["'お気に入りに追加'","view['document']","view['id']","'追加'"],[],[["If","body","(view := state['view'])"]]],["app","documents","button",["action","row['id']","row['revision']","action"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","else","row.get('requires_request')"],["If","body","page == '文書' and state.get('shelf')"]]]]
+        [["app","documents","button",["'お気に入りに追加'","view['document']","view['id']","'追加'"],[],[["If","body","(view := state['view'])"]]],["app","documents","button",["action","row['id']","row['revision']","action"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","else","restricted"],["If","body","page == '文書' and state.get('shelf')"]]]]
       ]
     ]
   },
@@ -275,7 +275,7 @@
         "式／戻り値不使用",
         "—",
         [["'documents/' + key + '/access-requests'","'POST'","{}","False","None","False"],[],[]],
-        [["app","documents","button",["'閲覧を申請'","row['id']"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","body","row.get('requires_request')"]]],["pages.governance_ui","access_card","button",["'再申請'","row['document']"],[],[["If","else","row['can_vote']"],["If","body","row['status'] in ('再申請が必要', '差戻し', '取消済み', '取下げ') and row['author'] == state['me']['subject']"]]]]
+        [["app","documents","button",["'閲覧を申請'","row['id']"],[],[["For","body","row","list_page(rows) if page == '文書' else rows"],["If","body","restricted"]]],["pages.governance_ui","access_card","button",["'再申請'","row['document']"],[],[["If","else","row['can_vote']"],["If","body","row['status'] in ('再申請が必要', '差戻し', '取消済み', '取下げ') and row['author'] == state['me']['subject']"]]]]
       ]
     ]
   },
@@ -395,7 +395,7 @@
         "result",
         "—",
         [["'answers'","'POST'","data","False","None","False"],[["Try","body"]],["data = {'query': question}","data['document'] = doc['document']"]],
-        [["actions.reader_ai","reader_panel","button",["'質問する'","doc"],[["validate_inline","'reader-question'"]],[]]]
+        [["actions.reader_ai","question_box","button",["'質問する'","doc"],[["validate_inline","'reader-question'"]],[]]]
       ]
     ]
   },

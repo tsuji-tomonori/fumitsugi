@@ -27,6 +27,15 @@ def attachments_by_key(names):
     return result
 
 
+def office_attachments(names):
+    formats = {"xlsx": "xlsx", "xltx": "xlsx", "docx": "docx", "dotx": "docx"}
+    return {
+        name: fmt
+        for key, name in attachments_by_key(names).items()
+        if name and "." in key and (fmt := formats.get(key.rsplit(".", 1)[1]))
+    }
+
+
 def relative_path(href):
     try:
         target = urlsplit(href)

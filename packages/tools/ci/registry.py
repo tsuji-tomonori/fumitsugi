@@ -163,6 +163,7 @@ REGISTRY = (
             ["PUB-045", "test_review_comparison"],
             ["PUB-046", "test_personal_draft_attachments"],
             ["PUB-047", "test_revision_cover_roundtrip"],
+            ["PUB-053", "test_public_revision_editor_entry"],
             ["PUB-187", "test_native_spreadsheet_revision_roundtrip"],
             ["PUB-188", "test_native_spreadsheet_invalid_references"],
             ["PUB-189", "test_native_spreadsheet_atomic_retry"],
@@ -200,6 +201,7 @@ REGISTRY = (
         ],
         [
             ["ACCESS-043", "test_profile_suspension"],
+            ["ACCESS-055", "test_account_display_name"],
             ["ACCESS-044", "test_approval_preview"],
             ["ACCESS-045", "test_parallel_access_graph"],
             ["ACCESS-048", "test_joint_graph_native_off_transition"],
@@ -436,6 +438,8 @@ REGISTRY = (
             ["UI-091", "test_review_error_input_retention"],
             ["UI-092", "test_form_retry_preserves_input"],
             ["UI-093", "test_review_authority_loss_removes_proof"],
+            ["UI-094", "test_editor_nested_styles"],
+            ["UI-095", "test_office_attachment_entry"],
         ],
     ),
     Requirement(

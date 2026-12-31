@@ -1,7 +1,9 @@
 """文書のMarkdownを失わずにブラウザーの整形済み本文を編集する。"""
 
+from components.document_editor import update_editor
+from components.formatting import TEXT_ACTIONS, floating_toolbar, show_selection, toolbar
 from components.ui import bubbles_options
-from editor import combined_markup, encode_table_cell, inline, inline_link, visual_blocks, visual_inline
+from editor import combined_markup, encode_table_cell, inline, inline_link, list_kind, visual_blocks, visual_inline
 from js import Event, document, window
 from native_chart_ui import raw_chart
 from native_inline_ui import InlineEditor
@@ -58,10 +60,10 @@ def add(parent, tag, content=None, **attrs):
 def append_rich_text(node, kind, content):
     if kind == "span":
         node.appendChild(document.createTextNode(content))
-    elif kind == "strong_mark":
-        add(add(node, "mark"), "strong", content)
     else:
-        add(node, kind, content)
+        for tag in reversed(kind.split("_")):
+            node = add(node, tag)
+        node.textContent = content
 
 
 def render_inline(node, text):
@@ -91,6 +93,10 @@ def read_inline(parent):
             if kind == "span" and node.hasAttribute("data-rich-link"):
                 target = str(node.getAttribute("data-rich-link"))
                 body = inline_link(body, target) or f"[{body}](<{target}>)"
+            if body and (kind in ("i", "em") or node.style.fontStyle == "italic"):
+                body = "_" + body + "_"
+            if body and (kind == "u" or "underline" in str(node.style.textDecoration)):
+                body = "++" + body + "++"
             if body and kind == "code":
                 body = "`" + body + "`"
             if body and (kind in ("b", "strong") or node.style.fontWeight in ("bold", "700")):
@@ -230,7 +236,7 @@ class RichEditor:
                 editable(node, LABEL)
                 if kind == "list":
                     node.dataset.marker = content[0]
-                    node.dataset.listKind = "bullet" if content[0] in ("-", "+", "*") else "number"
+                    node.dataset.listKind = list_kind(raw)
                     content = content[1]
                 render_inline(node, content)
             node.dataset.richIndex = len(self.original)
@@ -256,6 +262,7 @@ class RichEditor:
         if remember and (self.position < 0 or markdown != self.history[self.position]):
             self.history = self.history[: self.position + 1][-79:] + [markdown]
             self.position = len(self.history) - 1
+        document.querySelector("#rich-tools .redo").hidden = self.position + 1 >= len(self.history)
         if str(self.source.value) != markdown:
             self.source.value = markdown
             self.source.dispatchEvent(Event.new("input", bubbles_options()))
@@ -272,16 +279,23 @@ class RichEditor:
         document.querySelector('label[for="body"]').hidden = opening
         document.getElementById("rich-tools").hidden = not opening
         document.getElementById("rich-selection").hidden = True
-        event.currentTarget.textContent = "Markdown原文" if opening else "整形編集"
+        paper = document.getElementById("editor-paper")
+        paper.parentElement.classList.remove("show-preview")
+        document.getElementById("edit-preview").setAttribute("aria-pressed", "false")
+        document.getElementById("edit-source").setAttribute("aria-pressed", str(not opening).lower())
+        event.currentTarget.setAttribute("aria-label", "Markdown原文" if opening else "整形編集")
         event.currentTarget.setAttribute("aria-pressed", "true" if opening else "false")
         if opening:
             markdown = str(self.source.value)
             self.apply(markdown, rebuild=True)
             if node := self.surface.querySelector('[contenteditable="true"]'):
                 node.focus()
+            self.track_selection()
         else:
+            update_editor()
             self.source.focus()
-        self.announce("整形編集では未対応の記法を変更しません。原文で編集できます。" if opening else "")
+        preserved = opening and self.surface.querySelector('pre[data-rich-block="raw"]')
+        self.announce("整形編集では未対応の記法を変更しません。原文で編集できます。" if preserved else "")
 
     def sync(self, event=None):
         if event and event.target.closest("[data-inline-table]"):
@@ -336,16 +350,21 @@ class RichEditor:
 
     def track_selection(self, _event=None):
         selection = window.getSelection()
-        selected = False
         self.saved_selection = None
+        block = None
         if selection.rangeCount:
             span = selection.getRangeAt(0)
             start = self.editable_at(span.startContainer)
             finish = self.editable_at(span.endContainer)
             if start and start == finish:
                 self.saved_selection = span.cloneRange()
-                selected = not selection.isCollapsed
-        document.getElementById("rich-selection").hidden = not selected
+                block = start.closest("[data-rich-block]")
+        document.querySelector('[data-command="new-row"]').hidden = not block or block.dataset.richBlock != "table"
+        task = block.getAttribute("data-list-kind") if block else None
+        control = document.querySelector('[data-command="tasks"]')
+        control.setAttribute("aria-pressed", str(task in ("todo", "done")).lower())
+        control.title = {"todo": "完了にする", "done": "未完了に戻す"}.get(task, "チェックリスト")
+        show_selection(self.saved_selection)
 
     def editable_at(self, node):
         if node.nodeType == 3:
@@ -377,6 +396,8 @@ class RichEditor:
                 return
             if self.composing:
                 return
+            for dropdown in document.querySelectorAll(".rich-tools details[open]"):
+                dropdown.open = False
             current = self.selection()
             if not current:
                 self.announce("本文を選んでから操作してください。")
@@ -384,11 +405,14 @@ class RichEditor:
             active, span = current
             if action == "link":
                 self.make_link(active, span)
-            elif action in ("bold", "hiliteColor"):
+            elif action in TEXT_ACTIONS:
                 if span.collapsed:
                     self.announce("書式を付ける文字を選んでください。")
                     return
-                document.execCommand(action, False, "#ffeb9f" if action == "hiliteColor" else None)
+                document.execCommand(action, False, "#ffea9d" if action == "hiliteColor" else None)
+                if action == "hiliteColor":
+                    for node in active.querySelectorAll('[style*="background-color"]'):
+                        node.style.backgroundColor = "var(--highlight)"
             else:
                 self.structure(active, action)
             self.sync()
@@ -453,7 +477,10 @@ class RichEditor:
             self.announce("行を追加する表のセルを選んでください。")
             return
         else:
-            marker = {"p": "", "h2": "## ", "h3": "### ", "list": "- ", "number": "1. "}[action]
+            checklist = "- [x] " if block.getAttribute("data-list-kind") == "todo" else "- [ ] "
+            marker = {"p": "", "h2": "## ", "h3": "### ", "list": "- ", "number": "1. ", "tasks": checklist}[
+                action
+            ]
             body = read_inline(active)
             if action != "p" and "\n" in body:
                 self.announce("書式を変える行を一行ずつ選んでください。")
@@ -557,40 +584,9 @@ class RichEditor:
             document.execCommand("insertText", False, value)
 
 
-def rich_controls():
-    editor = RichEditor()
-    t.button("整形編集", type="button", aria_controls="rich-body", aria_pressed="false", on_click=editor.toggle)
-    with t.div(id="rich-tools", classes="row rich-tools", aria_label="本文の書式", role="group", hidden=True):
-        for label, action in (
-            ("標準", "p"),
-            ("節見出し", "h2"),
-            ("小見出し", "h3"),
-            ("箇条書き", "list"),
-            ("番号付きリスト", "number"),
-            ("表を挿入", "table"),
-            ("表の行を追加", "new-row"),
-            ("リンク", "link"),
-        ):
-            t.button(label, type="button", on_click=editor.format(action), on_pointerdown=editor.keep_selection)
-        t.button(
-            "元に戻す", type="button", on_click=editor.history_action(-1), on_pointerdown=editor.keep_selection
-        )
-        t.button(
-            "やり直す", type="button", on_click=editor.history_action(1), on_pointerdown=editor.keep_selection
-        )
-    with t.div(
-        id="rich-selection",
-        classes="row rich-tools",
-        aria_label="選択した文字の書式",
-        role="group",
-        hidden=True,
-        on_keydown=editor.selection_toolbar_keydown,
-    ):
-        t.button("太字", type="button", on_click=editor.format("bold"), on_pointerdown=editor.keep_selection)
-        t.button(
-            "マーカー", type="button", on_click=editor.format("hiliteColor"), on_pointerdown=editor.keep_selection
-        )
-        t.small("Alt+F10：文字の書式へ。Esc：本文へ戻る。")
+def rich_controls(editor):
+    toolbar(editor)
+    floating_toolbar(editor)
     t.p(id="rich-status", role="status")
     t.div(
         id="rich-body",

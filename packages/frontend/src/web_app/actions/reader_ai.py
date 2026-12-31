@@ -1,10 +1,14 @@
 """公開文書の閲覧位置を保ったまま使う質問パネル。"""
 
 import asyncio
+from contextlib import ExitStack
 from urllib.parse import urlencode
 
 from apis.session import ResponseDeadline, current_access, request
+from components.controls import view_button
+from components.reading import place_reader_files, reader_position, restore_position
 from components.ui import button, field, render, state, visit
+from components.visuals import face, icon
 from editor import inline, unique_quote
 from js import document
 from pages.reader import remember_reader_position
@@ -166,81 +170,149 @@ async def select_citation(result, hit, source=None):
 def panel_toggle(event):
     if not event.target.closest("#reader-drawer"):
         state["reader_panel_open"] = bool(event.target.open)
+        place_reader_files()
 
 
 def keep_question(event):
     state["reader_question"] = str(event.target.value)
+    event.currentTarget.classList.toggle("has-text", bool(event.target.value))
 
 
 def select_scope(event):
     state["reader_scope"] = str(event.target.value)
 
 
+def toggle_chat(event):
+    event.preventDefault()
+    panel = event.currentTarget.closest("details")
+    snapshot = reader_position()
+    panel.open = not panel.open
+    if not panel.open:
+        panel.querySelector("summary").focus()
+    restore_position(snapshot)
+
+
+def citation_label(hit):
+    t.span("引用した版と節を開く", classes="sr-only")
+    icon("doc")
+    with t.span(aria_hidden="true"):
+        t(hit["title"])
+        icon("right", 16)
+        t(hit["heading"])
+    icon("right")
+
+
 def reader_panel(doc):
     with t.details(
         id="reader-panel-ai",
-        classes="panel reader-ai",
+        classes="reader-ai",
         open=state.get("reader_panel_open", False),
         on_toggle=panel_toggle,
     ):
-        t.summary("文継 AI")
-        with t.div(classes="reader-conversation", aria_label="文継 AIの会話", aria_live="polite"):
-            for turn in state.get("reader_turns", ()):
-                with t.div(classes="reader-turn"):
-                    t.small(turn["scope"])
-                    t.p(turn["question"], classes="reader-question")
-                    if not (result := turn.get("result")):
+        with t.summary(on_click=toggle_chat):
+            face("spark", "AI に質問")
+        with t.div(classes="chat-window"):
+            with t.div(classes="chat-heading"):
+                with t.span(classes="sparkle"):
+                    icon("spark", 28)
+                t.strong("文継 AI")
+                view_button(
+                    "文継 AI を閉じる",
+                    t,
+                    on_click=toggle_chat,
+                    render_label=lambda: face("close", "文継 AI を閉じる", compact=True),
+                )
+            chat_history()
+            question_box(doc)
+
+
+def chat_history():
+    with t.div(classes="reader-conversation", aria_label="文継 AIの会話", aria_live="polite"):
+        if not state.get("reader_turns"):
+            with t.div(classes="empty-chat", aria_hidden="true"):
+                icon("spark", 69)
+        for turn in state.get("reader_turns", ()):
+            with t.div(classes="reader-turn"):
+                t.small(turn["scope"])
+                t.p(turn["question"], classes="reader-question")
+                if not (result := turn.get("result")):
+                    t.p(
+                        "参照元の閲覧権限を確認できませんでした。もう一度質問してください。"
+                        if turn.get("unverified")
+                        else "引用した版を参照できません。",
+                        role="status",
+                    )
+                    continue
+                with t.h3(aria_label="回答" if result["citations"] else "根拠不足"):
+                    with t.span(classes="sparkle"):
+                        icon("spark", 26)
+                    t("文継 AI" if result["citations"] else "根拠不足")
+                if result["citations"]:
+                    with t.p():
+                        draw_evidence(inline(result["answer"]), None)
+                else:
+                    t.p(result["answer"])
+                for hit in result["citations"]:
+                    t.p(
+                        f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}",
+                        classes="chat-reference",
+                    )
+                    if ref := hit.get("native"):
                         t.p(
-                            "参照元の閲覧権限を確認できませんでした。もう一度質問してください。"
-                            if turn.get("unverified")
-                            else "引用した版を参照できません。",
-                            role="status",
-                        )
-                        continue
-                    t.h3("回答" if result["citations"] else "根拠不足")
-                    if result["citations"]:
-                        with t.p():
-                            draw_evidence(inline(result["answer"]), None)
-                    else:
-                        t.p(result["answer"])
-                    for hit in result["citations"]:
-                        t.p(f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}")
-                        if ref := hit.get("native"):
-                            t.p(
-                                "引用箇所："
-                                + (ref.get("range") or "グラフ数値表")
-                                + (
-                                    " · 元表 " + (ref.get("source_sheet_name") or "") + " " + ref["source_range"]
-                                    if ref.get("source_range")
-                                    else ""
-                                )
+                            "引用箇所："
+                            + (ref.get("range") or "グラフ数値表")
+                            + (
+                                " · 元表 " + (ref.get("source_sheet_name") or "") + " " + ref["source_range"]
+                                if ref.get("source_range")
+                                else ""
                             )
-                        button("引用した版と節を開く", select_citation, result, hit)
-        t.label("検索範囲", for_="reader-scope")
+                        )
+                    button(
+                        "引用した版と節を開く",
+                        select_citation,
+                        result,
+                        hit,
+                        render_label=lambda: citation_label(hit),
+                    )
+
+
+def question_box(doc):
+    with t.div(classes="chat-scope"):
+        t.label("検索範囲", for_="reader-scope", classes="sr-only")
+        icon("folder", 20)
         with t.select(id="reader-scope", on_change=select_scope):
             all_documents = state.get("reader_scope") == "all"
             t.option("この文書 · " + doc["title"], value="document", selected=not all_documents)
             t.option("閲覧できるすべての公開文書", value="all", selected=all_documents)
-        with t.div(on_input=keep_question):
-            field(
-                "reader-question",
-                "質問を入力",
-                state.get("reader_question", ""),
-                True,
-                required=True,
-                count_characters=True,
-            )
-            t.p(
-                "質問を入力してください。",
-                id="validation-for-reader-question",
-                classes="required",
-                hidden=True,
-                role="status",
-                data_inline_validation="true",
-                data_required_hint="質問を入力してください。",
-            )
-            button("質問する", ask_reader, doc, style="reader-ask", validate_inline="reader-question")
-            t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
+    with t.div(
+        classes="chat-prompt has-text" if state.get("reader_question") else "chat-prompt", on_input=keep_question
+    ):
+        field(
+            "reader-question",
+            "質問を入力",
+            state.get("reader_question", ""),
+            True,
+            required=True,
+            count_characters=True,
+        )
+        t.p(
+            "質問を入力してください。",
+            id="validation-for-reader-question",
+            classes="required",
+            hidden=True,
+            role="status",
+            data_inline_validation="true",
+            data_required_hint="質問を入力してください。",
+        )
+        button(
+            "質問する",
+            ask_reader,
+            doc,
+            style="reader-ask",
+            validate_inline="reader-question",
+            render_label=lambda: face("send", "質問する", compact=True),
+        )
+        t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
 
 
 def draw_evidence(pieces, bounds, render=None):
@@ -252,19 +324,20 @@ def draw_evidence(pieces, bounds, render=None):
         selected = (lead, last) if start >= 0 and lead < last else None
         if render and render(kind, text, selected):
             pass
-        elif not selected:
-            if kind == "strong_mark":
-                with t.strong():
-                    t.mark(text)
-            else:
-                getattr(t, kind)(text)
         else:
-            wrapper = "strong" if kind == "strong_mark" else kind
-            flank = t.mark if kind == "strong_mark" else t.span
-            with getattr(t, wrapper)():
-                if lead:
-                    flank(text[:lead])
-                t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
-                if last < len(text):
-                    flank(text[last:])
+            tags = kind.split("_")
+            if selected and (len(tags) == 1 or tags[-1] != "mark"):
+                tags.append("span")
+            with ExitStack() as stack:
+                for tag in tags[:-1]:
+                    stack.enter_context(getattr(t, tag)())
+                flank = getattr(t, tags[-1])
+                if not selected:
+                    flank(text)
+                else:
+                    if lead:
+                        flank(text[:lead])
+                    t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
+                    if last < len(text):
+                        flank(text[last:])
         position += len(text)

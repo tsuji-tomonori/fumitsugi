@@ -50,7 +50,7 @@ REFERENCES = {
     "comparison_base": "rev",
     "event": "audit",
 }
-KEYS = {*REFERENCES, "id", "access", "source", "original", "inquiry"}
+KEYS = {*REFERENCES, "id", "access", "source", "original", "inquiry", "edit_project"}
 
 
 def validate(kind, key, row, records):

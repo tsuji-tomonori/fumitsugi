@@ -284,6 +284,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   page.setDefaultTimeout(12000);
   await signIn(page);
   await page.goto(origin+"/#/workspace/"+doc.id);
+  await page.locator(".workspace").waitFor({timeout:60000});
   const button=name=>page.getByRole("button",{name,exact:true});
   const mode=button("整形編集");
   await mode.click();
@@ -343,6 +344,27 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   await button("Markdown原文").click();
   assert.ok((await source.inputValue()).includes("|交通費|請求書|"));
   await mode.click();
+  await select(0,3);
+  await button("斜体").click();
+  await select(0,3);
+  await button("下線").click();
+  const styled=await source.inputValue();
+  await button("プレビュー").click();
+  const decorated=root=>root.locator("em u, u em").filter({hasText:"帰着後"});
+  assert.equal(await decorated(page.locator("#preview-content")).innerText(),"帰着後","[editor-multiple-styles]");
+  await button("プレビュー").click();
+  await button("Markdown原文").click();
+  assert.equal(await source.inputValue(),styled,"[editor-preview-source]");
+  await mode.click();
+  assert.equal(await decorated(para).innerText(),"帰着後","[editor-styles-reopen]");
+  const size=()=>para.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  const baseline=await size();
+  await page.locator(".zoom summary").click();
+  await button("125%").click();
+  assert.ok(await size()>baseline,"[editor-font-zoom]");
+  await page.locator(".zoom summary").click();
+  await button("100%").click();
+  assert.equal(await size(),baseline);
   const screenshots = ["demo-rich-edit-pc","demo-rich-edit-tablet","demo-rich-edit-mobile","demo-rich-edit-empty-draft"];
   if(guideCapture) await guideCapture(page,"demo-rich-edit-pc",body);
   else await capture(page, folder, screenshots[0]);
@@ -358,6 +380,8 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   await page.goto(origin+"/#/workspace/"+doc.id);
   await source.waitFor();
   assert.equal(await source.inputValue(),"## 精算期限\n"+payload.sections[0].text);
+  await mode.click();
+  assert.equal(await decorated(para).innerText(),"帰着後","[editor-styles-saved]");
   const mobileDoc=await call("documents",{project:project.id});
   await call("documents/"+mobileDoc.id+"/revisions",{
    expected:mobileDoc.sequence,title:"出張ガイドの携帯操作",sections:[{heading:"精算期限",text}],

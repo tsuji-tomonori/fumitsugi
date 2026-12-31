@@ -24,7 +24,7 @@ def test_ui_control_contract(expected_error):
             for node in ast.walk(tree)
         )
     }
-    assert sum(inventory["editors"].values()) == 105
+    assert sum(inventory["editors"].values()) == 99
     assert {name for _, _, intent, name in sites if intent == "danger"} == {
         "revoke",
         "withdraw_access",
@@ -59,6 +59,8 @@ def test_ui_control_contract(expected_error):
     with expected_error(ValueError, match="未使用"):
         ui.inspect(trees | {"app.py": ast.parse("")})
     with expected_error(ValueError, match="グリッド"):
+        ui.inspect(trees | {"native_grid_ui.py": ast.parse('t.button("新規")')})
+    with expected_error(ValueError, match="直接生成"):
         ui.inspect(trees | {"rich_editor.py": ast.parse('t.button("新規")')})
     source = (ui.WEB / ui.FACTORY).read_text()
     for key, replace, msg in (

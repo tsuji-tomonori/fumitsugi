@@ -37,6 +37,7 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     const name="出張の表紙.png";
     const button=s=>page.getByRole("button",{name:s,exact:true});
     await page.goto(origin+"/#/workspace/"+doc.id);
+    await page.locator(".workspace").waitFor({timeout:60000});
     await page.locator("#title").fill(title);
     await page.locator("#body").fill("## 精算期限\n帰着後3営業日以内に提出します。");
     await require("./flows/cover_input115.cjs")(page,name,async()=>{
@@ -48,12 +49,23 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     });
     await page.locator("#files").setInputFiles({name,mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
     await page.getByLabel("カバー画像",{exact:true}).selectOption(name);
+    const previewCover=async()=>{
+      await button("プレビュー").click();
+      const preview=page.locator("#draft-cover img");
+      await preview.waitFor();
+      assert.equal(await preview.getAttribute("src"),"data:image/png;base64,"+sample,"[draft-cover-bytes]");
+      assert.equal(await page.locator(".preview-intro .landscape").isVisible(),false);
+      await button("Markdown").click();
+    };
+    await previewCover();
     await button("下書きを保存").click();
     await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
     await page.reload();
+    await page.locator(".workspace").waitFor({timeout:60000});
     await button("自分の作業を読み込む").click();
     await page.waitForFunction(selected => document.getElementById("cover-attachment")?.value===selected,name);
     assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name);
+    await previewCover();
     const isPublication=req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/documents/"+doc.id+"/revisions";
     const publicationWrites=[];
     const watchPublication=req=>{if(isPublication(req))publicationWrites.push(req)};
@@ -91,6 +103,8 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     await image.evaluate(img=>img.decode());
     assert.equal(await image.evaluate(img=>img.naturalWidth),360);
     assert.equal(await image.getAttribute("alt"),"");
+    const edit=page.getByRole("link",{name:"編集",exact:true});
+    assert.equal(await edit.getAttribute("href"),"#/workspace/"+doc.id+"?mode=rich","[public-editor-entry]");
     const keys=["145-cover-desktop","145-cover-mobile"];
     fs.mkdirSync(folder,{recursive:true});
     const capture=async key=>{
@@ -101,10 +115,14 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     else await capture(keys[0]);
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const editBox=await edit.boundingBox(), menuBox=await page.locator("#nav-toggle").boundingBox();
+    assert.ok(editBox.y>=0 && editBox.y+editBox.height<=menuBox.y+menuBox.height+2 &&
+      editBox.x>=menuBox.x+menuBox.width,"[mobile-reader-edit-first-screen]");
     await capture(keys[1]);
     const failure=url=>url.searchParams.get("purpose")==="cover";
     await page.route(failure, route=>route.fulfill({status:404,json:{detail:"この版を参照できません。"}}));
     await page.reload();
+    await page.locator(".workspace").waitFor({timeout:60000});
     await page.getByText("カバー画像を表示できません。",{exact:true}).waitFor();
     assert.equal(await image.isVisible(),false);
     await page.unroute(failure);
@@ -118,8 +136,13 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
       }),
     });
     await page.reload();
+    await page.locator(".workspace").waitFor({timeout:60000});
     await page.getByText("帰着後4営業日以内。",{exact:true}).waitFor();
     assert.equal(await page.locator(".reader-cover").count(),0);
+    await edit.click();
+    await page.locator("#rich-body").waitFor();
+    assert.equal(await page.locator("#rich-mode").getAttribute("aria-pressed"),"true","[public-to-rich-editor]");
+    assert.equal(await page.locator("#title").inputValue(),title);
     return guideCapture?keys.slice(1):keys;
   } finally {await actor.close();}
 };
@@ -182,15 +205,19 @@ async function readerCoverBoundary(browser,origin,{doc,project,audience,title,na
     const initial=await current(),beforeAudit=await coverAudit();
     assert.equal(initial.id,publishedRevision);assert.equal(initial.cover.name,name);
     const allowed=await makePage(viewer,readerToken);
-    const document=allowed.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==="GET");
-    const loaded=allowed.waitForResponse(r=>coverMatch(r.request()));
+    const boot={timeout:60000};
+    const document=allowed.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==="GET",boot);
+    const loaded=allowed.waitForResponse(r=>coverMatch(r.request()),boot);
     await allowed.goto(location);
-    const view=await document;assert.equal(view.status(),200);assert.deepEqual(await view.json(),initial);
+    const {edit_project,...publicContent}=initial;
+    assert.equal(edit_project,project.id);
+    const view=await document;assert.equal(view.status(),200);assert.deepEqual(await view.json(),publicContent);
     const bytes=await loaded;
     assert.equal(bytes.status(),200);assert.equal(new URL(bytes.url()).searchParams.get("revision"),publishedRevision);
     assert.equal(await bytes.headerValue("cache-control"),"private, no-store");
     assert.deepEqual(await bytes.body(),Buffer.from(sample,"base64"),"[cover-reader-real-pin]");
     const image=allowed.locator(".reader-cover img");await image.waitFor();await image.evaluate(img=>img.decode());
+    assert.equal(await allowed.getByRole("link",{name:"編集",exact:true}).count(),0,"[reader-edit-absent]");
     assert.equal(await image.evaluate(img=>img.naturalWidth),360);
     assert.equal(await allowed.locator(".reader-metadata > small").first().innerText(),"第"+initial.number+"版 · 現行 · 公開日 "+initial.published_on+"（日本時間）");
     await allowed.getByText("帰着後3営業日以内に提出します。",{exact:true}).waitFor();
@@ -203,8 +230,8 @@ async function readerCoverBoundary(browser,origin,{doc,project,audience,title,na
     await stale.route(u=>u.searchParams.get("purpose")==="cover"&&decodeURIComponent(u.pathname)===path+"/attachments/"+name,async route=>{
       await gate;await route.continue();
     });
-    const started=stale.waitForRequest(coverMatch);
-    const failure=stale.waitForResponse(r=>coverMatch(r.request()));
+    const started=stale.waitForRequest(coverMatch,boot);
+    const failure=stale.waitForResponse(r=>coverMatch(r.request()),boot);
     await stale.goto(location,{waitUntil:"domcontentloaded"});
     const pending=await started;
     assert.equal(new URL(pending.url()).searchParams.get("revision"),publishedRevision);
@@ -223,7 +250,9 @@ async function readerCoverBoundary(browser,origin,{doc,project,audience,title,na
     assert.deepEqual(await coverAudit(),beforeRefusal,"[cover-reader-refusal-no-audit]");
     const next=await current();assert.equal(next.id,changed.published);assert.equal(next.cover,null);
     assert.deepEqual(next.attachments,[name]);
-    await stale.reload();await stale.getByText("帰着後4営業日以内。",{exact:true}).waitFor();
+    await stale.reload();
+    await stale.locator(".workspace").waitFor(boot);
+    await stale.getByText("帰着後4営業日以内。",{exact:true}).waitFor();
     assert.equal(await stale.locator(".reader-cover").count(),0);
     assert.equal(await stale.locator(".reader-metadata > small").first().innerText(),"第"+next.number+"版 · 現行 · 公開日 "+next.published_on+"（日本時間）");
     await stale.waitForLoadState("networkidle");
@@ -232,7 +261,7 @@ async function readerCoverBoundary(browser,origin,{doc,project,audience,title,na
     const retained=await read(viewer,readerToken,url(changed.published,"download"));
     assert.equal(retained.status(),200);assert.deepEqual(await retained.body(),Buffer.from(sample,"base64"),"[cover-reader-cleared-attachment]");
     const outside=await makePage(outsider,outsideToken);
-    const hidden=outside.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==="GET");
+    const hidden=outside.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==="GET",boot);
     await outside.goto(location);const deniedDoc=await hidden;
     assert.equal(deniedDoc.status(),404);assert.deepEqual(await deniedDoc.json(),{detail:"文書が見つかりません。"});
     await outside.getByText("文書が見つかりません。",{exact:true}).first().waitFor();

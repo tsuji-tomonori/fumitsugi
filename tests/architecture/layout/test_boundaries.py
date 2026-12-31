@@ -60,6 +60,10 @@ def test_layout_http(tmp_path, monkeypatch, expected_error, graph, native):
         assert schemas.pop(name)["title"] == name
     binding = schemas["Revision"]["properties"].pop("office")
     assert binding == {"anyOf": [{"$ref": "#/components/schemas/OfficeBinding"}, {"type": "null"}]}
+    project = schemas["DocumentVersion"]["properties"].pop("edit_project")
+    assert project == {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Edit Project"}
+    display = schemas["Identity"]["properties"].pop("display_name")
+    assert display == {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Display Name"}
     assert baseline == old["schema"]
     assert len(new["operations"]) == 59
     operation = "POST " + addition

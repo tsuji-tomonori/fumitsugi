@@ -143,21 +143,19 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   if (guideCapture) await guideCapture(page,"100-intake-duplicate",queue.locator("li").nth(2));
   await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
-  if (screenshots) {
-    const dismiss = page.locator("#operation-status").getByRole("button",{name:"閉じる",exact:true});
-    if (await dismiss.isVisible()) await dismiss.click();
-  }
+  assert.equal(await page.getByText(/取り込み内容を確認してください/).count(),0,
+    "重複を解消した後は取り込みエラーの案内を残さない");
   if (!fixedViewport) await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const capture = async (name) => {
     if (!screenshots) return;
     mkdirSync(screenshots, { recursive: true });
-    await importButton.scrollIntoViewIfNeeded();
+    await page.locator("#markdown-import").evaluate(el => el.scrollIntoView({block:"center"}));
     const selected = await queue.boundingBox();
     const action = await importButton.boundingBox();
     const viewport = page.viewportSize();
     assert.ok(selected && action && selected.y >= 0 && action.y + action.height <= viewport.height,
-      "ファイル名と取り込み操作を同じ画面に記録する");
+      `ファイル名と取り込み操作を同じ画面に記録する ${JSON.stringify({selected,action,viewport})}`);
     await outlinedScreenshot(page, importButton, path.join(screenshots, name + ".png"));
   };
   await capture(fixedViewport ? "145-import-tablet" : "145-import-mobile");
@@ -221,6 +219,19 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   assert.match(await confirm.innerText(), /承認なしで公開/);
   await confirm.getByRole("button", {name:"キャンセル",exact:true}).click();
   assert.equal(writes.length, 1);
+  if (guideCapture) {
+    const operations = [];
+    page.on("request", request => {
+      if (request.url().endsWith("/office") && request.method()==="POST") operations.push(request.postDataJSON().action);
+    });
+    await page.getByRole("button",{name:filename+"を編集",exact:true}).click();
+    await page.locator("#office-status").filter({hasText:"新規作成またはファイルの取込"}).waitFor();
+    const data = await page.locator("#office-file").evaluate(async field=>Array.from(new Uint8Array(await field.files[0].arrayBuffer())));
+    assert.deepEqual(Buffer.from(data),sheet.buffer,"[intake-office-original] 保存した添付をそのまま選択");
+    assert.ok(operations.includes("open") && operations.every(op=>["open","sync"].includes(op)),
+      "[intake-office-confirm] 明示的な確認前にファイルを送信しない");
+    await page.getByRole("button",{name:"本文の編集に戻る",exact:true}).click();
+  }
   await submitPublication(page);
   await page.getByText("公開しました。", { exact: true }).waitFor();
   const listing = await (await api("documents")).json();

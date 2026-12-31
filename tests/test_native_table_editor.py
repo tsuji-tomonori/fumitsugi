@@ -349,6 +349,31 @@ def test_native_markdown_emphasis_contract(expected_error):
     assert table == original
 
 
+def test_editor_nested_styles():
+    """本文と表で書式を重ね、チェックリストの完了状態を切り替えても引用箇所や添付名、コードの原文を保てる。"""
+    from packages.frontend.src.web_app import editor
+
+    sentence = "帰着後**_++==5営業日==++_**以内"
+    assert editor.body_inline(sentence) == [
+        ("span", "帰着後"),
+        ("strong_em_u_mark", "5営業日"),
+        ("span", "以内"),
+    ]
+    assert editor.quote_range(sentence, "営業日") == (4, 7)
+    assert editor.inline("**太字++下線++太字**") == [("strong", "太字"), ("strong_u", "下線"), ("strong", "太字")]
+    assert list(editor.visual_inline("++[_資料_](./a_b_c.xlsx)++")) == [("link_u", "_資料_", "./a_b_c.xlsx")]
+    assert editor.combined_markup("u", "em") == "em_u"
+    assert editor.inline("a_b_c `_変数_++`") == [("span", "a_b_c "), ("code", "_変数_++")]
+    table, *other = editor.blocks("|費目|額|\n|---|---|\n|_旅費_|++実費++|")
+    assert not other and table[1][1] == [[("em", "旅費")], [("u", "実費")]]
+    items = "- [ ] **申請**\n* [X] 提出\n+ [x](./x)\n2. 確認"
+    unordered, ordered = editor.source_blocks(items)
+    assert unordered[0] == "ul" and ordered[0] == "ol"
+    assert [editor.list_kind(raw) for raw in items.splitlines()] == ["todo", "done", "bullet", "number"]
+    assert unordered[1][:2] == [[("strong", "申請")], [("span", "提出")]]
+    assert editor.structured_quote("- [ ] **申請**", "申請", "ul") == (0, 2)
+
+
 def test_editor_pure_render_and_response_contract(expected_error):
     """共通Markdown・引用の原文対応、安全リンク、下書き保存応答の純境界を実表示文字と独立期待値で照合する。"""
     from packages.frontend.src.web_app import editor

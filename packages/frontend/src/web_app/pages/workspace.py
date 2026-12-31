@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from contextlib import ExitStack
 from uuid import uuid4
 
 import pages.office_ui as office_ui
@@ -16,7 +17,8 @@ from actions.reader_ai import draw_evidence
 from apis.session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
 from components.approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
 from components.controls import edit_button, view_button
-from components.publication_review import render_comparison
+from components.document_editor import auxiliary, draft_preview, draw_draft_body, switcher, update_editor
+from components.publication_review import progress_heading, render_comparison
 from components.ui import (
     auto_values,
     bubbles_options,
@@ -42,12 +44,12 @@ from components.ui import (
     value,
     words,
 )
+from components.visuals import avatar, face, file_label, icon, numbered_heading
 from editor import (
-    blocks,
     draft_response_matches,
     external_href,
-    inline,
     link_label_projection,
+    list_kind,
     sections,
     source_blocks,
     structured_quote,
@@ -72,9 +74,16 @@ from native_state import form_book, submission_data
 from native_table_ui import controls as native_controls
 from native_table_ui import draw_table
 from native_tables import all_locations, source_with_markers
-from pages.intake_ui import draw_imported_files, file_list, import_form, imported_files, update_destination
+from pages.intake_ui import (
+    blank_options,
+    draw_imported_files,
+    file_list,
+    import_form,
+    imported_files,
+    update_destination,
+)
 from puepy import t
-from rich_editor import rich_controls
+from rich_editor import RichEditor, rich_controls
 from routing.navigation import address
 from runtime.organization_inputs import eligible_parents, leader_error
 
@@ -97,7 +106,6 @@ async def created_document(project, pending):
         pending["uncertain"] = True
         raise ValueError("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。") from exc
     except ValueError:
-        # 認証・業務条件・入力エラーの明示的な拒否は再確認を要求しない。
         raise
     except Exception as exc:
         pending["uncertain"] = True
@@ -119,8 +127,10 @@ async def open_created_document(obj):
     return doc
 
 
-async def create_doc(pending):
-    await open_created_document(await created_document(value("project"), pending))
+async def create_doc(pending, fmt=None):
+    doc = await open_created_document(await created_document(value("project"), pending))
+    if fmt:
+        doc["start_office"] = fmt
 
 
 async def prepare_import(project, intake, pending):
@@ -188,65 +198,6 @@ def preview(event):
         (str(file.name) for file in file_list(document.getElementById("files").files)),
     )
 
-    def append_piece(parent, kind, text=None):
-        child = document.createElement("mark" if kind == "strong_mark" else kind)
-        parent.appendChild(child)
-        if kind == "strong_mark":
-            strong = document.createElement("strong")
-            child.appendChild(strong)
-            child = strong
-        if text is not None:
-            child.textContent = text
-        return child
-
-    def append_inline(parent, kind, text, allow_links=True):
-        parts = list(reader_ranges(text, names, external_href)) if allow_links and kind != "code" else []
-        if not any(link_kind for _, link_kind, _, _ in parts):
-            append_piece(parent, kind, text)
-            return
-        target = append_piece(parent, kind) if kind != "span" else parent
-        for label, link_kind, href, _ in parts:
-            if not link_kind:
-                append_piece(target, "span", label)
-                continue
-            child = append_piece(target, "span")
-            if link_kind == "attachment":
-                child.setAttribute("class", "attachment-link")
-                child.setAttribute("title", f"添付：{href}")
-            else:
-                child.setAttribute("title", href)
-            for style, part in inline(label):
-                append_piece(child, style, part)
-
-    def draw_text(source):
-        for tag, entries in blocks(source):
-            if tag == "table":
-                wrapper = document.createElement("div")
-                wrapper.className = "table-scroll"
-                wrapper.tabIndex = 0
-                table = document.createElement("table")
-                wrapper.appendChild(table)
-                target.appendChild(wrapper)
-                for i, row in enumerate(entries):
-                    tr = document.createElement("tr")
-                    table.appendChild(tr)
-                    for cell in row:
-                        td = document.createElement("td" if i else "th")
-                        if not i:
-                            td.scope = "col"
-                        tr.appendChild(td)
-                        for kind, text in cell:
-                            append_inline(td, kind, text)
-                continue
-            node = document.createElement(tag)
-            target.appendChild(node)
-            for pieces in entries if tag in ("ul", "ol") else [entries]:
-                parent = document.createElement("li") if tag in ("ul", "ol") else node
-                if parent != node:
-                    node.appendChild(parent)
-                for kind, text in pieces:
-                    append_inline(parent, kind, text, allow_links=tag != "pre")
-
     append("h3", value("title"))
     tables = {table["id"]: table for table in native[1]["tables"]} if native and native[1] else {}
     charts = {chart["id"]: chart for chart in native[1].get("chart_views", [])} if native and native[1] else {}
@@ -254,7 +205,7 @@ def preview(event):
         append("h4", section["heading"])
         pos = 0
         for start, end, identifier, is_chart in all_locations(section["text"]) if tables or charts else []:
-            draw_text(section["text"][pos:start])
+            draw_draft_body(target, section["text"][pos:start], names)
             block = document.createElement("div")
             block.className = "native-preview"
             target.appendChild(block)
@@ -263,7 +214,7 @@ def preview(event):
             else:
                 render_native(block, tables[identifier], False)
             pos = end
-        draw_text(section["text"][pos:])
+        draw_draft_body(target, section["text"][pos:], names)
 
 
 def cover_candidates(doc, kept, uploads):
@@ -574,22 +525,40 @@ async def confirm_submission():
 
 def submission_controls(doc):
     plan = doc.get("publication_plan")
-    view_button("公開申請へ" if plan else "公開へ", t, classes="primary", on_click=open_submission)
+    view_button(
+        "公開申請へ" if plan else "公開へ",
+        t,
+        classes="primary submit-trigger",
+        aria_label="公開申請へ" if plan else "公開へ",
+        on_click=open_submission,
+        render_label=lambda: face("review" if plan else "upload", "承認を申請" if plan else "公開へ"),
+    )
     with t.dialog(id="publication-submit", aria_label="公開内容を確認", on_cancel=block_submission_cancel):
         t.h2("公開承認の申請" if plan else "即時公開の確認")
-        t.p(id="submission-title")
-        t.p(f"対象：第{doc['settings']['sequence'] + 1}版")
+        with t.div(classes="submission-document"):
+            icon("doc", 25)
+            t.p(id="submission-title")
+            t.small(f"対象：第{doc['settings']['sequence'] + 1}版")
         if plan:
-            t.h3("承認経路")
+            t.h3("承認ルート", aria_label="承認経路")
             with t.ol():
                 for stage in plan:
-                    t.li(stage)
+                    with t.li():
+                        avatar(stage, 42)
+                        t.span(stage)
         else:
             t.p("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。")
         t.p(id="submission-status", role="status", tabindex=-1, data_operation_status=True, hidden=True)
         with t.div(classes="row"):
             view_button("キャンセル", t, id="submission-cancel", on_click=close_submission)
             button("申請する" if plan else "即時公開する", confirm_submission, style="primary")
+            view_button(
+                "確認を閉じる",
+                t,
+                classes="dialog-close",
+                on_click=close_submission,
+                render_label=lambda: face("close", "確認を閉じる", compact=True),
+            )
 
 
 async def load_personal():
@@ -735,13 +704,10 @@ def draw_inline_links(kind, text, doc, work, selected=None):
                     target, doc, inline_label=display, quoted=quoted, render_label=label_content
                 )
 
-    if kind == "strong_mark":
-        with t.strong(), t.mark():
-            render()
-    elif kind != "span":
-        with getattr(t, kind)():
-            render()
-    else:
+    with ExitStack() as stack:
+        for tag in kind.split("_"):
+            if tag != "span":
+                stack.enter_context(getattr(t, tag)())
         render()
     return True
 
@@ -765,7 +731,7 @@ def draw_body_section(section, excerpt, doc, work):
         with getattr(t, tag)():
             if tag in ("ol", "ul"):
                 for pieces, raw in zip(entries, source, strict=True):
-                    with t.li():
+                    with t.li(data_list_kind=list_kind(raw)):
                         draw_body_pieces(pieces, structured_quote(raw, excerpt, tag), doc, work)
             elif tag == "pre":
                 draw_evidence(entries, structured_quote(source, excerpt, tag))
@@ -773,8 +739,8 @@ def draw_body_section(section, excerpt, doc, work):
                 draw_body_pieces(entries, structured_quote(source, excerpt, tag), doc, work)
 
 
-def content(doc, work=False, *, show_attachments=True, show_revision=True, scope="reader"):
-    if work and doc["title"]:
+def content(doc, work=False, *, show_attachments=True, show_revision=True, show_title=True, scope="reader"):
+    if work and show_title and doc["title"]:
         t.h2(doc["title"])
     if doc.get("metadata"):
         t.p(" · ".join(doc["metadata"].values()))
@@ -784,7 +750,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
         targeted = not work and i == doc.get("section_index")
         attrs = {"id": f"read-section-{i}", "tabindex": "-1"} if not work else {}
         with t.section(classes="reader-section citation-selected" if targeted else "reader-section", **attrs):
-            t.h3(f"§{i} {section['heading']}")
+            numbered_heading(i, section["heading"])
             if targeted:
                 t.p("引用した節", classes="badge")
             excerpt = state.get("reader_excerpt") if targeted else None
@@ -887,7 +853,7 @@ def attachment_list(doc, work=False):
             if work:
                 button("添付 · " + name, download, doc["document"], name, work, doc.get("id"))
             else:
-                reader_attachment_button(name, doc)
+                reader_attachment_button(name, doc, render_label=lambda: file_label(name, item))
 
 
 def conditions():
@@ -1043,9 +1009,10 @@ def edit_page():
             with t.div(classes="publication-workspace"):
                 with t.section(classes="panel", aria_label="申請版の内容"):
                     render_comparison(doc)
-                    content(doc, True)
+                    with t.div(classes="proposal-content"):
+                        content(doc, True, show_title=False)
                 with t.aside(classes="panel", aria_label="承認状況"):
-                    t.h2("承認状況")
+                    progress_heading(doc.get("progress"))
                     if progress := doc.get("progress"):
                         if doc["id"] == paused_id and progress["status"] == "公開済み":
                             progress = {**progress, "status": "公開済み（掲載停止中）"}
@@ -1081,9 +1048,22 @@ def edit_page():
                             data_inline_validation="true",
                             data_required_hint="差し戻し理由を入力してください。",
                         )
-                        with t.div(classes="row"):
-                            button("この版を承認", vote, True, style="primary")
-                            button("差し戻す", vote, False, validate_inline="vote-reason", preserve_on_error=True)
+                        with t.div(classes="vote-actions"):
+                            button(
+                                "この版を承認",
+                                vote,
+                                True,
+                                style="primary",
+                                render_label=lambda: face("check", "この版を承認"),
+                            )
+                            button(
+                                "差し戻す",
+                                vote,
+                                False,
+                                validate_inline="vote-reason",
+                                preserve_on_error=True,
+                                render_label=lambda: face("undo", "差し戻す"),
+                            )
         if not doc.get("editable", True):
             return
         if settings_doc["published"]:
@@ -1126,26 +1106,51 @@ def edit_page():
         intake = doc.get("intake", {})
         native = saved.get("spreadsheet") if saved else doc.get("spreadsheet")
         editor_attrs = {"data_dirty": "true"} if intake else {}
-        with t.div(classes="panel", on_input=preview, on_change=refresh_cover, data_edit="true", **editor_attrs):
-            field(
-                "title",
-                "文書名",
-                saved.get("title") or intake.get("title", doc["title"]),
-                required=TITLE_REQUIRED,
-                maxlength=TITLE_MAX,
-                count_characters=True,
-            )
-            field(
-                "body",
-                "本文（各節を「## 見出し」で開始）",
-                saved.get("text")
-                or intake.get("body")
-                or source_with_markers(office_ui.editable_sections(doc), native)
-                or "## 概要\n",
-                True,
-                required=BODY_REQUIRED,
-            )
-            rich = rich_controls()
+        rich = RichEditor()
+        with t.div(
+            classes="editor-workspace", on_input=preview, on_change=refresh_cover, data_edit="true", **editor_attrs
+        ):
+            with t.div(classes="editor-header"):
+                switcher(rich, preview)
+                with t.div(classes="save-group"):
+                    button(
+                        "下書きを保存",
+                        keep_personal,
+                        validate="[data-edit]",
+                        style="save-draft",
+                        render_label=lambda: face("save", "下書きを保存"),
+                    )
+                    if saved:
+                        with t.span(classes="draft-saved"):
+                            face("check", "保存済み")
+                    t.span("未保存", classes="draft-unsaved")
+                submission_controls(doc)
+            with t.div(id="editor-layout", classes="editor-layout"):
+                with t.div(id="editor-paper", classes="editor-paper", on_input=update_editor):
+                    rich_controls(rich)
+                    with t.div(classes="editor-title"):
+                        field(
+                            "title",
+                            "文書名",
+                            saved.get("title") or intake.get("title", doc["title"]),
+                            required=TITLE_REQUIRED,
+                            maxlength=TITLE_MAX,
+                            count_characters=True,
+                        )
+                    with t.div(classes="draft-source"):
+                        t.pre(id="draft-code", aria_hidden="true")
+                        field(
+                            "body",
+                            "本文（各節を「## 見出し」で開始）",
+                            saved.get("text")
+                            or intake.get("body")
+                            or source_with_markers(office_ui.editable_sections(doc), native)
+                            or "## 概要\n",
+                            True,
+                            required=BODY_REQUIRED,
+                        )
+                draft_preview(preview, doc)
+                auxiliary()
             office_ui.Office(doc, save_attachment, state.get("history_detail"), OFFICE_LIMITS)
             native_controls(
                 settings_doc["id"],
@@ -1154,39 +1159,28 @@ def edit_page():
                 address("編集・承認", settings_doc["id"]),
                 state["me"].get("native_spreadsheets", False),
             )
-            tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
-            metadata = (
-                saved.get("metadata") if saved.get("metadata") is not None else list(doc.get("metadata", {}))
-            )
-            choices("doc-metadata", "文書のメタデータ", tags, metadata, multi=True)
-            if tags:
-                edit_button("本文から分類候補を選択", t, on_click=suggest_metadata)
-                t.p(id="suggestion-result", role="status")
-            with t.details(on_toggle=preview):
-                t.summary("保存前のプレビュー", id="preview")
-                t.div(id="preview-content")
-                if (plan := doc.get("publication_plan")) is not None:
-                    t.h4("公開申請の承認経路" if plan else "公開方法")
-                    if plan:
-                        with t.ol():
-                            for stage in plan:
-                                t.li(stage)
-                    else:
-                        t.p(
-                            "「公開へ」から確定すると、承認なしですぐに公開されます。下書き保存では公開されません。"
-                        )
-            names = (
-                [item["name"] for item in saved["attachments"]] if "attachments" in saved else doc["attachments"]
-            )
-            choices("keep-files", "引き継ぐ添付", [(name, name) for name in names], names, multi=True)
-            draw_imported_files(intake)
-            t.label("追加する添付", for_="files")
-            t.input(type="file", id="files", multiple=True)
-            cover_picker(doc, saved)
-            field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)
-            t.p("下書きは自分だけに保存され、公開版や承認中の版は変わりません。")
-            button("下書きを保存", keep_personal, validate=True, cancel=True)
-            submission_controls(doc)
+            with t.div(classes="draft-settings panel", on_input=update_editor):
+                tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
+                metadata = (
+                    saved.get("metadata") if saved.get("metadata") is not None else list(doc.get("metadata", {}))
+                )
+                choices("doc-metadata", "文書のメタデータ", tags, metadata, multi=True)
+                if tags:
+                    edit_button("本文から分類候補を選択", t, on_click=suggest_metadata)
+                    t.p(id="suggestion-result", role="status")
+                names = (
+                    [item["name"] for item in saved["attachments"]]
+                    if "attachments" in saved
+                    else doc["attachments"]
+                )
+                choices("keep-files", "引き継ぐ添付", [(name, name) for name in names], names, multi=True)
+                draw_imported_files(intake)
+                t.label("追加する添付", for_="files")
+                t.input(type="file", id="files", multiple=True)
+                cover_picker(doc, saved)
+                field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)
+                t.p("下書きは自分だけに保存され、公開版や承認中の版は変わりません。")
+                link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
         if not doc.get("can_configure"):
             return
         with t.details(id="document-settings", data_edit="true", on_input=update_summary):
@@ -1198,13 +1192,18 @@ def edit_page():
     if state["projects"]:
         pending_create = {}
         with t.details(classes="panel create", data_edit="true", on_change=update_destination):
-            t.summary("文書を作成")
-            choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
-            with t.details(on_input=update_summary):
-                t.summary(condition_summary({}))
-                restrictions({})
-            button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)
-            import_form(prepare_import, sections, pending_create)
+            with t.summary():
+                face("plus", "文書を作成")
+            with t.div(classes="intake-layout"):
+                with t.div(classes="new-document panel"):
+                    choices(
+                        "project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
+                    )
+                    with t.details(on_input=update_summary):
+                        t.summary(condition_summary({}))
+                        restrictions({})
+                    blank_options(create_doc, pending_create)
+                import_form(prepare_import, sections, pending_create)
     pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
     others = [row for row in state["docs"] if row not in pending]
     page = state.get("section_page")
@@ -1219,8 +1218,9 @@ def edit_page():
         if rows:
             t.h2(f"{heading}（{count}件）")
         for row in rows:
-            with t.div(classes="entry"):
-                link(row["title"], address("編集・承認", row["id"]), style="actionlink")
+            with t.div(classes="entry", data_stage=(row.get("progress") or {}).get("status", "未執筆")):
+                glyph = "review" if rows is pending else "doc"
+                link(row["title"], address("編集・承認", row["id"]), style="actionlink", glyph=glyph)
                 t.small(progress_summary(row.get("progress")), classes="badge")
     if not state["docs"]:
         t.p("担当する作業版はまだありません。")

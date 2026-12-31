@@ -5,6 +5,24 @@ from packages.backend.src.wiki import Problem
 from tests.test_publication import doc, group, update
 
 
+def test_public_revision_editor_entry(wiki, expected_error):
+    """編集できる人だけが公開版から所属プロジェクトの編集画面を開け、所属を外れると案内も消える。"""
+    project = group(wiki, members=["editor"])
+    key = update(wiki, doc(wiki, project))["id"]
+    assert wiki.read(key)["edit_project"] == project["id"]
+    wiki.me = "editor"
+    assert wiki.read(key)["edit_project"] == project["id"]
+    assert wiki.read(key, workspace=True)["editable"]
+    wiki.me = "owner"
+    wiki.group({**project, "members": [], "expected": 1}, project["id"])
+    wiki.me = "editor"
+    public = wiki.read(key)
+    assert public["title"] == "復旧手順"
+    assert not {"edit_project", "settings", "publication_plan"}.intersection(public)
+    with expected_error(Problem):
+        wiki.read(key, workspace=True)
+
+
 def test_field_visibility(wiki, expected_error):
     """管理者が項目ごとに値の表示範囲を選び、上長は所属員のプロジェクトを確認できる。"""
     field = {"label": "業務分類", "visibility": "所属者", "expected": 0}
@@ -1744,6 +1762,20 @@ def test_usage_after_membership_move(client, checked_response):
         assert response.json() == [remaining], reason
     with checked_response("retained-audit", path + "/audit") as response:
         assert response.json() == audit
+
+
+def test_account_display_name(wiki):
+    """ログイン中の表示名を画面上部で確認でき、アカウントを切り替えても前の人の氏名や連絡先は表示されない。"""
+    from packages.backend.src.apis.profiles import me
+
+    wiki.db.put("profile", dict(id=wiki.me, name="本人の氏名", display_name="編集担当", email="a@example.org"))
+    assert "display_name" not in me(wiki)
+    header = me(wiki, catalog=True)
+    assert header["display_name"] == "編集担当"
+    assert not {"name", "email", "verified_contact"}.intersection(header)
+    wiki.me = "second-reader"
+    assert "display_name" not in me(wiki, catalog=True)
+    assert me(wiki, catalog=True)["subject"] == "second-reader"
 
 
 def test_profile_suspension(checked_response):

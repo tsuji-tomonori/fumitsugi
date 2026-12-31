@@ -315,8 +315,8 @@
     {
       "screens": "文書内の質問",
       "sites": [
-        "actions.reader_ai:reader_panel:select:'reader-scope'",
-        "actions.reader_ai:reader_panel:field:'reader-question'"
+        "actions.reader_ai:question_box:select:'reader-scope'",
+        "actions.reader_ai:question_box:field:'reader-question'"
       ],
       "inputs": [
         "reader-scope",
