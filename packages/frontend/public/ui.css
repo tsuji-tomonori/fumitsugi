@@ -280,7 +280,7 @@ article:has(.publication-workspace) { display: flex; flex-direction: column; min
   .publication-workspace aside td:nth-child(3) { font-size: 14px; padding-inline: 7px; }
   .publication-workspace aside tr[data-stage-status] { column-gap: var(--gap-small); }
 }
-button[aria-busy="true"]::after { content: "…"; }
+button[aria-busy="true"]:not(:has(+ .reader-file-status))::after { content: "…"; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .sr-only, #reader-drawer:has(.reader-answer-feedback:not(:empty)) #reader-drawer-status,
 .download-started #operation-status {
