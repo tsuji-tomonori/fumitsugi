@@ -305,6 +305,7 @@ async function readerPanelFlow(browser, output, guideCapture) {
       const retry = "精算期限";
       await page.setViewportSize({width:1440,height:600});
       await reader.button.evaluate(el=>el.scrollIntoView({block:"center"}));
+      await page.locator(".reader-paper").evaluate(el=>el.scrollIntoView({block:"start"}));
       const feedback = panel.locator("[data-reader-answer-feedback]");
       const global = page.locator("#operation-status");
       let release;

@@ -1,4 +1,15 @@
 {
+  "tests/architecture/test_markdown_intake.py::test_office_attachment_entry": [
+    "100-intake-preview",
+    "454-office-import"
+  ],
+  "tests/test_governance.py::test_public_revision_editor_entry": [
+    "145-cover-desktop"
+  ],
+  "tests/test_native_table_editor.py::test_editor_nested_styles": [
+    "demo-rich-edit-pc",
+    "100-rich-structure-tools"
+  ],
   "tests/test_governance.py::test_reader_current_publication": [
     "110-reader-current"
   ],
@@ -58,6 +69,9 @@
     "111-suspension-other-tab"
   ],
   "tests/test_governance.py::test_profile_suspension": [
+    "94-profile-saved"
+  ],
+  "tests/test_governance.py::test_account_display_name": [
     "94-profile-saved"
   ],
   "tests/test_http_contracts.py::test_approval_and_review_contract": [

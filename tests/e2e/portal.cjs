@@ -197,6 +197,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#screen-search").press("Escape");
     assert.equal(await page.locator("#suggestions").isVisible(),false);
     const searchField = page.locator("#screen-search");
+    const initialSearch = page.waitForResponse(response => new URL(response.url()).pathname === "/api/search" &&
+      response.request().method() === "POST" && response.request().postDataJSON().query === "文書");
     await searchField.fill("文書");
     await page.getByRole("option",{name:"画面　文書",exact:true}).waitFor();
     await page.getByRole("option",{name:/ガイド.*文書/}).first().waitFor();
@@ -204,6 +206,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.notEqual(await searchField.getAttribute("aria-activedescendant"),"candidate-0");
     await searchField.press("ArrowUp");
     assert.equal(await searchField.getAttribute("aria-activedescendant"),"candidate-0");
+    assert.equal((await initialSearch).status(),200);
     const searchRetries = [];
     const captureSearchRetry = request => {
       if (new URL(request.url()).pathname === "/api/search" && request.method() === "POST") {
@@ -1264,6 +1267,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#my-display").fill("編集担当");
     await button("プロフィールを保存").click();
     await page.getByText("プロフィールを更新しました。",{exact:true}).waitFor();
+    assert.equal(await page.locator(".account-name-text").innerText(),"編集担当","[account-display-name] 保存した表示名を反映する");
     await button("自分のプロフィールを確認").click();
     await page.locator("#my-display").waitFor();
     assert.equal(await page.locator("#my-display").inputValue(),"編集担当");

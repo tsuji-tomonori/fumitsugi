@@ -298,7 +298,7 @@ def parameters(op):
     node("target-label").textContent = op["target"]
     node("value-label").textContent = op["value"]
     node("value-box").hidden = not op["value"]
-    node("apply").textContent = "結果を確認" if op["analyze"] else "変更を保存"
+    node("apply").querySelector(".action-text").textContent = "結果を確認" if op["analyze"] else "変更を保存"
     confirmations = {
         "mathPicture": "変換後の画像と編集の制限を確認",
         "compare": "文字の差分と競合を確認",

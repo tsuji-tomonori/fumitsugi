@@ -14,9 +14,11 @@ from components.ui import (
     state,
     visit,
 )
+from components.visuals import avatar, face, icon
 from editor_contract import FORM_FIELDS
 from js import document
 from puepy import t
+from pyodide.ffi import create_proxy
 from routing.navigation import address, decode
 
 search_version = 0
@@ -174,6 +176,22 @@ def change_theme(event):
     document.documentElement.setAttribute("data-mode", mode)
 
 
+def focus_search(event):
+    if (
+        event.key == "/"
+        and not (event.isComposing or event.ctrlKey or event.altKey or event.metaKey)
+        and not event.target.isContentEditable
+        and not event.target.closest("input, textarea, select, [role=textbox], dialog")
+        and not document.querySelector("dialog[open]")
+        and (target := document.getElementById("screen-search"))
+    ):
+        event.preventDefault()
+        target.focus()
+
+
+document.addEventListener("keydown", create_proxy(focus_search))
+
+
 def header(signed, guides, signout):
     with t.header(classes="mast"):
         with t.div(classes="identity"):
@@ -185,12 +203,14 @@ def header(signed, guides, signout):
             classes="global-search",
             on_focusout=lambda e: close_search() if not e.currentTarget.contains(e.relatedTarget) else None,
         ):
+            icon("search")
             t.input(
                 id="screen-search",
                 type="search",
                 role="combobox",
                 autocomplete="off",
-                placeholder="画面・文書・ガイドを検索",
+                placeholder="文書を検索",
+                aria_keyshortcuts="/",
                 aria_label="画面・文書・ガイドを検索",
                 aria_controls="search-options",
                 aria_describedby="search-status",
@@ -202,6 +222,7 @@ def header(signed, guides, signout):
                 on_compositionstart=start_search_composition,
                 on_compositionend=lambda e: finish_search_composition(e, guides),
             )
+            t.kbd("/", aria_hidden="true")
             with t.div(id="suggestions", hidden=True):
 
                 def select(event):
@@ -213,24 +234,52 @@ def header(signed, guides, signout):
                 t.div(id="search-options", role="listbox", aria_label="検索候補", on_mousedown=select)
                 t.div(id="search-status", role="status")
         with t.div(classes="tools"):
-            with t.select(aria_label="表示モード", on_change=change_theme):
-                for mode, title in (("system", "端末設定"), ("light", "ライト"), ("dark", "ダーク")):
-                    t.option(title, value=mode, selected=(store.getItem("visual-mode") or "system") == mode)
-            link("🔔︎", address("公開通知"), aria_label="公開通知を開く", title="公開通知", style="bell")
+            with t.div(classes="mode-picker", title="表示モード"):
+                icon("theme", 20)
+                with t.select(aria_label="表示モード", on_change=change_theme):
+                    for mode, title in (("system", "端末設定"), ("light", "ライト"), ("dark", "ダーク")):
+                        t.option(title, value=mode, selected=(store.getItem("visual-mode") or "system") == mode)
+            link(
+                "公開通知",
+                address("公開通知"),
+                aria_label="公開通知を開く",
+                title="公開通知",
+                style="bell",
+                glyph="bell",
+            )
             with t.details(classes="account"):
                 person = state["me"].get("display_name") or state["me"]["subject"]
-                t.summary(person, classes="account-name", aria_label="利用者・所属")
+                with t.summary(classes="account-name", aria_label="利用者・所属", title=person):
+                    avatar(person)
+                    t.span(person, classes="account-name-text")
+                    icon("down", 17)
                 with t.div(classes="account-card"):
                     t.strong(state["me"]["subject"])
                     names = [g["name"] for g in state.get("groups", []) if g["is_member"]]
                     t.p("、".join(names) or "所属の登録はありません。")
-            button("ログアウト", signout)
+            button(
+                "ログアウト",
+                signout,
+                style="signout",
+                render_label=lambda: face("logout", "ログアウト", compact=True),
+            )
+
+
+def shelves(current, space):
+    with t.nav(classes="row shelves", aria_label="文書の表示範囲"):
+        for label, shelf, glyph in (
+            ("すべての文書", "", "doc"),
+            ("最近開いた文書", "最近", "clock"),
+            ("お気に入り", "お気に入り", "star"),
+        ):
+            link(label, address("文書", shelf=shelf, space=space), current=current == shelf, glyph=glyph)
 
 
 def sidebar():
     view_button(
         "メニュー",
         t,
+        render_label=lambda: face("menu", "メニュー"),
         id="nav-toggle",
         aria_controls="purpose",
         aria_expanded="false",
@@ -241,51 +290,99 @@ def sidebar():
         page, _, params = decode(state.get("url") or address("文書"))
         allowed = {entry for pages in state["sections"].values() for entry in pages}
         has_current = False
+        reviewing = is_review()
         with t.div(classes="primary-nav"):
-            for label, target, options, style in [
-                ("文書", "文書", {}, ""),
-                ("AI に質問", "質問", {}, "nav-ai"),
-                ("編集・承認", "編集・承認", {}, ""),
-                ("承認待ち", "操作履歴", {"board": "公開承認", "pending": "1"}, ""),
-                ("お気に入り", "文書", {"shelf": "お気に入り"}, ""),
-                ("最近見た文書", "文書", {"shelf": "最近"}, ""),
+            for label, target, options, glyph in [
+                ("文書", "文書", {}, "doc"),
+                ("AI に質問", "質問", {}, "spark"),
+                ("編集・承認", "編集・承認", {}, "pen"),
+                ("レビュー", "操作履歴", {"board": "公開承認", "pending": "1"}, "review"),
+                ("お気に入り", "文書", {"shelf": "お気に入り"}, "star"),
+                ("最近見た文書", "文書", {"shelf": "最近"}, "clock"),
             ]:
                 if target not in allowed or options.get("board") and "編集・承認" not in allowed:
                     continue
                 active = page == target and all(params.get(k) == v for k, v in options.items())
-                if label == "文書" and (params.get("shelf") or params.get("space")):
+                if target == "文書" and (params.get("space") or label == "文書" and params.get("shelf")):
                     active = False
-                link(label, address(target, **options), current=active, style=style)
+                if reviewing:
+                    active = glyph == "review"
+                link(label, address(target, **options), current=active, glyph=glyph)
                 has_current = has_current or active
-        if spaces := state.get("spaces"):
+        if "文書" in allowed:
+            spaces = state.get("spaces") or {}
             with t.div(classes="space-nav"):
                 t.p("スペース", classes="nav-caption")
+                if not any(label == "全社共有" for label, _ in spaces.values()):
+                    link("全社共有", address("文書"), glyph="folder", title="閲覧できる文書の一覧")
                 for key, (label, _) in spaces.items():
                     active = page == "文書" and params.get("space") == key
-                    link(label, address("文書", space=key), current=active)
+                    link(label, address("文書", space=key), current=active, glyph="folder", title=label)
                     has_current = has_current or active
         with t.div(classes="utility-nav"):
-            t.p("その他の操作", classes="nav-caption")
             for group, pages in state["sections"].items():
                 link(group, address(pages[0]), current=not has_current and page in pages)
+
+
+def is_review():
+    view = state.get("view") or {}
+    return state["page"] == "編集・承認" and (
+        not view.get("editable", True)
+        or (view.get("progress") or {}).get("can_vote")
+        or "revision" in decode(state.get("url"))[2]
+    )
+
+
+def document_path(page, doc):
+    if is_review():
+        link("レビュー", address("操作履歴", board="公開承認", pending="1"), style="review-title")
+        icon("right")
+        t.span("公開承認", aria_current="page")
+        return
+    workspace = page == "編集・承認"
+    project = doc["settings"]["project"] if workspace else doc.get("edit_project")
+    link("全社共有", address("文書"))
+    if project:
+        name = next((g["name"] for g in state["groups"] if g["id"] == project), None)
+        if name:
+            icon("right", 16)
+            if project in state["spaces"]:
+                link(name, address("文書", space=project))
+            else:
+                t.span(name)
+    icon("right", 16)
+    title = (state.get("personal") or {}).get("title") if state.get("use_personal") else None
+    t.strong(
+        title or doc.get("intake", {}).get("title") or doc["title"] or "新規文書",
+        aria_current="page",
+        id="document-name",
+    )
+    if workspace:
+        t.span("下書き", classes="badge draft-badge")
+    else:
+        t.span("公開中", classes="badge public-badge")
 
 
 def location():
     page = state["page"]
     group = next((g for g, pages in state["sections"].items() if page in pages), None)
     if group:
-        with t.div(classes="context"):
+        detail = bool(state.get("view") and page in ("文書", "編集・承認", "公開通知"))
+        with t.div(classes="context document-context" if detail else "context"):
             with t.nav(classes="crumb", aria_label="現在地"):
-                link(group, address(state["sections"][group][0]))
-                t.span("›", aria_hidden="true")
-                link(page, address(page), current=state.get("view") is None)
-                if state.get("view") and page in ("文書", "編集・承認"):
-                    t.span("›", aria_hidden="true")
-                    t.span(state["view"].get("title") or "新版の編集", aria_current="page")
-            link("操作ガイド", address("操作ガイド"), style="guide-link")
+                if detail:
+                    document_path(page, state["view"])
+                else:
+                    link(group, address(state["sections"][group][0]))
+                    icon("right", 16)
+                    link(page, address(page), current=True)
+            if not detail:
+                link("操作ガイド", address("操作ガイド"), style="guide-link", glyph="guide")
         with t.nav(classes="section-links", aria_label="目的内メニュー"):
             for entry in state["sections"][group]:
                 link(entry, address(entry), current=page == entry)
+            if detail and "操作ガイド" not in state["sections"][group]:
+                link("操作ガイド", address("操作ガイド"), style="guide-link", glyph="guide")
 
 
 def banner():
@@ -297,6 +394,10 @@ def banner():
 
     with t.div(classes="notice error" if state["error"] else "notice", hidden=not state["message"]):
         t.span(state["message"], id="operation-status", role="alert" if state["error"] else "status")
+        if state["page"] == "文書" and state["view"]:
+            with t.span(classes="transfer-receipt", aria_hidden="true"):
+                t.span(classes="file-icon")
+                t.strong()
         view_button("閉じる", t, classes="notice-close", on_click=dismiss)
 
     def return_to_field(e):

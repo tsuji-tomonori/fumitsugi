@@ -50,6 +50,8 @@ BUNDLES = {
 
 def editor_contract():
     from packages.backend.src.cover_image import MAX_BYTES as COVER_MAX_BYTES
+    from packages.backend.src.cover_image import MAX_PIXELS as COVER_MAX_PIXELS
+    from packages.backend.src.cover_image import MAX_SIDE as COVER_MAX_SIDE
     from packages.backend.src.schemas import (
         CUSTOM_METADATA_KEY,
         CUSTOM_METADATA_KEY_MAX,
@@ -232,6 +234,8 @@ def editor_contract():
         "BODY_REQUIRED": "sections" in schema["required"],
         "PERSONAL_DRAFT_BODY_MAX_BYTES": PERSONAL_DRAFT_TEXT_MAX_BYTES,
         "COVER_MAX_BYTES": COVER_MAX_BYTES,
+        "COVER_MAX_PIXELS": COVER_MAX_PIXELS,
+        "COVER_MAX_SIDE": COVER_MAX_SIDE,
         "IMPORT_LIMITS": {
             "attachment_pattern": attachment["name"]["pattern"],
             "attachment_base64": attachment["data"]["maxLength"],

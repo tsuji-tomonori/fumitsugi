@@ -1,5 +1,6 @@
 import json
 
+from components.visuals import avatar, icon
 from js import Intl
 from puepy import t
 
@@ -26,7 +27,7 @@ def common_context(removed, added):
 
 def render_side(lines, label, tag, head, tail):
     with t.div():
-        t.h3(label)
+        t.h3(label[0], aria_label=label)
         for line in lines:
             with t.p():
                 t(head)
@@ -58,22 +59,55 @@ def native_text(kind, item):
     return json.dumps(item, ensure_ascii=False, sort_keys=True, indent=2)
 
 
+def affected_section(doc, change):
+    lines = [line for line in change["added"] if line.strip()]
+    if not lines:
+        return ""
+    matches = [
+        section["heading"]
+        for section in doc["sections"]
+        if all(line in section["text"].splitlines() for line in lines)
+    ]
+    return matches[0] if len(matches) == 1 else ""
+
+
+def progress_heading(item):
+    stages = (item or {}).get("stages", [])
+    with t.div(classes="approval-title"):
+        t.h2("承認状況")
+        if stages:
+            count = sum(stage["status"] == "承認済み" for stage in stages)
+            t.strong(f"{count} / {len(stages)}")
+    if stages:
+        t.progress(value=count, max=len(stages), aria_label="承認された段階数")
+
+
 def render_comparison(doc):
+    t.h2(doc["title"], classes="proposal-title")
+    with t.div(classes="proposal-author"):
+        avatar(doc["author"], 44)
+        t.strong(doc["author"])
+        t.span("公開承認を申請" if doc["status"] == "承認待ち" else doc["status"])
     details = doc.get("publication_comparison")
     if not details or details["proposed"] != doc["id"]:
         return
     with t.section(classes="publication-comparison", aria_label="公開承認の差分"):
-        t.h2("公開承認の差分")
+        t.h2("公開承認の差分", classes="sr-only")
         if details["reason"]:
             t.p(details["reason"], role="status")
             return
         old = f"現行 第{details['base_number']}版" if details["base"] else "現行公開版なし"
-        t.p(f"{old} → 申請 第{doc['number']}版")
+        t.p(f"{old} → 申請 第{doc['number']}版", classes="comparison-versions")
         if not details["changes"]:
             t.p("文書名・本文に差分はありません。")
         for change in details["changes"]:
             removed, added = change["removed"], change["added"]
             head, tail = common_context(removed, added)
+            with t.div(classes="changed-section"):
+                t.strong("変更箇所")
+                if heading := affected_section(doc, change):
+                    icon("right", 18)
+                    t.strong(heading)
             with t.div(classes="publication-change"):
                 render_side(removed, "− 削除", "del", head, tail)
                 render_side(added, "＋ 追加", "ins", head, tail)

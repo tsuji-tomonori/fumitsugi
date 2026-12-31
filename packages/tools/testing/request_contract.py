@@ -148,7 +148,7 @@ def profile_contact_contract(spec):
 ARCHIVE = "/api/documents/{key}/versions/{revision}"
 ARCHIVE_RESPONSE_DIGESTS = {
     "ArchivedVersion": "4f96cd8da0ed64496c53fae6873f1f6a5a51519f860269eaefc32ca1114dc51c",
-    "DocumentVersion": "a534c0bd2f90ba4948c29ef91910d4076fc0a453f2645f175591ceaaf7e8cd2a",
+    "DocumentVersion": "1722f08cc397de94b02741dca9b97572efb7790765cda505a7547e93938694b3",
     "JsonValue": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "NativeChange": "b6691a8ec45f1342775aa3e07785b56c10f4481f37583ae46042f9dcf7b7b32f",
     "PublicationComparison": "049970b3e31c892de3d2d266727f27fcb5e6e335c38bd0b9cd6bdaaae3946271",

@@ -1143,6 +1143,28 @@
         ]
       ]
     },
+    "ACCESS-055": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "画面上部で本人の表示名を確認する"
+        ]
+      ],
+      "screens": [
+        "94-profile-saved"
+      ],
+      "guide": [
+        "94-profile-saved"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[account-display-name]"
+        ]
+      ]
+    },
     "ACCESS-043": {
       "locations": [
         [
@@ -2975,6 +2997,11 @@
           "portal",
           "tests/e2e/cover_reader.cjs",
           "[cover-reader-nonmutating]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[draft-cover-bytes]"
         ]
       ]
     },
@@ -4530,6 +4557,40 @@
           "intake",
           "tests/e2e/markdown-intake.cjs",
           "[intake-missing-cleared]"
+        ]
+      ]
+    },
+    "UI-095": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Excel・Wordの添付を選び直さずに取り込み内容を確認する"
+        ]
+      ],
+      "screens": [
+        "100-intake-preview",
+        "454-office-import"
+      ],
+      "guide": [
+        "100-intake-preview",
+        "454-office-import"
+      ],
+      "followups": [
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-office-original]"
+        ],
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-office-confirm]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-file-handoff]"
         ]
       ]
     },
@@ -6629,6 +6690,11 @@
           "portal",
           "tests/e2e/flows/office454.cjs",
           "[office-calculation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-edit-formula]"
         ]
       ]
     },
@@ -7267,6 +7333,11 @@
           "portal",
           "tests/e2e/flows/office454.cjs",
           "[office-accepted]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/office454.cjs",
+          "[office-edit-paragraph]"
         ]
       ]
     },
@@ -8061,6 +8132,92 @@
           "[office-conflict]"
         ]
       ]
+    },
+    "PUB-053": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "公開版の編集案内を権限別に確認する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "公開中の文書から整形編集を開く"
+        ]
+      ],
+      "screens": [
+        "145-cover-desktop"
+      ],
+      "guide": [
+        "145-cover-desktop"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[public-editor-entry]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[public-to-rich-editor]"
+        ],
+        [
+          "portal",
+          "tests/e2e/cover_reader.cjs",
+          "[reader-edit-absent]"
+        ]
+      ]
+    },
+    "UI-094": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "斜体と下線を重ね、チェックリストの状態や表示倍率を変え、プレビューと保存後の書式を確認する"
+        ]
+      ],
+      "screens": [
+        "demo-rich-edit-pc",
+        "100-rich-structure-tools"
+      ],
+      "guide": [
+        "demo-rich-edit-pc",
+        "100-rich-structure-tools"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-checklist]"
+        ],
+        [
+          "portal",
+          "tests/e2e/rich_editor.cjs",
+          "[editor-multiple-styles]"
+        ],
+        [
+          "portal",
+          "tests/e2e/rich_editor.cjs",
+          "[editor-preview-source]"
+        ],
+        [
+          "portal",
+          "tests/e2e/rich_editor.cjs",
+          "[editor-styles-reopen]"
+        ],
+        [
+          "portal",
+          "tests/e2e/rich_editor.cjs",
+          "[editor-font-zoom]"
+        ],
+        [
+          "portal",
+          "tests/e2e/rich_editor.cjs",
+          "[editor-styles-saved]"
+        ]
+      ]
     }
   },
   "outside": {
@@ -8642,7 +8799,7 @@
     "100-inquiry-response": "「自分のタスクを開く」で受付中の問い合わせを探し、「担当する」を押します。回答を入力して「回答を送る」を押し、入力した回答が記録されたことを確認します。",
     "100-intake-duplicate": "Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。",
     "100-intake-missing": "Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。",
-    "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。",
+    "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。Excel・Wordの添付は、ファイル名の横の編集ボタンで取込画面に渡せます。原本を保管する前に形式と差分を確認します。",
     "100-intake-preview-imported-new": "取り込んだ添付と追加する添付を選び、保存前のプレビューで本文の両方の添付リンクを確認します。取り込む添付を外すか追加を取り消すと、そのリンクだけが消えます。",
     "100-intake-preview-retained-new": "公開済み文書の編集で引き継ぐ添付と追加する添付を選び、保存前のプレビューでリンクを確認します。下書きを保存しても公開済みの版は変わりません。",
     "100-legacy-revision": "添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。",
@@ -8675,7 +8832,7 @@
     "100-revoked-midread": "文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。",
     "100-rich-ime-cancel": "整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。",
     "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。",
-    "100-rich-structure-tools": "整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。",
+    "100-rich-structure-tools": "本文の行を選び、「箇条書き」を押すか、「標準」横の矢印から「小見出し」や「番号付きリスト」を選びます。「チェックリスト」は押すたびに未完了と完了を切り替えます。「標準」で本文に戻します。",
     "100-rich-table-change": "整形編集の表でセルを選んで入力します。「Markdown原文」を開くと変更した表の内容を確認できます。公開時も編集した値を保持します。",
     "100-rich-table-row": "本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。",
     "100-roster-identity": "組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割・利用状態を別々に確認できます。氏名だけで利用者を判断せず、利用者IDと利用状態を確認します。",
@@ -8721,7 +8878,7 @@
     "115-selection-metadata": "文書メタデータの選択は32件以内です。上限を超えた選択は送信されないので、修正してから下書きなどの保存操作を行います。",
     "115-selection-viewers": "執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。",
     "145-attachment-unavailable": "添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。",
-    "145-cover-desktop": "文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。",
+    "145-cover-desktop": "文書を開くと、公開版に指定されたカバー画像を確認できます。画像を取得できない場合も別の版のカバーには差し替わりません。編集権限がある場合は「編集」から整形編集を開始できます。",
     "100-cover-reader-pin": "閲覧する人が文書を開くと、現行の公開版と同じ版のカバー画像が表示されます。本文・版番号・画像を確認します。",
     "100-cover-reader-obsolete": "文書を開いた直後に公開版が更新され、旧版のカバーを取得できなかった場合は「カバー画像を表示できません。」と表示されます。文書を開き直して新しい版を確認します。",
     "145-header-search-ime": "上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。",
@@ -8752,7 +8909,7 @@
     "94-notice-outsider": "公開通知で文書名と所属の表示を確認します。参照できないプロジェクトの名称は表示されません。通知の表示だけで他の所属の権限が付与されるわけではありません。",
     "94-owner-published": "文書名は200文字以内で入力し、本文と添付を選びます。公開の確認を経て、公開完了の表示を確認します。公開版を開き直して添付を取得できます。",
     "94-personal-files": "文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。",
-    "94-profile-saved": "「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。更新後にもう一度開き、保存した表示名を確認します。",
+    "94-profile-saved": "「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。画面上部で本人の表示名を確認し、プロフィールをもう一度開いて保存した表示名を確認します。",
     "94-reader-revoked": "添付ファイルを取得するときに閲覧権を失っていたら、一覧から文書を開き直します。権限がなくなった版や添付は取得できません。",
     "94-role-revoked": "管理権限を変更する際は対象者と影響範囲を確認します。管理権限を失った本人は設定画面を開き直しても管理操作を行えません。",
     "94-rule-approved": "承認済みの規程を選び、「観点を確認」を押します。入力した事実に対する判定と引用元を確認します。同じ版の記録から判定を再現します。",
@@ -8760,7 +8917,7 @@
     "access-pending": "文書の一覧で閲覧を申請した後、現在の担当者と承認状況を確認します。",
     "access-vote": "申請者と承認経路を確認し、担当の段階で承認または差し戻します。",
     "approval": "担当する文書の作業版を開き、内容を確認して承認または差し戻します。",
-    "demo-rich-edit-pc": "文書を整形編集で開き、見出しや文字の強調、表セルを編集します。「Markdown原文」で原文を確認し、整形編集に戻して保存します。",
+    "demo-rich-edit-pc": "整形編集では文字を選び、太字やマーカーに「斜体」「下線」を重ねられます。表や見出しを編集して「プレビュー」で確認し、「Markdown原文」で元の記法を確認して保存します。",
     "group": "部署・プロジェクトを選び、所属とリーダーを確認します。",
     "inquiry": "「操作の詳細」で対象の操作を開き、「この要求IDで運営に問い合わせる」を押します。",
     "metadata": "項目ごとの公開範囲と全体の承認経路を設定します。",
@@ -8778,13 +8935,16 @@
     "100-inquiry-reader-complete": "自分の問い合わせの回答内容を確認し、問題がなければ「回答を確認して完了」を押します。完了すると要対応の通知から消えます。",
     "100-share-publication-task": "「公開承認の件名とリンクをコピー」して共有します。担当者はURLから指定された申請版と担当状況を確認します。閲覧権や承認資格を持たない人は承認できません。",
     "100-share-access-task": "「閲覧承認の件名とリンクをコピー」して共有します。担当者はURLから指定された閲覧申請、申請者と承認状況を確認します。許可されていない人はタスクを開けません。",
-    "454-office-book": "「新規作成」を押し、セルを選んで入力します。",
+    "454-office-book": "「新規作成」を押します。セルや段落をダブルクリックするか、選んで F2 を押すと内容を編集できます。Ctrl＋Enter で変更を保存します。",
     "454-office-import": "「形式と差分を確認」を押し、除外内容を確認します。",
     "454-office-conflict": "双方の値を比較してから「変更を保存」を押します。",
     "454-office-review": "返信と変更前後を確認し、採用する番号を選びます。",
     "454-office-preview": "「配布内容を確認」を押し、公開範囲を確認します。"
   },
   "guide_aliases": {
+    "100-intake-preview": [
+      "UI-095"
+    ],
     "100-rich-ime-cancel": [
       "UI-053"
     ],
@@ -8792,7 +8952,8 @@
       "UI-053"
     ],
     "100-rich-structure-tools": [
-      "UI-053"
+      "UI-053",
+      "UI-094"
     ],
     "100-rich-table-row": [
       "UI-053",
@@ -8817,6 +8978,7 @@
       "UI-055"
     ],
     "454-office-import": [
+      "UI-095",
       "PUB-455",
       "PUB-457",
       "PUB-458",
@@ -8900,6 +9062,15 @@
       "PUB-530",
       "PUB-531",
       "PUB-532"
+    ],
+    "145-cover-desktop": [
+      "PUB-053"
+    ],
+    "94-profile-saved": [
+      "ACCESS-055"
+    ],
+    "demo-rich-edit-pc": [
+      "UI-094"
     ]
   }
 }

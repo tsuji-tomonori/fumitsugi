@@ -4,6 +4,8 @@ from urllib.parse import urlencode
 
 from apis.session import ResourceUnavailable, ServiceUnavailable, request, store
 from components.controls import dom_button, edit_button, operation
+from components.reading import align_focus
+from components.visuals import link_content, stage_cells
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
 from puepy import Application, t
@@ -49,8 +51,7 @@ def value(key):
 
 
 def selected(key):
-    options = document.getElementById(key).selectedOptions
-    return [str(options.item(i).value) for i in range(options.length)]
+    return [str(item.value) for item in document.getElementById(key).selectedOptions]
 
 
 def line_values(text):
@@ -264,18 +265,17 @@ async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=
         target := document.getElementById(f"read-section-{section}")
     ):
         target.focus()
-        target.scrollIntoView()
-        if (mark := target.querySelector("[data-reader-quote]")) and (
-            toolbar := document.querySelector(".view-modes")
-        ):
+        viewport_top, viewport_bottom = align_focus(target)
+        mark = target.querySelector("[data-reader-quote]")
+        if mark:
             area = mark.getBoundingClientRect()
             if (
                 mark.hasAttribute("data-native-citation")
-                or area.top < toolbar.getBoundingClientRect().bottom
-                or area.bottom > window.innerHeight
+                or area.top < viewport_top + 4
+                or area.bottom > viewport_bottom - 4
             ):
                 mark.focus()
-                mark.scrollIntoView()
+                align_focus(mark)
     elif (restore := state.pop("restore_scroll", None)) is not None:
         window.scrollTo(0, restore)
         if href := state.pop("restore_list_link", None):
@@ -309,7 +309,8 @@ async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=
 
 
 def focus_field(item):
-    """閉じた項目も表示して修正箇所へ移動する。"""
+    if item.id in ("title", "body") and (item.closest(".show-preview") or item.hidden):
+        document.getElementById("edit-source").click()
     details = item.closest("details")
     while details:
         details.open = True
@@ -420,7 +421,7 @@ def close_empty_panel(panel):
     panel.querySelector("summary").focus()
 
 
-def link(label, href, *, current=False, style="", **attrs):
+def link(label, href, *, current=False, style="", glyph=None, **attrs):
     def follow(event):
         if event.ctrlKey or event.metaKey or event.shiftKey or event.altKey:
             return
@@ -444,8 +445,9 @@ def link(label, href, *, current=False, style="", **attrs):
 
     if not label or not label.strip():
         raise ValueError("リンク名がありません。")
-    attrs["data_intent"] = "view"
-    t.a(label, href=href, on_click=follow, aria_current="page" if current else "false", classes=style, **attrs)
+    attrs.update(data_intent="view", aria_current="page" if current else "false")
+    with t.a(href=href, on_click=follow, classes=style, **attrs):
+        link_content(label, glyph)
 
 
 def input_label(key, label, required):
@@ -483,8 +485,8 @@ def field(
         required = spec["required"]
     input_label(key, label, required)
     length_attr = "data_max_characters" if count_characters else "maxlength"
+    attrs = {length_attr: maxlength} if maxlength is not None else {}
     if multiline:
-        attrs = {length_attr: maxlength} if maxlength is not None else {}
         if line_unit and spec and spec["maximum_items"] is not None:
             attrs.update(data_max_lines=spec["maximum_items"], data_line_unit=line_unit)
             if (maximum_item := spec.get("maximum_item_length")) is not None:
@@ -493,7 +495,6 @@ def field(
                 attrs["data_unique_lines"] = "true"
         t.textarea(initial, id=key, required=required, disabled=disabled, **attrs)
     else:
-        attrs = {length_attr: maxlength} if maxlength is not None else {}
         if spec and spec["pattern"]:
             attrs["data_input_pattern"] = spec["pattern"]
         if input_mode:
@@ -602,7 +603,7 @@ def draw_progress(item, *, access_title=""):
             *(["現在の担当：" + item["assignee"]] if item["assignee"] else []),
             item["next_action"],
         ]
-        t.p(" ／ ".join(details))
+        t.p(" ／ ".join(details), classes="progress-caption")
     if item["stages"]:
         if any("id" in stage for stage in item["stages"]):
             from components.approval_ui import layers, stage_aliases
@@ -644,9 +645,8 @@ def draw_progress(item, *, access_title=""):
                         t.th(label, scope="col")
             with t.tbody():
                 for i, stage in enumerate(item["stages"], 1):
-                    with t.tr():
-                        for label in (str(i), stage["label"], stage["status"], stage["actor"] or "—"):
-                            t.td(label)
+                    with t.tr(data_stage_status=stage["status"]):
+                        stage_cells(i, stage, item.get("task_kind") == "公開承認")
 
 
 def auto_values(settings):

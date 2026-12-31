@@ -133,7 +133,26 @@ def shortcut(editor, event):
     return True
 
 
+def edit(editor, event):
+    item = event.target.closest('[data-office-kind="cell"], [data-office-kind="paragraph"]')
+    if not item or editor.busy or editor.composing or getattr(event, "isComposing", False):
+        return
+    event.preventDefault()
+    if value("operation") != item.dataset.officeKind or value("target") != item.dataset.officeTarget:
+        editor.pick(event)
+        if editor.dirty:
+            return
+    field = node("value")
+    field.focus()
+    if not editor.dirty:
+        end = len(str(field.value).encode("utf-16-le")) // 2
+        field.setSelectionRange(end, end)
+
+
 def move(editor, event):
+    if event.key == "F2":
+        edit(editor, event)
+        return
     if "sheets" in editor.view:
         office_grid.move(editor, event)
         return

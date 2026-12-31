@@ -14,6 +14,7 @@ from apis.session import CLIENT_ERRORS, ResourceUnavailable, ServiceUnavailable,
 from components.controls import edit_button
 from components.office_view import add, details, draw, node, option, parameters, value
 from components.ui import browser, t
+from components.visuals import face, file_icon
 
 WRITES = {"create", "import", "restore", "edit", "undo", "redo"}
 
@@ -65,7 +66,18 @@ def document_controls(doc, save, work, scope):
             button.disabled = False
 
     def control(label, action):
-        edit_button(label, t, on_click=lambda e: asyncio.ensure_future(download(e.currentTarget, action)))
+        def display():
+            if action != "pdf":
+                file_icon("document." + fmt)
+            face("download", label)
+
+        edit_button(
+            label,
+            t,
+            classes="office-distribution",
+            on_click=lambda e: asyncio.ensure_future(download(e.currentTarget, action)),
+            render_label=display,
+        )
         t.span(role="status")
 
     fmt = doc["office"]["format"]
@@ -171,6 +183,7 @@ class Office:
         self.selection = self.rich_clipboard = None
         op = self.commands[kind]
         node("operation").value = kind
+        node("editor").dataset.operation = kind
         if kind in {"printPreview", "restrict"}:
             key = "-"
         if kind in {
@@ -427,6 +440,7 @@ class Office:
         self.anchor = self.selection = None
         excel = "sheets" in self.view
         node("panel").dataset.active = "true"
+        node("panel").dataset.format = "excel" if excel else "word"
         node("editor").hidden = False
         if "commands" in result:
             self.commands = result["commands"]
@@ -573,6 +587,8 @@ class Office:
         node("editor").replaceChildren()
         node("start").replaceChildren()
         node("report").replaceChildren()
+        node("summary").replaceChildren()
+        node("panel").dataset.active = "false"
         node("panel").dataset.context = ""
         self.status(message)
 
@@ -707,6 +723,7 @@ class Office:
 
     def toggle(self, event):
         if event.target == node("panel") and event.target.open and self.mounted():
+            node("panel").scrollIntoView()
             if not self.view:
                 asyncio.ensure_future(self.perform("open"))
             asyncio.ensure_future(self.refresh())
@@ -723,8 +740,7 @@ class Office:
             data_saving="false",
             data_receipt="",
         ):
-            t.summary("Excel ブック・Word 文書を編集")
-            t.p(id="office-status", role="status", aria_live="polite")
+            office_controls.office_heading(self)
             edit_button("未送信の操作を再試行", t, id="office-retry", on_click=self.action("retry"), hidden=True)
             office_controls.import_controls(self)
             with t.div(id="office-editor", hidden=True):

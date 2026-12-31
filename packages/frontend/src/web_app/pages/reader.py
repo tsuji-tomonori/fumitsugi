@@ -4,9 +4,13 @@ from urllib.parse import quote
 
 from apis.session import request
 from components.controls import view_button
-from components.ui import notify
+from components.reading import align_focus, headings, place_reader_files, reader_position, restore_position
+from components.ui import link, notify
+from components.visuals import byline, face, landscape
 from js import document, window
 from puepy import t
+from pyodide.ffi import create_proxy
+from routing.navigation import address
 
 PANELS = {"toc": "目次", "ai": "文継 AI"}
 NARROW = "(max-width: 1119px)"
@@ -44,56 +48,6 @@ def cover_image(doc):
         asyncio.ensure_future(fill_cover(doc["document"], doc["id"], cover))
 
 
-def headings(panel):
-    if panel.id == "reading-preview":
-        return panel.querySelectorAll("h3")
-    return panel.querySelectorAll("[data-source-section]")
-
-
-def reading_position(panel):
-    items = headings(panel)
-    if not items.length:
-        return None
-    # 折り返された表示切替バーでも、隠れた本文を現在位置と誤認しない。
-    line = max(96, document.querySelector(".view-modes").getBoundingClientRect().height + 16)
-    # 短い最終節は、ページ末尾でも上の基準線までスクロールできない。
-    last = items.item(items.length - 1)
-    top = last.getBoundingClientRect().top
-    section = last.closest(".reader-section") or last
-    if window.scrollY > 0 and top > line and section.getBoundingClientRect().bottom <= window.innerHeight:
-        return items.length - 1, top
-    current = 0
-    for index, heading in enumerate(items):
-        if heading.getBoundingClientRect().top > line:
-            break
-        current = index
-    return current, items.item(current).getBoundingClientRect().top
-
-
-def reader_position():
-    preview = document.getElementById("reading-preview")
-    active = document.getElementById("reading-source") if preview.hidden else preview
-    return bool(preview.hidden), reading_position(active), window.scrollY
-
-
-def restore_position(snapshot):
-    is_original, position, scroll = snapshot
-    preview = document.getElementById("reading-preview")
-    original = document.getElementById("reading-source")
-    preview.hidden = is_original
-    original.hidden = not is_original
-    active = original if is_original else preview
-    for key, selected in (("view-preview", not is_original), ("view-source", is_original)):
-        document.getElementById(key).setAttribute("aria-pressed", str(selected).lower())
-    if position:
-        index, top = position
-        heading = headings(active).item(index)
-        if heading:
-            window.scrollBy(0, heading.getBoundingClientRect().top - top)
-            return
-    window.scrollTo(0, scroll)
-
-
 def switch_mode(is_original):
     current, position, scroll = reader_position()
     if current != is_original:
@@ -106,7 +60,7 @@ def jump_to(index):
     if heading := headings(active).item(index):
         heading.setAttribute("tabindex", "-1")
         heading.focus()
-        heading.scrollIntoView()
+        align_focus(heading)
 
 
 def remember_reader_position(state, revision):
@@ -119,6 +73,7 @@ def remember_reader_position(state, revision):
 
 
 def resume_reader(state):
+    place_reader_files()
     dialog = document.getElementById("reader-drawer")
     pending = state.pop("reader_resume", None)
     data = state.get("reader_drawer")
@@ -215,43 +170,79 @@ def drawer_controls(state, doc):
             )
 
 
+def mark_current_section(_=None):
+    toc = document.querySelector("#reader-panel-toc nav")
+    if not toc or not toc.offsetWidth:
+        return
+    preview = document.getElementById("reading-preview")
+    active = document.getElementById("reading-source") if preview.hidden else preview
+    current = 0
+    for index, heading in enumerate(headings(active)):
+        if heading.getBoundingClientRect().top > window.innerHeight * 0.32:
+            break
+        current = index
+    previous = toc.querySelector('[aria-current="location"]')
+    item = toc.children.item(current)
+    if previous != item:
+        if previous:
+            previous.removeAttribute("aria-current")
+        if item:
+            item.setAttribute("aria-current", "location")
+
+
+window.addEventListener("scroll", create_proxy(mark_current_section), True)
+window.matchMedia(NARROW).addEventListener("change", create_proxy(place_reader_files))
+
+
+def source_lines(doc):
+    with t.div(id="reading-source", hidden=True):
+        t.pre("# " + doc["title"], classes="source-title")
+        for index, section in enumerate(doc["sections"]):
+            with t.pre(classes="source-section", data_source_section=index), t.code():
+                t.span("## " + section["heading"], classes="source-heading")
+                for line in section["text"].split("\n"):
+                    t("\n")
+                    t.span(classes="source-line", aria_hidden="true")
+                    t(line)
+
+
 def reader(doc, draw_content, draw_side, draw_ai, state):
+    narrow = window.matchMedia(NARROW).matches
     with t.div(classes="reading-layout"):
-        with t.div(classes="reading reader-card"):
-            cover_image(doc)
-            t.h1(doc["title"])
-            with t.div(classes="row reader-metadata"):
-                t.span(doc["status"], classes="badge reader-status")
-                day = doc.get("published_on")
-                publication = f"公開日 {day}（日本時間）" if day else "公開日の記録なし"
-                t.small(f"第{doc['number']}版 · 現行 · {publication}")
-                t.small("作成者：" + doc["author"])
+        with t.div(classes="reader-card"):
             with t.div(classes="row view-modes", aria_label="本文の表示形式", role="group"):
-                view_button(
-                    "プレビュー",
-                    t,
-                    id="view-preview",
-                    aria_pressed="true",
-                    aria_controls="reading-preview",
-                    on_click=lambda _: switch_mode(False),
-                )
-                view_button(
-                    "原文",
-                    t,
-                    id="view-source",
-                    aria_pressed="false",
-                    aria_controls="reading-source",
-                    on_click=lambda _: switch_mode(True),
-                )
+                with t.div(classes="mode-switch"):
+                    for key, name, glyph in (("preview", "プレビュー", "eye"), ("source", "原文", "code")):
+                        view_button(
+                            name,
+                            t,
+                            id="view-" + key,
+                            title=name,
+                            aria_pressed=str(key == "preview").lower(),
+                            aria_controls="reading-" + key,
+                            on_click=lambda _, source=key == "source": switch_mode(source),
+                            render_label=lambda: face(glyph, name),
+                        )
                 drawer_controls(state, doc)
-            with t.div(id="reading-preview"):
-                draw_content(doc)
-            with t.div(id="reading-source", hidden=True):
-                for index, section in enumerate(doc["sections"]):
-                    with t.pre(classes="source-section", data_source_section=index):
-                        t.code("## " + section["heading"] + "\n" + section["text"])
+            with t.div(classes="reading reader-paper"):
+                if doc.get("cover"):
+                    cover_image(doc)
+                else:
+                    landscape()
+                t.h1(doc["title"])
+                with t.div(classes="row reader-metadata"):
+                    t.span(doc["status"], classes="badge reader-status")
+                    day = doc.get("published_on")
+                    publication = f"公開日 {day}（日本時間）" if day else "公開日の記録なし"
+                    t.small(f"第{doc['number']}版 · 現行 · {publication}")
+                    byline(state, doc["author"], doc.get("edit_project"))
+                with t.div(id="reading-preview"):
+                    draw_content(doc)
+                source_lines(doc)
+                t.div(id="reading-files")
         with t.aside(id="reader-side", classes="reading-side", aria_label="文書の補助情報"):
-            narrow = window.matchMedia(NARROW).matches
+            if doc.get("edit_project"):
+                link("編集", address("編集・承認", doc["document"], mode="rich"), style="edit-link", glyph="pen")
             if not narrow:
                 draw_ai(doc)
             with t.details(id="reader-panel-toc", classes="reading-toc panel", open=not narrow):
@@ -261,6 +252,7 @@ def reader(doc, draw_content, draw_side, draw_ai, state):
                         view_button(
                             section["heading"],
                             t,
+                            aria_current="location" if not index else "false",
                             on_click=lambda _, n=index: choose_heading(state, n),
                         )
             draw_side(doc)

@@ -20,7 +20,7 @@ from apis.session import (
     store,
 )
 from components.controls import edit_button
-from components.shell import banner, close_search, header, location, sidebar
+from components.shell import banner, close_search, header, location, shelves, sidebar
 from components.ui import (
     allow_leave,
     app,
@@ -682,9 +682,8 @@ def documents(page):
         if key := state.get("space"):
             label = state["spaces"].get(key, ("閲覧できないスペース", ()))[0]
             t.p("スペース： " + label, classes="badge space-badge")
-        with t.nav(classes="row", aria_label="文書の表示範囲"):
-            for label, select in (("すべての文書", ""), ("最近開いた文書", "最近"), ("お気に入り", "お気に入り")):
-                link(label, address("文書", shelf=select, space=state.get("space")))
+        shelf = state.get("shelf") or ""
+        shelves(shelf, state.get("space"))
         with t.details(classes="panel filters", open=state.get("filters_open", True)):
             t.summary("検索条件")
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
@@ -721,12 +720,13 @@ def documents(page):
             t.p("公開通知はまだありません。")
             link("文書一覧を開く", address("文書"))
     for row in list_page(rows) if page == "文書" else rows:
-        with t.div(classes="entry"):
-            if row.get("requires_request"):
+        restricted = row.get("requires_request")
+        with t.div(classes="entry request-entry" if restricted else "entry"):
+            if restricted:
                 t.strong(row["title"])
                 button("閲覧を申請", apply_access, row["id"])
             else:
-                link(row["title"], address("文書", row["id"]), style="actionlink")
+                link(row["title"], address("文書", row["id"]), style="actionlink", glyph="doc")
                 if page == "文書" and state.get("shelf"):
                     action = "解除" if state["shelf"] == "お気に入り" else "履歴から削除"
                     button(action, shelf_change, row["id"], row["revision"], action)
@@ -734,7 +734,7 @@ def documents(page):
                     t.span(" · ".join(row["metadata"].values()))
             if row.get("organizations"):
                 t.small(" · ".join(row["organizations"]))
-            t.small(f"第{row['sequence']}版")
+            t.small(f"第{row['sequence']}版", classes="revision-label")
 
 
 @app.page()
@@ -763,7 +763,7 @@ class Portal(Page):
             sidebar()
             with t.div(classes="work-area"):
                 location()
-                with t.article():
+                with t.article(data_page=state["page"]):
                     banner()
                     page = state["page"]
                     view = state["view"]

@@ -737,7 +737,10 @@ class Wiki(Governance):
         result.pop("native_derivation", None)
         if native is not None:
             result["spreadsheet"] = native
-        groups = {g["id"]: g["name"] for g in self.groups()}
+        visible_groups = self.groups()
+        if not workspace and any(g["id"] == doc["project"] and g["is_member"] for g in visible_groups):
+            result["edit_project"] = doc["project"]
+        groups = {g["id"]: g["name"] for g in visible_groups}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
             if review:

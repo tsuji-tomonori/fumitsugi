@@ -6,11 +6,26 @@ from packages.frontend.src.web_app.actions.markdown_import import (
     draft_attachment_names,
     linked_file_problems,
     missing_links,
+    office_attachments,
     outline,
     reader_ranges,
 )
 from packages.frontend.src.web_app.editor import sections
 from packages.tools.build_frontend import editor_contract
+
+
+def test_office_attachment_entry():
+    """下書きのExcel・Word添付を選び直さずに取込画面で確認でき、紛らわしい同名ファイルは自動で選ばれない。"""
+    files = ["旅費.xlsx", "申請.DOCX", "ひな形.xltx", "様式.dotx"]
+    assert office_attachments(files) == {
+        "旅費.xlsx": "xlsx",
+        "申請.DOCX": "docx",
+        "ひな形.xltx": "xlsx",
+        "様式.dotx": "docx",
+    }
+    assert office_attachments(["旅費.xlsx", "旅費.XLSX", "説明.docx"]) == {"説明.docx": "docx"}
+    assert office_attachments(["ガイド.docx", "カ\u3099イド.docx"]) == {}
+    assert office_attachments(["表.xls", "書類.doc", "帳票.xlsm", "申請.docx.md", "dotx", ""]) == {}
 
 
 def test_markdown_intake(expected_error):

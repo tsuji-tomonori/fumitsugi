@@ -23,8 +23,10 @@ from packages.backend.src.wiki import Wiki
 
 
 def me(w: Wiki = W, catalog: bool = False):
+    display_name = directory.own_profile(w)["display_name"] if catalog else None
     return {
         "subject": w.me,
+        **({"display_name": display_name} if display_name else {}),
         "auditor": w.auditor,
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,

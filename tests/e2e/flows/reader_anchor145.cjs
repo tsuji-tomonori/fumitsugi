@@ -231,7 +231,8 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   assert.equal(await dialog.getAttribute("aria-labelledby"),"reader-drawer-title");
   assert.equal(await dialog.locator("#reader-drawer-title").innerText(),"文継 AI");
   assert.ok(await focused(close));
-  assert.equal(await ai.getAttribute("aria-expanded"),"true");
+  assert.ok(await page.locator(".view-modes").isHidden(),"ダイアログの背後に本文の操作を重ねない");
+  assert.equal(await page.locator("#reader-open-ai").getAttribute("aria-expanded"),"true");
   await page.keyboard.press("Tab");
   assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
   await field.fill(draft);
@@ -529,6 +530,14 @@ async function readerAnchorFlow(browser, origin, guideCapture) {
       assert.match(new URL(page.url()).hash,new RegExp("revision="+doc.revision+"&section=2$"));
       assert.ok(await panel.getByText(quote,{exact:true}).isVisible(),"同じ文書で前の回答を保持");
       if(width===1440){
+        const view=await page.evaluate(()=>({
+          top:document.querySelector(".mast").getBoundingClientRect().top,
+          article:document.querySelector(".reader-paper").scrollTop,
+          chat:document.querySelector(".chat-window").getBoundingClientRect().bottom,
+          height:innerHeight,
+        }));
+        assert.ok(view.top>=0 && view.article>0 && view.chat<=view.height,
+          "[citation-split-scroll] 本文だけを送り検索と回答を画面に保つ "+JSON.stringify(view));
         const answer=panel.locator(".reader-turn").last().locator("h3 + p");
         assert.equal(await answer.innerText(),deepQuote);
         await clickable(answer,"[reader-answer-alongside-quote] 長い節の末尾でも右側に引用した回答が見える");

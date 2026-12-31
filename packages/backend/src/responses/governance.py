@@ -8,6 +8,7 @@ from packages.backend.src.schemas import OrganizationChange
 
 class Identity(Output):
     subject: str
+    display_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
     auditor: bool
     admin: bool
     approval_graph_enabled: bool | None = None
