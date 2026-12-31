@@ -231,7 +231,8 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   assert.equal(await dialog.getAttribute("aria-labelledby"),"reader-drawer-title");
   assert.equal(await dialog.locator("#reader-drawer-title").innerText(),"文継 AI");
   assert.ok(await focused(close));
-  assert.equal(await ai.getAttribute("aria-expanded"),"true");
+  assert.ok(await page.locator(".view-modes").isHidden(),"ダイアログの背後に本文の操作を重ねない");
+  assert.equal(await page.locator("#reader-open-ai").getAttribute("aria-expanded"),"true");
   await page.keyboard.press("Tab");
   assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
   await field.fill(draft);
