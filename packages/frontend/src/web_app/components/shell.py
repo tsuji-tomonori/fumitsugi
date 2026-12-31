@@ -394,6 +394,10 @@ def banner():
 
     with t.div(classes="notice error" if state["error"] else "notice", hidden=not state["message"]):
         t.span(state["message"], id="operation-status", role="alert" if state["error"] else "status")
+        if state["page"] == "文書" and state["view"]:
+            with t.span(classes="transfer-receipt", aria_hidden="true"):
+                t.span(classes="file-icon")
+                t.strong()
         view_button("閉じる", t, classes="notice-close", on_click=dismiss)
 
     def return_to_field(e):

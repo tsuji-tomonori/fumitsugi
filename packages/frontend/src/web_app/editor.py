@@ -267,8 +267,21 @@ def source_blocks(text):
     return result
 
 
-def blocks(text):
-    return [(tag, entries) for tag, entries, _ in source_blocks(text)]
+def blocks(text, *, list_markers=False):
+    result = []
+    for tag, entries, raw in source_blocks(text):
+        if list_markers and tag in ("ul", "ol"):
+            entries = [(list_kind(line), pieces) for line, pieces in zip(raw, entries, strict=True)]
+        result.append((tag, entries))
+    return result
+
+
+def outline(source):
+    line = 0
+    for kind, raw, content in visual_blocks(source):
+        if kind == "h2":
+            yield line, content.strip()
+        line += 1 + raw.count("\n")
 
 
 def unique_quote(text, excerpt):

@@ -370,6 +370,11 @@ def test_editor_nested_styles():
     unordered, ordered = editor.source_blocks(items)
     assert unordered[0] == "ul" and ordered[0] == "ol"
     assert [editor.list_kind(raw) for raw in items.splitlines()] == ["todo", "done", "bullet", "number"]
+    marked, numbered = editor.blocks(items, list_markers=True)
+    assert [kind for kind, _ in marked[1]] == ["todo", "done", "bullet"]
+    assert numbered == ("ol", [("number", [("span", "確認")])])
+    fenced = "## 手順\n~~~\n## コード内\n~~~\n\n|項目|\n|---|\n|値|\n## 資料\n本文"
+    assert list(editor.outline(fenced)) == [(0, "手順"), (8, "資料")]
     assert unordered[1][:2] == [[("strong", "申請")], [("span", "提出")]]
     assert editor.structured_quote("- [ ] **申請**", "申請", "ul") == (0, 2)
 

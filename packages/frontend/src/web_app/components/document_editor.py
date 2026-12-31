@@ -10,7 +10,7 @@ from apis.session import CLIENT_ERRORS, request
 from components.controls import dom_button, view_button
 from components.ui import notify, selected, state, value
 from components.visuals import byline, face, file_icon, file_type, icon, landscape
-from editor import external_href, inline, list_kind, source_blocks
+from editor import blocks, external_href, inline, outline
 from editor_contract import COVER_MAX_BYTES, COVER_MAX_PIXELS, COVER_MAX_SIDE
 from js import DataTransfer, Event, File, Uint8Array, document, window
 from puepy import t
@@ -78,19 +78,18 @@ def go_to_section(event):
     window.scrollBy(0, source.getBoundingClientRect().top + line * height - source.scrollTop - 150)
 
 
-def draw_outline(lines):
+def draw_outline(source):
     nav = item("draft-outline")
     previous = nav.querySelector('[aria-current="location"]')
     index = int(previous.dataset.line) if previous else 0
     nav.replaceChildren()
-    for i, line in enumerate(lines):
-        if line.startswith("## ") and line[3:].strip():
-            node = dom_button("view", document)
-            node.textContent = line[3:].strip()
-            node.dataset.line = i
-            if index == i:
-                node.setAttribute("aria-current", "location")
-            nav.appendChild(node)
+    for i, label in outline(source):
+        node = dom_button("view", document)
+        node.textContent = label
+        node.dataset.line = i
+        if index == i:
+            node.setAttribute("aria-current", "location")
+        nav.appendChild(node)
     if nav.firstChild and not nav.querySelector("[aria-current]"):
         nav.firstChild.setAttribute("aria-current", "location")
     nav.parentElement.hidden = not nav.firstChild
@@ -255,10 +254,10 @@ def update_editor(event=None):
         if name := item("document-name"):
             name.textContent = value("title") or "新規文書"
     if not event or key == "body":
-        lines = str(item("body").value).split("\n")
+        source = str(item("body").value)
         if not item("body").hidden:
-            source_view(lines)
-        draw_outline(lines)
+            source_view(source.split("\n"))
+        draw_outline(source)
     if not event or key in ("keep-files", "files") or str(key).startswith("import-file-"):
         draw_files()
     if item("editor-layout").classList.contains("show-preview") and (
@@ -425,7 +424,7 @@ def draw_draft_body(target, source, names):
             for style, part in inline(label):
                 append_piece(child, style, part)
 
-    for tag, entries, raw in source_blocks(source):
+    for tag, entries in blocks(source, list_markers=True):
         if tag == "table":
             wrapper = document.createElement("div")
             wrapper.className = "table-scroll"
@@ -446,10 +445,10 @@ def draw_draft_body(target, source, names):
             continue
         node = document.createElement(tag)
         target.appendChild(node)
-        for index, pieces in enumerate(entries if tag in ("ul", "ol") else [entries]):
-            parent = document.createElement("li") if tag in ("ul", "ol") else node
-            if parent != node:
-                parent.dataset.listKind = list_kind(raw[index])
+        for marker, pieces in entries if tag in ("ul", "ol") else [(None, entries)]:
+            parent = document.createElement("li") if marker else node
+            if marker:
+                parent.dataset.listKind = marker
                 node.appendChild(parent)
             for kind, text in pieces:
                 append_inline(parent, kind, text, allow_links=tag != "pre")

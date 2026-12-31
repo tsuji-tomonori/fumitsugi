@@ -1977,13 +1977,17 @@ def test_space_navigation_preserves_visible_scope(expected_error):
 
     identity = {"subject": "reader", "admin": False, "auditor": False}
     assert catalog_support(identity | {"catalog_paging": True})
+    assert catalog_support(identity | {"catalog_paging": True, "display_name": "表示名"})
     assert not catalog_support(identity)
+    assert not catalog_support(identity | {"display_name": "表示名"})
     assert not catalog_support(identity | {"approval_graph_enabled": True})
     assert not catalog_support(identity | {"approval_graph_enabled": True, "native_spreadsheets": True})
     for malformed in (
         identity | {"catalog_paging": False},
         identity | {"catalog_paging": "1"},
         identity | {"subject": ""},
+        identity | {"display_name": True},
+        identity | {"display_name": "表示名", "unexpected": 1},
         identity | {"approval_graph_enabled": 1},
         identity | {"unexpected": 1},
     ):

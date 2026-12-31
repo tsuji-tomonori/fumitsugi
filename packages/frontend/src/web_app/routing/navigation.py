@@ -45,6 +45,7 @@ def catalog_support(identity):
         core <= set(identity)
         and isinstance(identity["subject"], str)
         and bool(identity["subject"])
+        and isinstance(identity.get("display_name", ""), str)
         and isinstance(identity["auditor"], bool)
         and isinstance(identity["admin"], bool)
         and all(identity.get(key) is None or type(identity[key]) is bool for key in optional)
@@ -53,7 +54,7 @@ def catalog_support(identity):
         return True
     # 既知の旧版は capability の照会を無視して通常の本人情報を返す。
     # 拒否応答や未知の能力宣言を旧版の証拠にしない。
-    if valid_identity and set(identity) <= core | optional:
+    if valid_identity and set(identity) <= core | optional | {"display_name"}:
         return False
     raise ValueError("文書一覧の互換性を確認できません。")
 

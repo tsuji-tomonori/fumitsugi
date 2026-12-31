@@ -282,7 +282,8 @@ article:has(.publication-workspace) { display: flex; flex-direction: column; min
 }
 button[aria-busy="true"]::after { content: "…"; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.sr-only {
+.sr-only, #reader-drawer:has(.reader-answer-feedback:not(:empty)) #reader-drawer-status,
+.download-started #operation-status {
   position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap; border: 0;
 }
@@ -647,8 +648,32 @@ article:has(> .reading-layout) { display: flex; flex-direction: column; }
 article h1[tabindex="-1"]:focus { outline: none; }
 .detail-actions:has(+ .reading-layout) { order: 2; margin-top: var(--gap); }
 .document-context ~ article > .notice:not([hidden]) {
-  position: fixed; bottom: var(--gap); right: var(--gap); margin: 0; max-width: min(480px, 90vw);
+  position: fixed; bottom: var(--gap); right: var(--gap); margin: 0; max-width: min(512px,90vw);
   box-shadow: 0 8px 24px var(--shadow); z-index: var(--layer-suggestions); padding: 8px 12px;
+}
+.document-context ~ article:has(.reading-layout) > .notice:not([hidden]) {
+  position: absolute; top: min(38px,4vw); bottom: auto; right: min(44px,5vw);
+}
+.transfer-receipt { display: none; }
+.document-context ~ article > .notice.download-started:not([hidden]) {
+  width: 512px; min-height: 104px; padding: 16px 22px; gap: var(--gap-review);
+  border-inline-start: 1px solid var(--line); box-shadow: 0 12px 40px var(--shadow); pointer-events: none;
+}
+.download-started .transfer-receipt {
+  display: flex; flex: 1; align-items: center; gap: var(--gap-review); min-width: 0; font-size: 21px;
+}
+.transfer-receipt strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.transfer-receipt strong::after {
+  content: ""; display: block; margin-top: 12px; height: 6px; border-radius: 3px; background: var(--brand-fill);
+}
+.download-started .notice-close {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; pointer-events: auto;
+  font-size: 0; color: var(--brand-on); background: var(--brand-fill); border-color: var(--brand-fill);
+}
+.download-started .notice-close::after {
+  content: ""; width: 9px; height: 18px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
 }
 .work-area:has(.reading-layout) { --reader-aside: clamp(275px,25.28vw,364px); }
 .work-area:has(.reading-layout .reader-ai[open]) { --reader-aside: min(34vw,473px); }
@@ -857,6 +882,7 @@ article h1[tabindex="-1"]:focus { outline: none; }
   border: 1px solid var(--line); border-radius: 12px; padding: var(--gap); background: var(--surface); color: var(--ink);
 }
 #reader-drawer::backdrop { background: var(--overlay); }
+article:has(#reader-drawer[open]) .view-modes { visibility: hidden; }
 .reader-drawer-heading {
   position: sticky; inset-block-start: 0; z-index: var(--layer-sticky); background: var(--surface);
   justify-content: space-between; gap: var(--gap-inline);
@@ -926,6 +952,8 @@ article h1[tabindex="-1"]:focus { outline: none; }
 .reader-answer-feedback[data-answer-error="true"], #validation-for-reader-question { color: var(--error); }
 #reader-drawer .chat-window { border: 0; height: clamp(320px,100dvh - 12rem,680px); }
 #reader-drawer .chat-heading { display: none; }
+#reader-drawer .chat-prompt { margin: 0 0 8px; }
+#reader-drawer .chat-scope { padding: 0; margin: 4px auto; }
 @media (max-width: 646px) {
   .reader-turn { padding: .6rem; }
   .reader-turn button { padding-inline: .5rem; font-size: 16px; }
@@ -1648,6 +1676,7 @@ article:has(.editor-workspace) > :is(button, a) { align-self: start; }
 .office-grid button { min-height: 40px; padding-inline: 10px; }
 .office-canvas .office-grid button[aria-pressed="true"] { box-shadow: none; }
 .office-panel[data-format="word"] #office-paper { padding: 5px 12px; background: var(--well); }
+.office-panel[data-format="word"] #office-threads:has(> details):not(:has(> button)) { flex-basis: 100%; }
 #office-paper:not(.office-continuous) .office-page {
   min-height: 400px; padding: 28px clamp(12px,2.2vw,36px) 40px; border-radius: 7px;
   border: 1px solid var(--line); box-shadow: 0 2px 12px var(--shadow);

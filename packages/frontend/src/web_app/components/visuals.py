@@ -119,6 +119,17 @@ def file_icon(name):
     t.span(classes="file-icon " + file_type(name), aria_hidden="true")
 
 
+def file_receipt(trigger, name):
+    if not trigger.isConnected:
+        return
+    if note := trigger.closest("article[data-page]").querySelector(".transfer-receipt"):
+        note.querySelector(".file-icon").className = "file-icon " + file_type(name)
+        note.querySelector("strong").textContent = name
+        notice = note.parentElement
+        notice.classList.add("download-started")
+        notice.querySelector(".notice-close").title = "閉じる"
+
+
 def landscape():
     with t.svg(xmlns=SVG, viewBox="0 0 720 180", classes="landscape", aria_hidden="true"):
         with t.defs(xmlns=SVG):

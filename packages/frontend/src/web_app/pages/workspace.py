@@ -44,7 +44,7 @@ from components.ui import (
     value,
     words,
 )
-from components.visuals import avatar, face, file_label, icon, numbered_heading
+from components.visuals import avatar, face, file_label, file_receipt, icon, numbered_heading
 from editor import (
     draft_response_matches,
     external_href,
@@ -787,10 +787,9 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False, rend
     def click(event):
         event.preventDefault()
         trigger = event.currentTarget
-        scope = trigger.closest(".reading-layout")
         feedback = [
             item
-            for item in scope.querySelectorAll("[data-reader-attachment]")
+            for item in trigger.closest(".reading-layout").querySelectorAll("[data-reader-attachment]")
             if str(item.dataset.readerAttachment) == name
         ]
         asyncio.ensure_future(perform(fetch_and_show, (trigger, feedback), trigger, keep_view=True))
@@ -826,6 +825,7 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False, rend
             show("failed", "取得できませんでした。ボタンから再試行できます。")
             raise
         show("started", "ダウンロードを開始しました。")
+        file_receipt(trigger, name)
 
     attrs = {
         "classes": "attachment-link" if inline_label else "",
